@@ -1,0 +1,128 @@
+name: Iron Line
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.4.1"
+
+# A new push to the same branch cancels the run that's still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    name: Smoke test and exports
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -sSfL --retry 3 --connect-timeout 20 --max-time 300 -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          curl -sSfL --retry 3 --connect-timeout 20 --max-time 600 -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz && rm templates.tpz
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest" && mv templates/* "$dest/"
+
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Import assets
+        run: timeout 300 godot --headless --path game --import
+
+      - name: Smoke test
+        run: |
+          set -o pipefail  # fail when Godot fails, not just when tee does
+          timeout 300 godot --headless --path game --script res://tools/smoke_test.gd 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " smoke.log; then exit 1; fi
+
+      - name: Export web build
+        run: |
+          mkdir -p build/web
+          timeout 300 godot --headless --path game --export-release "Web" ../build/web/index.html
+          test -f build/web/index.html
+          # Cloudflare Pages rejects files over 25 MiB, and index.wasm is ~42 MiB.
+          # Ship it gzipped; web/wasm-gz.js unpacks it in the browser.
+          gzip -9 -n build/web/index.wasm
+          cp web/wasm-gz.js build/web/
+          grep -q 'wasm-gz.js' build/web/index.html
+          ls -la build/web
+          if find build/web -type f -size +25M | grep .; then
+            echo "::error::A file is over Cloudflare Pages' 25 MiB limit"; exit 1
+          fi
+
+      - name: Export Windows build (for testing, unsigned)
+        run: |
+          mkdir -p build/windows
+          timeout 300 godot --headless --path game --export-release "Windows Desktop" ../build/windows/IronLine.exe
+          test -f build/windows/IronLine.exe && test -f build/windows/IronLine.pck
+          ls -la build/windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iron-line-web
+          path: build/web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iron-line-windows
+          path: build/windows
+
+  screenshots:
+    name: Screenshots
+    # Renders the real game (software OpenGL under a virtual display) so visual
+    # changes can be checked. Images are uploaded as a workflow artifact.
+    # Never blocks a merge.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -sSfL --retry 3 --connect-timeout 20 --max-time 300 -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Install a virtual display and software OpenGL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libgl1 > /dev/null
+
+      - name: Import assets
+        run: timeout 300 godot --headless --path game --import
+
+      - name: Render screenshots
+        env:
+          SHOT_DIR: ${{ github.workspace }}/shots
+        run: |
+          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --path game --rendering-driver opengl3 --resolution 1280x720 \
+            --script res://tools/screenshot.gd 2>&1 | tee shots.log
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iron-line-screenshots
+          path: shots

@@ -1,0 +1,116 @@
+## Sound effects, synthesised at startup so the first build needs no audio files.
+## Real recorded sounds can replace these later without changing the callers:
+## Sfx.play(node, "rifle").
+extends RefCounted
+
+const RATE := 22050
+const NAMES := ["rifle", "pistol", "dry", "reload", "equip", "hit", "kill", "headshot"]
+
+static var _cache := {}
+
+
+static func stream(sound: String) -> AudioStreamWAV:
+	if not _cache.has(sound):
+		_cache[sound] = _make(sound)
+	return _cache[sound]
+
+
+static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation := 0.03) -> void:
+	if node == null or not node.is_inside_tree():
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream(sound)
+	p.volume_db = volume_db
+	p.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	node.add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+static func _make(sound: String) -> AudioStreamWAV:
+	match sound:
+		"rifle":
+			return _gunshot(0.42, 70.0, 0.55, 0.06)
+		"pistol":
+			return _gunshot(0.3, 110.0, 0.35, 0.12)
+		"dry":
+			return _clicks([0.0], 2600.0, 0.05)
+		"reload":
+			return _clicks([0.05, 0.55, 0.95], 1500.0, 1.1)
+		"equip":
+			return _clicks([0.0, 0.12], 2000.0, 0.2)
+		"hit":
+			return _tone([0.0], 1900.0, 0.06)
+		"kill":
+			return _tone([0.0, 0.07], 1500.0, 0.16)
+		"headshot":
+			return _tone([0.0], 2600.0, 0.09)
+	return _tone([0.0], 440.0, 0.1)
+
+
+## A noise crack, a falling low thump and a short echoing tail.
+static func _gunshot(length: float, thump_hz: float, thump_level: float, brightness: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(thump_hz * 1000.0)
+	var lp := 0.0
+	var tail := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		lp += (noise - lp) * (0.35 + brightness)
+		tail += (noise - tail) * 0.05
+		phase += TAU * (thump_hz * (1.0 + 2.0 * exp(-t * 40.0))) / RATE
+		var v := lp * exp(-t * 28.0) * 0.9
+		v += sin(phase) * exp(-t * 16.0) * thump_level
+		v += tail * exp(-t * 7.0) * 0.6
+		samples[i] = v
+	return _encode(samples)
+
+
+static func _clicks(times: Array, hz: float, length: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(hz)
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for start in times:
+			var dt := t - float(start)
+			if dt >= 0.0 and dt < 0.08:
+				v += (sin(TAU * hz * dt) * 0.6 + rng.randf_range(-0.5, 0.5)) * exp(-dt * 90.0)
+		samples[i] = v * 0.7
+	return _encode(samples)
+
+
+static func _tone(times: Array, hz: float, length: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for start in times:
+			var dt := t - float(start)
+			if dt >= 0.0:
+				v += sin(TAU * hz * dt) * exp(-dt * 45.0)
+		samples[i] = v * 0.45
+	return _encode(samples)
+
+
+static func _encode(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.stereo = false
+	wav.data = data
+	return wav

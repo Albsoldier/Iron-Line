@@ -1,0 +1,48 @@
+# Iron Line: rules for Claude Code
+
+Iron Line is a modern military first-person shooter made with Godot 4.4.1 (GL
+Compatibility renderer). It ships as a browser game and a Windows game. Plan and
+status: `docs/ROADMAP.md`.
+
+| Path | What it is |
+|---|---|
+| `game/` | the Godot project. Its version is `config/version` in `game/project.godot`. |
+| `game/scripts/` | game code, one script per part. Keep scripts focused; don't grow one giant `main.gd`. |
+| `game/tools/smoke_test.gd` | the headless test CI runs |
+| `game/tools/screenshot.gd` | renders screenshots under xvfb |
+| `.github/workflows/ci.yml` | CI: smoke test, web and Windows exports, screenshots |
+
+## Development
+
+- **Testing:** before calling a change complete, run what CI runs:
+  - `godot --headless --path game --import`
+  - `godot --headless --path game --script res://tools/smoke_test.gd`, which must print
+    `smoke test passed` with no `FAIL`, `SCRIPT ERROR` or `Parse Error` lines;
+  - a successful web export.
+- **Add tests:** each new feature gets checks in `smoke_test.gd`.
+- **Check visuals** with `tools/screenshot.gd` (see its header) when changing what the
+  game looks like.
+- **Browser:** keep it working. LAN play is Windows only.
+- **Save data:** settings are in `user://settings.cfg` (Windows: `%APPDATA%\IronLine`;
+  browser: IndexedDB). Don't change save formats or locations without discussing
+  migration first.
+- **Original content only:** names, maps and designs are Iron Line's own; no copies of
+  existing games. Third-party assets are CC0 or clearly licensed, and listed in
+  `CREDITS.md`.
+
+## GitHub workflow
+
+- The first setup commit went straight to `main` at the owner's request.
+- From now on: work on a `claude/<topic>` branch made from `origin/main`, unless the
+  owner asks for a direct push.
+- Commit and push only when asked. Open pull requests only when asked. Never merge; the
+  owner merges.
+- Never commit build output (`build/`), `.godot/`, `node_modules/`, credentials, keys or
+  `export_credentials.cfg`.
+- Never deploy anything to Cloudflare without the owner's explicit approval.
+
+## Versioning
+
+- `MAJOR.MINOR.PATCH`, no leading zeros. Versions only go up; never publish two builds
+  under the same version.
+- Current development version: **0.0.1**.

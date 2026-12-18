@@ -1,0 +1,8 @@
+# Godot's import cache and editor state
+.godot/
+# Local build output (web and Windows exports)
+/build/
+# Godot keeps export passwords here; never commit it
+export_credentials.cfg
+node_modules/
+*.tmp

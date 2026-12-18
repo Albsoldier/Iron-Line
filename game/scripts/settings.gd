@@ -1,0 +1,108 @@
+## Player settings (mouse, gamepad, field of view, volume) and the input map.
+## Static: use it through `const Settings := preload("res://scripts/settings.gd")`.
+## Saved to user://settings.cfg: %APPDATA%\IronLine on Windows, IndexedDB in a browser.
+extends RefCounted
+
+const PATH := "user://settings.cfg"
+
+const SENSITIVITY_MIN := 0.2
+const SENSITIVITY_MAX := 8.0
+const FOV_MIN := 70.0
+const FOV_MAX := 110.0
+
+## Mouse look, in milliradians per pixel of mouse movement.
+static var mouse_sensitivity := 2.0
+## Gamepad look at full stick, in radians per second.
+static var gamepad_sensitivity := 3.2
+## Horizontal field of view in degrees, as on a 16:9 screen. Wider screens see more
+## at the sides, not less at the top ("Hor+").
+static var fov := 90.0
+static var invert_y := false
+static var volume := 0.8
+
+
+static func load_settings(path := PATH) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) == OK:
+		mouse_sensitivity = clampf(float(cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
+		gamepad_sensitivity = clampf(float(cfg.get_value("input", "gamepad_sensitivity", gamepad_sensitivity)), 0.5, 10.0)
+		invert_y = bool(cfg.get_value("input", "invert_y", invert_y))
+		fov = clampf(float(cfg.get_value("video", "fov", fov)), FOV_MIN, FOV_MAX)
+		volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
+	apply_audio()
+
+
+static func save_settings(path := PATH) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
+	cfg.set_value("input", "invert_y", invert_y)
+	cfg.set_value("video", "fov", fov)
+	cfg.set_value("audio", "volume", volume)
+	cfg.save(path)
+
+
+## Godot's Camera3D takes a vertical angle; this converts the horizontal setting.
+static func vertical_fov(horizontal: float) -> float:
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(horizontal) * 0.5) * 9.0 / 16.0))
+
+
+static func apply_audio() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+
+
+## Registers every action the game uses. Bound to physical keys, so WASD stays in the
+## same place on AZERTY and other layouts. Actions already defined are left alone.
+static func ensure_input_map() -> void:
+	_bind("move_forward", [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1.0)])
+	_bind("move_back", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0)])
+	_bind("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0)])
+	_bind("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)])
+	_bind("look_up", [_axis(JOY_AXIS_RIGHT_Y, -1.0)])
+	_bind("look_down", [_axis(JOY_AXIS_RIGHT_Y, 1.0)])
+	_bind("look_left", [_axis(JOY_AXIS_RIGHT_X, -1.0)])
+	_bind("look_right", [_axis(JOY_AXIS_RIGHT_X, 1.0)])
+	_bind("jump", [_key(KEY_SPACE), _button(JOY_BUTTON_A)])
+	_bind("sprint", [_key(KEY_SHIFT), _button(JOY_BUTTON_LEFT_STICK)])
+	_bind("crouch", [_key(KEY_CTRL), _key(KEY_C), _button(JOY_BUTTON_B)])
+	_bind("fire", [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
+	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
+	_bind("reload", [_key(KEY_R), _button(JOY_BUTTON_X)])
+	_bind("weapon_next", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _button(JOY_BUTTON_Y)])
+	_bind("weapon_prev", [_mouse(MOUSE_BUTTON_WHEEL_UP)])
+	_bind("weapon_1", [_key(KEY_1)])
+	_bind("weapon_2", [_key(KEY_2)])
+	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _button(JOY_BUTTON_START)])
+
+
+static func _bind(action: StringName, events: Array) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action, 0.2)
+	for event in events:
+		InputMap.action_add_event(action, event)
+
+
+static func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	return e
+
+
+static func _mouse(button: MouseButton) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	return e
+
+
+static func _button(button: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	return e
+
+
+static func _axis(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	return e

@@ -1,0 +1,9 @@
+# Keep LF line endings on every OS, so a Windows checkout builds byte-identical
+# scripts and shaders (Last Light's 0.1.1 build differed from main only by CRLF).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.ogg binary
+*.wav binary
+*.ico binary
