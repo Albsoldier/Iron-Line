@@ -1,0 +1,73 @@
+## Match settings: mode, team sizes, difficulty, score and time limits.
+## A settings value is a plain Dictionary (easy to save in settings.cfg):
+##   mode          "tdm" (team deathmatch) or "ffa" (free-for-all)
+##   difficulty    a bot_skill.gd level
+##   allies        TDM: bots on the player's team
+##   enemies       TDM: bots on the other team
+##   ffa_bots      FFA: how many bots
+##   score_limit   kills that win (a team's in TDM, a soldier's in FFA)
+##   time_limit    seconds; 0 means no limit
+##   player_plays  false: bots only, the player watches (used by the CI match test)
+extends RefCounted
+
+const BotSkill := preload("res://scripts/bot_skill.gd")
+
+const MODES := ["tdm", "ffa"]
+const MODE_LABELS := {"tdm": "Team deathmatch", "ffa": "Free-for-all"}
+const TEAM_SIZES := [2, 3, 4, 5]       # per team, the player included
+const FFA_BOTS := [3, 5, 7]
+const SCORE_LIMITS := {"tdm": [20, 30, 50], "ffa": [10, 15, 25]}
+const TIME_LIMITS := [300, 600, 900]  # seconds
+const MAX_BOTS := 9
+
+
+static func defaults() -> Dictionary:
+	return {
+		"mode": "tdm",
+		"difficulty": BotSkill.DEFAULT,
+		"allies": 3,
+		"enemies": 4,
+		"ffa_bots": 5,
+		"score_limit": 30,
+		"time_limit": 600,
+		"player_plays": true,
+	}
+
+
+## Fills in anything missing and clamps everything to sane values.
+static func sanitize(d: Dictionary) -> Dictionary:
+	var out := defaults()
+	for key in out:
+		if d.has(key) and typeof(d[key]) == typeof(out[key]):
+			out[key] = d[key]
+		elif d.has(key) and typeof(out[key]) == TYPE_INT and typeof(d[key]) == TYPE_FLOAT:
+			out[key] = int(d[key])
+	if out.mode not in MODES:
+		out.mode = "tdm"
+	if out.difficulty not in BotSkill.LEVELS:
+		out.difficulty = BotSkill.DEFAULT
+	out.allies = clampi(out.allies, 0, MAX_BOTS - 1)
+	out.enemies = clampi(out.enemies, 1, MAX_BOTS - out.allies)
+	out.ffa_bots = clampi(out.ffa_bots, 1, MAX_BOTS)
+	out.score_limit = maxi(out.score_limit, 1)
+	out.time_limit = maxi(out.time_limit, 0)
+	return out
+
+
+## Settings for a TDM match of `size` against `size`, the player included.
+static func with_team_size(d: Dictionary, size: int) -> Dictionary:
+	var out := d.duplicate()
+	out.allies = size - 1
+	out.enemies = size
+	return out
+
+
+static func team_size(d: Dictionary) -> int:
+	return int(d.enemies)
+
+
+static func describe(d: Dictionary) -> String:
+	var who := "%dv%d" % [int(d.allies) + 1, int(d.enemies)] if d.mode == "tdm" else "%d bots" % int(d.ffa_bots)
+	var time := "no time limit" if int(d.time_limit) == 0 else "%d min" % (int(d.time_limit) / 60)
+	return "%s  ·  %s  ·  first to %d  ·  %s  ·  %s" % [MODE_LABELS[d.mode], who, int(d.score_limit), time,
+			String(BotSkill.get_skill(d.difficulty).label)]

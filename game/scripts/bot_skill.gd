@@ -23,6 +23,7 @@ const SKILLS := {
 		"uses_cover": false,
 		"strafes": false,
 		"flanks": false,
+		"callouts": false,         # tells nearby teammates where it saw you (team deathmatch)
 	},
 	"normal": {
 		"label": "Normal",
@@ -40,6 +41,7 @@ const SKILLS := {
 		"uses_cover": true,
 		"strafes": true,
 		"flanks": false,
+		"callouts": false,
 	},
 	"hard": {
 		"label": "Hard",
@@ -57,6 +59,7 @@ const SKILLS := {
 		"uses_cover": true,
 		"strafes": true,
 		"flanks": true,
+		"callouts": true,
 	},
 	"nightmare": {
 		"label": "Nightmare",
@@ -74,6 +77,7 @@ const SKILLS := {
 		"uses_cover": true,
 		"strafes": true,
 		"flanks": true,
+		"callouts": true,
 	},
 }
 

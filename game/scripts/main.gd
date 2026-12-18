@@ -1,6 +1,7 @@
 ## Starts the game: loads settings, builds the chosen mode (the training ground or
-## the bot arena) with the player and the HUD, and handles mouse capture and pausing
-## (the browser needs a click before it lets a page lock the mouse pointer).
+## an arena match) with the player and the HUD, and handles mouse capture, pausing
+## and the end of a match (the browser needs a click before it lets a page lock the
+## mouse pointer).
 extends Node3D
 
 const Settings := preload("res://scripts/settings.gd")
@@ -9,12 +10,14 @@ const ArenaLevel := preload("res://scripts/arena_level.gd")
 const Skirmish := preload("res://scripts/skirmish.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
+const MatchSettings := preload("res://scripts/match_settings.gd")
 
 const MODES := ["range", "arena"]
-const ARENA_BOTS := 5
 
 var mode := "range"
 var difficulty := "normal"
+## The arena match's settings (match_settings.gd).
+var match_settings: Dictionary = MatchSettings.defaults()
 var level: Node3D
 var player: PlayerScript
 var skirmish: Skirmish  # only in the arena
@@ -32,7 +35,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Settings.load_settings()
 	Settings.ensure_input_map()
-	difficulty = Settings.difficulty
+	match_settings = MatchSettings.sanitize(Settings.match_settings)
+	match_settings.player_plays = true
+	if Settings.match_settings.is_empty():
+		match_settings.difficulty = Settings.difficulty
+	difficulty = match_settings.difficulty
 	_build_environment()
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -67,20 +74,38 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.weapon.infinite_reserve = mode == "range"
 
 	if mode == "arena":
+		match_settings.difficulty = difficulty
 		skirmish = Skirmish.new()
 		skirmish.name = "Skirmish"
 		skirmish.process_mode = Node.PROCESS_MODE_PAUSABLE
-		skirmish.setup(level, player, difficulty, ARENA_BOTS)
+		skirmish.setup(level, player, match_settings)
 		add_child(skirmish)
+		skirmish.match_over.connect(_on_match_over)
 	hud.bind(player, skirmish)
 	_set_state("playing" if playing else "start")
 
 
-## From the menu: play a mode (rebuilt fresh) at a difficulty.
+## From the menu: play a mode (rebuilt fresh) at a difficulty. The arena uses the
+## current match settings.
 func play(new_mode: String, new_difficulty: String) -> void:
 	Settings.difficulty = new_difficulty
 	load_mode(new_mode, new_difficulty)
 	start_playing()
+
+
+## Starts a new arena match with these settings (match_settings.gd), and remembers them.
+func play_match(settings: Dictionary) -> void:
+	match_settings = MatchSettings.sanitize(settings)
+	var remembered := match_settings.duplicate()
+	remembered.erase("player_plays")  # a bots-only match is for tests; the menu always plays
+	Settings.match_settings = remembered
+	Settings.difficulty = match_settings.difficulty
+	play("arena", match_settings.difficulty)
+
+
+func _on_match_over(_result: Dictionary) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_state("ended")
 
 
 func back_to_menu() -> void:
@@ -152,6 +177,8 @@ func _set_state(state: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hud.is_end_screen_open():
+		return
 	if event.is_action_pressed("pause"):
 		if playing:
 			pause()

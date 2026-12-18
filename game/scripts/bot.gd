@@ -27,6 +27,8 @@ const RELOAD_TIME := 2.4
 
 var team := 1
 var bot_name := "Bot"
+## Show this bot's name above its head (the player's teammates).
+var nameplate := false
 var skill: Dictionary = {}
 var skirmish  # skirmish.gd
 var brain: BotBrain
@@ -93,6 +95,19 @@ func _ready() -> void:
 	nav.height = HEIGHT
 	nav.avoidance_enabled = false
 	add_child(nav)
+
+	if nameplate:
+		var label := Label3D.new()
+		label.text = bot_name
+		label.position.y = 2.15
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true  # teammates' names show through walls
+		label.fixed_size = true
+		label.pixel_size = 0.0012
+		label.font_size = 18
+		label.outline_size = 6
+		label.modulate = Color(0.55, 0.9, 0.5)
+		add_child(label)
 
 	aim_yaw = rotation.y
 	aim_target = eye_position() + Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD * 10.0

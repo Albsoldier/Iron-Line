@@ -15,6 +15,9 @@ var _count := 0
 
 
 func _initialize() -> void:
+	# Use a separate settings file: never touch the player's own settings.
+	Settings.file = "user://test_smoke_settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
 	for file in DirAccess.get_files_at("res://scripts"):
 		if not file.ends_with(".gd"):
 			continue

@@ -4,10 +4,15 @@
 ## Images go to $SHOT_DIR, or user://shots.
 extends SceneTree
 
+const Settings := preload("res://scripts/settings.gd")
+
 var _dir := ""
 
 
 func _initialize() -> void:
+	# Use a separate settings file: never touch the player's own settings.
+	Settings.file = "user://test_screenshot_settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
 	_dir = OS.get_environment("SHOT_DIR")
 	if _dir == "":
 		_dir = ProjectSettings.globalize_path("user://shots")
@@ -65,14 +70,17 @@ func _run() -> void:
 	await _shot("06_pause_menu")
 
 	# The bot arena
-	main.play("arena", "normal")
+	main.play_match({"mode": "tdm", "allies": 2, "enemies": 3, "difficulty": "normal", "score_limit": 30, "time_limit": 600})
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await _frames(10)
 	p = main.player
 	w = p.weapon
 	p.scripted = true
 	w.scripted = true
-	var bots: Array = main.skirmish.bots
+	var allies: Array = main.skirmish.bots.filter(func(b) -> bool: return b.team == 0)
+	var bots: Array = main.skirmish.bots.filter(func(b) -> bool: return b.team == 1)
+	for b in allies:
+		b.process_mode = Node.PROCESS_MODE_DISABLED
 	for b in bots:
 		b.process_mode = Node.PROCESS_MODE_DISABLED
 	# Line up three bots in view, in different poses.
@@ -96,8 +104,10 @@ func _run() -> void:
 
 	p.global_position = Vector3(-26, 0, 27)
 	p.look_at_point(Vector3(10, 1.5, -10))
+	allies[0].global_position = Vector3(-18, 0, 17)
+	allies[0].rotation.y = 2.4
 	await _frames(20)
-	await _shot("09_arena_overview")
+	await _shot("09_arena_overview_ally")
 
 	# A firefight: bots shoot back (the player can't die here).
 	for i in 3:
@@ -114,6 +124,22 @@ func _run() -> void:
 	p.take_damage(500, "head", bots[1].global_position, bots[1])
 	await create_timer(0.8).timeout  # game time: slow software rendering runs several physics steps a frame
 	await _shot("11_killed")
+
+	# Scoreboard (Tab) and the end of the match
+	var m = main.skirmish
+	for i in 4:
+		bots[i % bots.size()].take_damage(999, "body", p.global_position, allies[i % allies.size()] if i % 2 else p)
+	await create_timer(3.5).timeout
+	Input.action_press("scoreboard")
+	await _frames(5)
+	await _shot("12_scoreboard")
+	Input.action_release("scoreboard")
+	m.time_left = 0.05
+	await _frames(10)
+	await _shot("13_end_screen")
+	main.back_to_menu()
+	await _frames(5)
+	await _shot("14_menu_after_match")
 	quit(0)
 
 
