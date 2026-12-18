@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const Settings := preload("res://scripts/settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const MatchSettings := preload("res://scripts/match_settings.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
 const INK := Color(0.95, 0.94, 0.88)
@@ -33,7 +34,19 @@ var _death_title: Label
 var _death_sub: Label
 var _menu: Control
 var _continue_button: Button
-var _difficulty_buttons := {}
+var _option_rows := {}
+var _menu_settings := {}
+var _menu_summary: Label
+var _match_label: Label
+var _timer_label: Label
+var _scoreboard: Control
+var _scoreboard_grid: GridContainer
+var _scoreboard_title: Label
+var _scoreboard_refresh := 0.0
+var _end_panel: Control
+var _end_title: Label
+var _end_sub: Label
+var _end_grid: GridContainer
 var _pause_panel: Control
 var _version := ""
 
@@ -89,8 +102,23 @@ func _ready() -> void:
 	_death_sub.offset_top = -66
 	_death_sub.offset_bottom = -36
 
+	_match_label = _label(root, 22, HORIZONTAL_ALIGNMENT_CENTER)
+	_match_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_match_label.offset_left = -300
+	_match_label.offset_right = 300
+	_match_label.offset_top = 12
+	_match_label.offset_bottom = 42
+	_timer_label = _label(root, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_timer_label.offset_left = -100
+	_timer_label.offset_right = 100
+	_timer_label.offset_top = 42
+	_timer_label.offset_bottom = 66
+
+	_build_scoreboard(root)
 	_build_menu(root)
 	_build_pause_panel(root)
+	_build_end_panel(root)
 
 
 func _label(parent: Control, size: int, align: HorizontalAlignment) -> Label:
@@ -120,7 +148,7 @@ func _placed(parent: Control, size: int, align: HorizontalAlignment, preset: Con
 
 func _build_menu(root: Control) -> void:
 	_menu = ColorRect.new()
-	(_menu as ColorRect).color = Color(0.05, 0.06, 0.05, 0.78)
+	(_menu as ColorRect).color = Color(0.05, 0.06, 0.05, 0.8)
 	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_menu)
 	var box := VBoxContainer.new()
@@ -128,45 +156,176 @@ func _build_menu(root: Control) -> void:
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 12)
-	box.custom_minimum_size = Vector2(560, 0)
+	box.add_theme_constant_override("separation", 8)
+	box.custom_minimum_size = Vector2(660, 0)
 	_menu.add_child(box)
 
-	var title := _label(box, 64, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := _label(box, 56, HORIZONTAL_ALIGNMENT_CENTER)
 	title.text = "IRON LINE"
-	var sub := _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub := _label(box, 16, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.text = "v" + _version
 	sub.modulate = Color(0.8, 0.78, 0.68)
 
 	_continue_button = _menu_button(box, "Continue", func() -> void: main.start_playing())
 	_menu_button(box, "Training ground", func() -> void: main.play("range", main.difficulty))
-	_menu_button(box, "Bot arena  ·  you against 5 bots", func() -> void: main.play("arena", main.difficulty))
 
-	var diff_title := _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
-	diff_title.text = "Bot difficulty"
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
-	box.add_child(row)
-	var group := ButtonGroup.new()
-	for level in BotSkill.LEVELS:
-		var b := Button.new()
-		b.text = String(BotSkill.SKILLS[level].label)
-		b.toggle_mode = true
-		b.button_group = group
-		b.custom_minimum_size = Vector2(120, 38)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func() -> void:
-			main.difficulty = level
-			Settings.difficulty = level)
-		row.add_child(b)
-		_difficulty_buttons[level] = b
+	var match_title := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
+	match_title.text = "Arena match  ·  Compound"
+	for key in ["mode", "size", "score", "time", "difficulty"]:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 6)
+		box.add_child(row)
+		_option_rows[key] = row
+	_menu_summary = _label(box, 15, HORIZONTAL_ALIGNMENT_CENTER)
+	_menu_summary.modulate = Color(0.8, 0.78, 0.68)
+	_menu_button(box, "Start match", func() -> void: main.play_match(_menu_settings))
 
-	var help := _label(box, 15, HORIZONTAL_ALIGNMENT_CENTER)
-	help.text = "WASD move   ·   Mouse look   ·   Left click fire   ·   Right click aim\n" \
-			+ "R reload   ·   1 / 2 or wheel switch weapon   ·   Space jump\n" \
-			+ "Shift sprint   ·   Ctrl or C crouch   ·   Esc pause   ·   Gamepads work too"
+	var help := _label(box, 14, HORIZONTAL_ALIGNMENT_CENTER)
+	help.text = "WASD move  ·  Mouse look  ·  Left click fire  ·  Right click aim  ·  R reload  ·  1 / 2 or wheel weapons\n" \
+			+ "Space jump  ·  Shift sprint  ·  Ctrl or C crouch  ·  Tab scores  ·  Esc pause  ·  Gamepads work too"
 	help.modulate = Color(0.85, 0.85, 0.8)
+
+
+func _build_scoreboard(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.custom_minimum_size = Vector2(520, 0)
+	panel.visible = false
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panel)
+	_scoreboard = panel
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	_scoreboard_title = _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
+	_scoreboard_grid = _score_grid(box)
+
+
+func _build_end_panel(root: Control) -> void:
+	_end_panel = ColorRect.new()
+	(_end_panel as ColorRect).color = Color(0.04, 0.05, 0.04, 0.82)
+	_end_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_panel.visible = false
+	root.add_child(_end_panel)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.custom_minimum_size = Vector2(520, 0)
+	box.add_theme_constant_override("separation", 12)
+	_end_panel.add_child(box)
+	_end_title = _label(box, 52, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_sub = _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_sub.modulate = Color(0.85, 0.83, 0.75)
+	_end_grid = _score_grid(box)
+	_menu_button(box, "Play again", func() -> void: main.play_match(main.match_settings))
+	_menu_button(box, "Main menu", func() -> void: main.back_to_menu())
+
+
+func _score_grid(parent: Control) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parent.add_child(grid)
+	return grid
+
+
+## Fills a score grid: name, team, kills, deaths; the player's row highlighted.
+func _fill_score_grid(grid: GridContainer, rows: Array) -> void:
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+	var team_mode: bool = skirmish != null and skirmish.is_team_mode()
+	for h in ["Soldier", "Team" if team_mode else "", "Kills", "Deaths"]:
+		var l := _label(grid, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		l.text = h
+		l.modulate = Color(0.75, 0.73, 0.65)
+	for r in rows:
+		var color := Color(1.0, 0.85, 0.4) if r.is_player else INK
+		if team_mode and not r.is_player:
+			color = Color(0.6, 0.85, 0.55) if int(r.team) == int(player.team) else Color(0.95, 0.55, 0.45)
+		var cells := [String(r.name), skirmish.team_name(int(r.team)) if team_mode else "", str(r.kills), str(r.deaths)]
+		for c in cells:
+			var l := _label(grid, 17, HORIZONTAL_ALIGNMENT_LEFT)
+			l.text = c
+			l.add_theme_color_override("font_color", color)
+
+
+func _show_result(res: Dictionary) -> void:
+	if res.is_empty():
+		return
+	if res.draw:
+		_end_title.text = "DRAW"
+	elif skirmish.is_team_mode() or not skirmish.settings.player_plays:
+		_end_title.text = ("VICTORY" if res.player_won else "DEFEAT") if skirmish.settings.player_plays else String(res.winner_name).to_upper() + " WIN"
+	else:
+		_end_title.text = "YOU WIN" if res.player_won else String(res.winner_name).to_upper() + " WINS"
+	_end_title.add_theme_color_override("font_color", Color(0.6, 0.9, 0.5) if res.player_won else (INK if res.draw else Color(1.0, 0.5, 0.4)))
+	var why := "Score limit reached" if res.reason == "score" else "Time is up"
+	_end_sub.text = why + "   ·   " + MatchSettings.describe(skirmish.settings)
+	_fill_score_grid(_end_grid, res.scoreboard)
+
+
+## Rebuilds the match option rows from _menu_settings, with the chosen ones pressed.
+func _refresh_menu() -> void:
+	var s := _menu_settings
+	var tdm: bool = s.mode == "tdm"
+	var options := {
+		"mode": ["Mode", MatchSettings.MODES.map(func(m: String) -> Array: return [MatchSettings.MODE_LABELS[m], m, s.mode == m])],
+		"size": ["Teams" if tdm else "Opponents",
+				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n, int(s.enemies) == n and int(s.allies) == n - 1]) if tdm
+				else MatchSettings.FFA_BOTS.map(func(n: int) -> Array: return ["%d bots" % n, n, int(s.ffa_bots) == n])],
+		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n, int(s.score_limit) == n])],
+		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
+		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
+	}
+	for key in options:
+		var row: HBoxContainer = _option_rows[key]
+		for child in row.get_children():
+			row.remove_child(child)
+			child.queue_free()
+		var name_label := _label(row, 17, HORIZONTAL_ALIGNMENT_RIGHT)
+		name_label.text = String(options[key][0])
+		name_label.custom_minimum_size = Vector2(130, 0)
+		for opt in options[key][1]:
+			var b := Button.new()
+			b.text = String(opt[0])
+			b.toggle_mode = true
+			b.button_pressed = bool(opt[2])
+			b.custom_minimum_size = Vector2(118, 34)
+			b.focus_mode = Control.FOCUS_NONE
+			var value = opt[1]
+			b.pressed.connect(func() -> void: _choose(key, value))
+			row.add_child(b)
+	_menu_summary.text = MatchSettings.describe(s)
+
+
+func _choose(key: String, value) -> void:
+	var s := _menu_settings
+	match key:
+		"mode":
+			s.mode = value
+			var limits: Array = MatchSettings.SCORE_LIMITS[value]
+			if int(s.score_limit) not in limits:
+				s.score_limit = limits[1]
+		"size":
+			if s.mode == "tdm":
+				s.merge(MatchSettings.with_team_size(s, int(value)), true)
+			else:
+				s.ffa_bots = int(value)
+		"score":
+			s.score_limit = int(value)
+		"time":
+			s.time_limit = int(value)
+		"difficulty":
+			s.difficulty = value
+			main.difficulty = value
+	_refresh_menu.call_deferred()  # not while the pressed button is handling its signal
 
 
 func _menu_button(parent: Control, text: String, action: Callable) -> Button:
@@ -262,10 +421,19 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, v
 func show_state(state: String) -> void:
 	_menu.visible = state == "start"
 	_pause_panel.visible = state == "paused"
+	_end_panel.visible = state == "ended"
 	if state == "start" and main != null:
-		_continue_button.visible = main.started
-		for level in _difficulty_buttons:
-			_difficulty_buttons[level].button_pressed = level == main.difficulty
+		var finished: bool = skirmish != null and skirmish.over
+		_continue_button.visible = main.started and not finished
+		_menu_settings = main.match_settings.duplicate()
+		_menu_settings.player_plays = true
+		_refresh_menu()
+	if state == "ended" and skirmish != null:
+		_show_result(skirmish.result)
+
+
+func is_end_screen_open() -> bool:
+	return _end_panel.visible
 
 
 func is_menu_open() -> bool:
@@ -307,6 +475,22 @@ func _on_kill(killer, victim, headshot: bool) -> void:
 		_feed.pop_front()
 
 
+## The line at the top of the screen: team scores, or your score and the leader's.
+func match_status() -> String:
+	if skirmish == null:
+		return ""
+	var limit := int(skirmish.settings.score_limit)
+	if skirmish.is_team_mode():
+		return "%s  %d   —   %d  %s      (first to %d)" % [skirmish.team_name(0), skirmish.team_score(0),
+				skirmish.team_score(1), skirmish.team_name(1), limit]
+	var rows: Array = skirmish.scoreboard()
+	var lead: Dictionary = rows[0] if not rows.is_empty() else {}
+	var lead_text := "Leader: %s %d" % [lead.name, lead.kills] if not lead.is_empty() else ""
+	if skirmish.settings.player_plays:
+		return "You %d   ·   %s      (first to %d)" % [skirmish.player_kills, lead_text, limit]
+	return "%s      (first to %d)" % [lead_text, limit]
+
+
 func kill_feed_lines() -> Array:
 	return _feed.map(func(e: Dictionary) -> String: return e.text)
 
@@ -332,9 +516,25 @@ func _process(delta: float) -> void:
 	_weapon_name.text = ("RELOADING   " if weapon.is_reloading() else "") + weapon.weapon_name().to_upper()
 	_health.text = "+ %d" % player.health
 
+	_match_label.visible = skirmish != null
+	_timer_label.visible = skirmish != null and int(skirmish.settings.time_limit) > 0
+	_scoreboard.visible = false
 	if skirmish != null:
 		_stats.text = "Kills %d   Deaths %d\nBots: %s" % [skirmish.player_kills, skirmish.player_deaths,
 				String(BotSkill.get_skill(skirmish.difficulty).label)]
+		_match_label.text = match_status()
+		var t := ceili(skirmish.time_left)
+		_timer_label.text = "%d:%02d" % [t / 60, t % 60]
+		_timer_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.35) if t <= 30 else INK)
+		if main.playing and Input.is_action_pressed("scoreboard"):
+			_scoreboard.visible = true
+			_scoreboard_refresh -= delta
+			if _scoreboard_refresh <= 0.0:
+				_scoreboard_refresh = 0.25
+				_scoreboard_title.text = MatchSettings.describe(skirmish.settings)
+				_fill_score_grid(_scoreboard_grid, skirmish.scoreboard())
+		else:
+			_scoreboard_refresh = 0.0
 	else:
 		_stats.text = "Shots %d   Hits %d   Accuracy %d%%\nHeadshots %d   Targets down %d" % [
 			weapon.shots_fired, weapon.shots_hit, int(round(weapon.accuracy() * 100.0)),

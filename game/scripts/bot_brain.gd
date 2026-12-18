@@ -130,6 +130,8 @@ func _perceive() -> void:
 
 
 func _acquire(enemy) -> void:
+	if enemy != target and bot.skirmish != null:
+		bot.skirmish.callout(bot, enemy.global_position)
 	if enemy != target:
 		_seen_time = 0.0
 		_reaction_left = float(bot.skill.reaction) * bot.rng.randf_range(0.85, 1.25)
@@ -148,10 +150,22 @@ func hear(pos: Vector3, radius: float) -> void:
 	if bot.global_position.distance_to(pos) > reach:
 		return
 	# People can only roughly tell where a shot came from.
-	var guess := pos + Vector3(bot.rng.randf_range(-3.0, 3.0), 0, bot.rng.randf_range(-3.0, 3.0))
+	_investigate(pos, 3.0)
+
+
+## A teammate called out an enemy's position.
+func on_callout(pos: Vector3) -> void:
+	if not bot.alive or state not in [State.PATROL, State.INVESTIGATE]:
+		return
+	_investigate(pos, 1.5)
+
+
+func _investigate(pos: Vector3, uncertainty: float) -> void:
+	var guess := pos + Vector3(bot.rng.randf_range(-uncertainty, uncertainty), 0, bot.rng.randf_range(-uncertainty, uncertainty))
 	last_known = guess
 	has_last_known = true
 	_set_state(State.INVESTIGATE)
+	_state_time = 0.0
 	bot.go_to(_reachable(guess), RUN)
 	bot.aim_target = pos + Vector3(0, 1.4, 0)
 

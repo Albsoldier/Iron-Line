@@ -4,15 +4,22 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 2, bots.** From the main menu, pick:
+**Status: Phase 3, matches.** From the main menu, pick:
 
 - **Training ground:** a shooting range and a movement course, with unlimited ammo.
-- **Bot arena:** you against 5 bots in "Compound", a walled yard with a central
-  building, containers, sandbags and raised platforms. Choose the bots' difficulty
-  (Easy, Normal, Hard, Nightmare) on the menu. When you die you respawn after 3
-  seconds; health regenerates after 5 seconds without damage.
+- **Arena match** in "Compound", a walled yard with a central building, containers,
+  sandbags and raised platforms:
+  - **Team deathmatch:** your team, Iron (you and allied bots, with green
+    nameplates), against Red Cell. Teams of 2v2 to 5v5.
+  - **Free-for-all:** you against 3, 5 or 7 bots, every soldier for themselves.
+  - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Easy, Normal,
+    Hard, Nightmare). The menu remembers your last match.
 
-Match rules (teams, score limit, timer), more weapons and LAN play come next: see
+  Hold **Tab** for the scoreboard. When you die you respawn after 3 seconds; health
+  regenerates after 5 seconds without damage. The match ends at the score limit or
+  when time is up, with the final scoreboard.
+
+More weapons, real art, accounts and LAN play come next: see
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play the development build
@@ -36,6 +43,7 @@ Match rules (teams, score limit, timer), more weapons and LAN play come next: se
 | Jump | Space | A |
 | Sprint | Shift | Left stick click |
 | Crouch | Ctrl or C | B |
+| Scoreboard (hold) | Tab | Back / View |
 | Pause and settings | Esc or P | Start |
 
 Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
@@ -56,6 +64,7 @@ are in the pause menu; the bot difficulty is on the main menu. They are saved to
 | `game/scripts/` | the game code: one script per part (player, weapon, level, HUD...) |
 | `game/tools/smoke_test.gd` | headless test of the training ground (CI runs it) |
 | `game/tools/bot_test.gd` | headless test of the bots and the arena (CI runs it) |
+| `game/tools/match_test.gd` | headless test of matches, including a whole bots-only 4v4 (CI runs it) |
 | `game/tools/bot_aim_bench.gd` | measures how dangerous bots are at each difficulty (for tuning; not in CI) |
 | `game/tools/screenshot.gd` | renders screenshots (CI uploads them) |
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
@@ -69,15 +78,22 @@ godot --headless --path game --import
 ```
 
 ```bash
-godot --headless --path game --script res://tools/smoke_test.gd
+godot --headless --path game --fixed-fps 60 --script res://tools/smoke_test.gd
 ```
 
 ```bash
-godot --headless --path game --script res://tools/bot_test.gd
+godot --headless --path game --fixed-fps 60 --script res://tools/bot_test.gd
 ```
 
-They must end with `smoke test passed` and `bot test passed`, and print no `FAIL`,
-`SCRIPT ERROR` or `Parse Error` lines.
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd
+```
+
+`--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes
+seconds); the tests also pass without it, in real time. They must end with
+`smoke test passed`, `bot test passed` and `match test passed`, and print no `FAIL`,
+`SCRIPT ERROR` or `Parse Error` lines. The tests use their own settings files, so
+they never change your settings.
 
 Export the builds:
 

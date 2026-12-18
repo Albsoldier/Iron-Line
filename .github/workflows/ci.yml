@@ -52,16 +52,24 @@ jobs:
       - name: Smoke test
         run: |
           set -o pipefail  # fail when Godot fails, not just when tee does
-          timeout 300 godot --headless --path game --script res://tools/smoke_test.gd 2>&1 | tee smoke.log
+          # --fixed-fps: game time runs as fast as the machine allows, with fixed steps.
+          timeout 300 godot --headless --path game --fixed-fps 60 --script res://tools/smoke_test.gd 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " smoke.log; then exit 1; fi
           grep -q "smoke test passed" smoke.log
 
       - name: Bot test
         run: |
           set -o pipefail
-          timeout 400 godot --headless --path game --script res://tools/bot_test.gd 2>&1 | tee bots.log
+          timeout 400 godot --headless --path game --fixed-fps 60 --script res://tools/bot_test.gd 2>&1 | tee bots.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " bots.log; then exit 1; fi
           grep -q "bot test passed" bots.log
+
+      - name: Match test (includes a whole bots-only 4v4 match)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd 2>&1 | tee match.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " match.log; then exit 1; fi
+          grep -q "match test passed" match.log
 
       - name: Export web build
         run: |

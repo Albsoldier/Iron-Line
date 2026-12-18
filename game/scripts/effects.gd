@@ -4,7 +4,7 @@ extends RefCounted
 
 const MAX_HOLES := 96
 
-static var _holes: Array[Node3D] = []
+static var _holes: Array = []
 static var _hole_mesh: QuadMesh
 static var _hole_mat: StandardMaterial3D
 static var _puff_mats := {}
@@ -32,9 +32,11 @@ static func _bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:
 	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(hole)
 	hole.global_transform = Transform3D(_facing(normal), pos + normal * 0.004)
+	# Holes vanish with their level when a match is rebuilt: forget those.
+	_holes = _holes.filter(func(h) -> bool: return is_instance_valid(h))
 	_holes.append(hole)
 	while _holes.size() > MAX_HOLES:
-		var old: Node3D = _holes.pop_front()
+		var old = _holes.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
 

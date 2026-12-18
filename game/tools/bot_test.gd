@@ -7,7 +7,10 @@
 ## Prints "  ok   ..." or "  FAIL ..." per check; CI fails on any FAIL line.
 extends SceneTree
 
+const Settings := preload("res://scripts/settings.gd")
+
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const MatchSettings := preload("res://scripts/match_settings.gd")
 
 var _failed := false
 var _count := 0
@@ -18,6 +21,9 @@ var player
 
 
 func _initialize() -> void:
+	# Use a separate settings file: never touch the player's own settings.
+	Settings.file = "user://test_bot_settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
 	create_timer(240.0).timeout.connect(func() -> void:
 		_fail("timed out: the test stopped part-way (see errors above)")
 		quit(1))
@@ -28,7 +34,9 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(5)
-	main.play("arena", "normal")
+	# The player alone against 5 bots, with no score or time limit.
+	main.play_match({"mode": "tdm", "allies": 0, "enemies": 5, "difficulty": "normal",
+			"score_limit": 100000, "time_limit": 0})
 	await _frames(20)
 	level = main.level
 	skirmish = main.skirmish
@@ -115,6 +123,7 @@ func _sight_and_hearing() -> void:
 	_place_bot(bot, Vector3(-20, 0, -20), PI * 0.5)
 	bot.brain.reset()
 	_place_player(Vector3(-20, 0, 6))
+	player.alive = false  # only hearing here: once it turns, it must not spot the player and stop to fight
 	await _frames(3)
 	skirmish.noise(player.global_position, skirmish.GUN_NOISE, player)
 	_check(bot.brain.state_name() == "investigate", "a bot investigates gunfire it hears (%s)" % bot.brain.state_name())
@@ -126,6 +135,7 @@ func _sight_and_hearing() -> void:
 	_place_bot(bot, Vector3(-20, 0, -20), 0.0)
 	skirmish.noise(Vector3(20, 0, 25), skirmish.GUN_NOISE, player)
 	_check(bot.brain.state_name() == "patrol", "it doesn't hear gunfire beyond its hearing range")
+	player.alive = true
 
 
 func _reaction_and_accuracy() -> void:
@@ -141,12 +151,11 @@ func _reaction_and_accuracy() -> void:
 	_place_player(Vector3(-15, 0, 26))
 	_place_bot(bot, Vector3(-15, 0, 14), PI)  # 12 m away in the open, facing the player
 	var fired_before: int = bot.shots_fired
-	var t0 := Time.get_ticks_msec()
 	var first_shot := -1.0
 	for i in 60 * 3:
 		await physics_frame
 		if bot.shots_fired > fired_before:
-			first_shot = (Time.get_ticks_msec() - t0) / 1000.0
+			first_shot = (i + 1) / 60.0  # game time, also under --fixed-fps
 			break
 	_check(first_shot >= 0.0, "a Normal bot opens fire on a player in sight")
 	_check(first_shot >= 0.4, "it waits for its reaction time first (%.2f s)" % first_shot)

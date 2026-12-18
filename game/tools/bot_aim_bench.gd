@@ -4,10 +4,15 @@
 ##   godot --headless --path game --script res://tools/bot_aim_bench.gd
 extends SceneTree
 
+const Settings := preload("res://scripts/settings.gd")
+
 const BotSkill := preload("res://scripts/bot_skill.gd")
 
 
 func _initialize() -> void:
+	# Use a separate settings file: never touch the player's own settings.
+	Settings.file = "user://test_bench_settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
 	_run.call_deferred()
 
 
@@ -15,7 +20,7 @@ func _run() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(5)
-	main.play("arena", "normal")
+	main.play_match({"mode": "tdm", "allies": 0, "enemies": 5, "score_limit": 100000, "time_limit": 0})
 	await _frames(20)
 	var skirmish = main.skirmish
 	var player = main.player

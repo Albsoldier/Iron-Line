@@ -35,8 +35,8 @@ Each phase ends tested and playable.
 | 0. Setup | Godot project, CI (smoke test, web and Windows exports, screenshots) | **done** |
 | 1. Feel | Movement (walk, sprint, crouch, jump), mouse and gamepad look, rifle and pistol (spread, recoil, aiming, reloads), hit markers, a shooting range and movement course, settings | **done** |
 | 2. Bots | Greybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. The player can die and respawn. Difficulty chosen on the main menu. | **done** |
-| 3. Match loop | Team deathmatch and free-for-all (allied bots), score limit, timer, scoreboard, end screen, match settings. A headless bot-vs-bot match runs in CI. | next |
-| 4. Content | SMG, shotgun, sniper rifle, grenades, a launcher; real art and sound for the arena (CC0 packs) | |
+| 3. Match loop | Team deathmatch (allied bots with nameplates) and free-for-all, score limit, timer, scoreboard, end screen, match settings remembered. Hard+ bots call out enemies to teammates. A whole bots-only 4v4 match runs in CI. | **done** |
+| 4. Content | SMG, shotgun, sniper rifle, grenades, a launcher; real art and sound for the arena (CC0 packs); stairs | next |
 | 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | |
 | 6. LAN | Host and join on Windows, with bots filling empty slots | |
 
@@ -53,7 +53,7 @@ Bots differ only in skill (`game/scripts/bot_skill.gd`), never in health or dama
 | Sight range / field of view | 35 m / 100° | 55 m / 120° | 80 m / 130° | 90 m / 140° |
 | Hearing gunfire | 25 m | 40 m | 55 m | 70 m |
 | Aims for the head | never | 10% | 20% | 35% |
-| Tactics | stands and shoots | strafes, crouches at range, takes cover when hurt | also flanks when it loses you | same as Hard |
+| Tactics | stands and shoots | strafes, crouches at range, takes cover when hurt | also flanks when it loses you, and calls out your position to teammates | same as Hard |
 
 Measured with `game/tools/bot_aim_bench.gd` (one bot against a player standing still in
 the open, the worst case; 30 s each). A rifle hit does 28 damage; 100 health.
@@ -63,7 +63,23 @@ the open, the worst case; 30 s each). A rifle hit does 28 damage; 100 health.
 | at 10 m | 0.5 | 1.1 | 2.8 | 3.1 |
 | at 25 m | 0.2 | 0.3 | 0.9 | 2.3 |
 
-Still to come: grenades (phase 4), team plays and pre-aiming corners (phase 3).
+Still to come: grenades (phase 4), pre-aiming corners.
+
+## Matches
+
+| Setting | Choices |
+|---|---|
+| Mode | Team deathmatch (Iron vs Red Cell), free-for-all |
+| Teams (TDM) | 2v2, 3v3, 4v4, 5v5; you plus allied bots |
+| Opponents (FFA) | 3, 5 or 7 bots |
+| Score limit | TDM 20, 30 or 50 kills; FFA 10, 15 or 25 |
+| Time limit | 5, 10 or 15 minutes; the leader wins, a tie is a draw |
+
+- No friendly fire. Allies have green nameplates, visible through walls.
+- In TDM each team respawns on its own side; in FFA anywhere. Both pick the spawn
+  point out of enemies' sight and furthest from them.
+- In CI, a bots-only 4v4 at Hard plays to the end. To 15 kills it takes about a
+  minute of game time, and every bot gets around the arena.
 
 ## How the bots work
 

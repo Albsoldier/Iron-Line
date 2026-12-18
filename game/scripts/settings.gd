@@ -5,6 +5,10 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 
+## Where settings are read and written. Tests point this at their own file so
+## they never change the player's settings.
+static var file := PATH
+
 const SENSITIVITY_MIN := 0.2
 const SENSITIVITY_MAX := 8.0
 const FOV_MIN := 70.0
@@ -21,9 +25,13 @@ static var invert_y := false
 static var volume := 0.8
 ## Last chosen bot difficulty (see bot_skill.gd).
 static var difficulty := "normal"
+## Last match settings (see match_settings.gd); checked again when used.
+static var match_settings := {}
 
 
-static func load_settings(path := PATH) -> void:
+static func load_settings(path := "") -> void:
+	if path == "":
+		path = file
 	var cfg := ConfigFile.new()
 	if cfg.load(path) == OK:
 		mouse_sensitivity = clampf(float(cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
@@ -34,10 +42,15 @@ static func load_settings(path := PATH) -> void:
 		var level := String(cfg.get_value("game", "difficulty", difficulty))
 		if level in ["easy", "normal", "hard", "nightmare"]:
 			difficulty = level
+		var saved_match = cfg.get_value("game", "match", {})
+		if saved_match is Dictionary:
+			match_settings = saved_match
 	apply_audio()
 
 
-static func save_settings(path := PATH) -> void:
+static func save_settings(path := "") -> void:
+	if path == "":
+		path = file
 	var cfg := ConfigFile.new()
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
@@ -45,6 +58,7 @@ static func save_settings(path := PATH) -> void:
 	cfg.set_value("video", "fov", fov)
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("game", "difficulty", difficulty)
+	cfg.set_value("game", "match", match_settings)
 	cfg.save(path)
 
 
@@ -79,6 +93,7 @@ static func ensure_input_map() -> void:
 	_bind("weapon_1", [_key(KEY_1)])
 	_bind("weapon_2", [_key(KEY_2)])
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _button(JOY_BUTTON_START)])
+	_bind("scoreboard", [_key(KEY_TAB), _button(JOY_BUTTON_BACK)])
 
 
 static func _bind(action: StringName, events: Array) -> void:
