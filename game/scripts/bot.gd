@@ -1,6 +1,12 @@
 ## A bot soldier: the body, movement along the navigation mesh, aiming at its
-## real turn speed, the rifle, and perception (sight with line of sight and a field
+## real turn speed, its gun, and perception (sight with line of sight and a field
 ## of view; hearing comes through the skirmish). Decisions are in bot_brain.gd.
+##
+## Bots think and act only on the gameplay authority (game_authority.gd). Like the
+## player, a bot *requests* its shots and grenades from the authority, which checks
+## them against its arsenal (arsenal.gd) and applies damage; deaths, health
+## regeneration and respawns are the authority's too. Methods starting with `auth_`
+## are called only by it.
 extends CharacterBody3D
 
 const WeaponData := preload("res://scripts/weapon_data.gd")
@@ -10,6 +16,8 @@ const BotModel := preload("res://scripts/bot_model.gd")
 const BotBrain := preload("res://scripts/bot_brain.gd")
 const Stairs := preload("res://scripts/stairs.gd")
 const Explosives := preload("res://scripts/explosives.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
 
 signal died(victim: Node, killer: Node, headshot: bool)
 signal damaged(amount: int, from: Vector3, attacker: Node)
@@ -22,8 +30,6 @@ const HEIGHT := 1.8
 const RADIUS := 0.35
 const EYE_STAND := 1.58
 const EYE_CROUCH := 1.2
-const REGEN_DELAY := 5.0
-const REGEN_RATE := 15.0
 const RELOAD_MULT := 1.15  # bots reload a little slower than the player
 const GRENADES := 1
 
@@ -39,6 +45,9 @@ var rng := RandomNumberGenerator.new()
 var max_health := 100
 var health := 100
 var alive := true
+## Seconds since the last damage, and partial health regenerated (the authority's).
+var since_damage := 99.0
+var regen_carry := 0.0
 
 ## Movement, set by the brain.
 var move_speed := RUN_SPEED
@@ -54,10 +63,19 @@ var trigger := false
 ## The bot's gun (weapon_data.gd id); set before it enters the tree.
 var weapon_id := "rifle"
 var gun_stats: Dictionary = WeaponData.WEAPONS.rifle
-var mag := 30
-var shots_fired := 0
-var grenades := GRENADES
-var grenades_thrown := 0
+## The gun's ammunition and timers, and grenades: run by the authority. Bots fire a
+## little slower than the player, reload a little slower, never run out of spare
+## magazines and reload by themselves when empty.
+var arsenal: Arsenal = Arsenal.new()
+var mag: int:
+	get: return arsenal.mag()
+var shots_fired: int:
+	get: return arsenal.shots_fired
+var grenades: int:
+	get: return arsenal.grenades
+	set(value): arsenal.grenades = value
+var grenades_thrown: int:
+	get: return arsenal.grenades_thrown
 
 var model: BotModel
 var nav: NavigationAgent3D
@@ -65,11 +83,8 @@ var _collider: CollisionShape3D
 var _hitboxes := {}  # zone -> Area3D
 var _has_move_target := false
 var _crouch := 0.0
-var _cooldown := 0.0
-var _reload_left := 0.0
-var _since_damage := 99.0
 var _step_distance := 0.0
-var _regen_carry := 0.0
+var _authority: Node
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -86,8 +101,17 @@ func _ready() -> void:
 	_collider.position.y = HEIGHT * 0.5
 	add_child(_collider)
 
-	gun_stats = WeaponData.WEAPONS.get(weapon_id, WeaponData.WEAPONS.rifle)
-	mag = int(gun_stats.magazine)
+	if not WeaponData.WEAPONS.has(weapon_id):
+		weapon_id = "rifle"
+	gun_stats = WeaponData.WEAPONS[weapon_id]
+	arsenal.fire_rate_mult = 0.85
+	arsenal.reload_mult = RELOAD_MULT
+	arsenal.empty_reload_time = false
+	arsenal.infinite_reserve = true
+	arsenal.auto_reload = true
+	arsenal.equip_delay = false
+	arsenal.grenade_count = GRENADES
+	arsenal.set_loadout([weapon_id])
 	model = BotModel.new()
 	model.build(team, weapon_id)
 	add_child(model)
@@ -122,6 +146,9 @@ func _ready() -> void:
 	aim_yaw = rotation.y
 	aim_target = eye_position() + Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD * 10.0
 	brain = BotBrain.new(self)
+	_authority = GameAuthority.find(self)
+	if _authority != null:
+		_authority.register(self)
 
 
 func _hitbox(zone: String, size: Vector3) -> Area3D:
@@ -181,11 +208,19 @@ func hitbox_rids() -> Array[RID]:
 	return rids
 
 
+## Damage from a hit, carried out by the gameplay authority. Returns true when it killed.
 func take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
+	if _authority == null:
+		push_error("No gameplay authority: damage ignored")
+		return false
+	return _authority.apply_damage(self, amount, zone, from, attacker)
+
+
+## The authority applies damage. Returns true when it killed.
+func auth_take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
 	if not alive:
 		return false
 	health = maxi(health - amount, 0)
-	_since_damage = 0.0
 	damaged.emit(amount, from, attacker)
 	brain.on_damaged(from, attacker)
 	model.hit_react()
@@ -205,14 +240,18 @@ func _die(killer: Node, headshot: bool) -> void:
 	died.emit(self, killer, headshot)
 
 
+## Asks the authority to bring this bot back at `xform`.
 func respawn_at(xform: Transform3D) -> void:
+	if _authority != null:
+		_authority.respawn(self, xform)
+
+
+## The authority brings the bot back (it refills the arsenal itself).
+func auth_respawn(xform: Transform3D) -> void:
 	global_transform = xform
 	velocity = Vector3.ZERO
 	health = max_health
 	alive = true
-	mag = int(gun_stats.magazine)
-	grenades = GRENADES
-	_reload_left = 0.0
 	crouching = false
 	_crouch = 0.0
 	collision_layer = 2
@@ -284,6 +323,8 @@ func _physics_process(delta: float) -> void:
 		model.fall(delta)
 		return
 
+	if _authority == null or not _authority.is_authority:
+		return  # bots are simulated only by the authority
 	brain.think(delta)
 
 	var desired := Vector3.ZERO
@@ -315,8 +356,7 @@ func _physics_process(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, face, 1.0 - exp(-delta * 8.0))
 	model.pose(delta, wrapf(aim_yaw - rotation.y, -PI, PI), aim_pitch, _crouch, hv.length(), brain.is_fighting())
 
-	_update_gun(delta)
-	_regen(delta)
+	_update_gun()
 	# Footsteps you can hear: louder running, silent crouching.
 	if is_on_floor() and hv.length() > 0.8 and not crouching:
 		_step_distance += hv.length() * delta
@@ -356,72 +396,33 @@ func aim_direction() -> Vector3:
 
 
 func is_reloading() -> bool:
-	return _reload_left > 0.0
+	return arsenal.is_reloading()
 
 
-func _update_gun(delta: float) -> void:
-	_cooldown = maxf(_cooldown - delta, 0.0)
-	if _reload_left > 0.0:
-		_reload_left -= delta
-		if _reload_left <= 0.0:
-			mag = int(gun_stats.magazine)
+## Holding the trigger: asks the authority for a shot whenever the gun is ready.
+func _update_gun() -> void:
+	if not trigger or arsenal.fire_blocker() != "":
 		return
-	if mag <= 0:
-		_reload_left = float(gun_stats.reload_time) * RELOAD_MULT
-		return
-	if trigger and _cooldown <= 0.0:
-		_fire()
-
-
-func _fire() -> void:
-	mag -= 1
-	shots_fired += 1
-	_cooldown += 1.0 / (float(gun_stats.fire_rate) * 0.85)
-	var eye := eye_position()
 	# The gun's own small spread on top of the bot's aim.
 	var cone := deg_to_rad(float(gun_stats.spread_aim) + (0.6 if horizontal_speed() > 0.5 else 0.2))
-	var aim := _spread(aim_direction(), cone)
+	_authority.request_fire(self, eye_position(), aim_direction(), cone,
+			deg_to_rad(float(gun_stats.get("pellet_spread", 0.0))))
+
+
+## Shows a shot the authority fired for this bot: tracer, muzzle flash, gunshot.
+func present_shot(ends: Array) -> void:
 	var fx_parent := get_parent()
 	var muzzle_pos: Vector3 = model.muzzle.global_position
-	for i in int(gun_stats.get("pellets", 1)):
-		var dir := _spread(aim, deg_to_rad(float(gun_stats.get("pellet_spread", 0.0))))
-		var to := eye + dir * float(gun_stats.range)
-		var q := PhysicsRayQueryParameters3D.create(eye, to, 1 | 4, hitbox_rids())
-		q.collide_with_areas = true
-		var res := get_world_3d().direct_space_state.intersect_ray(q)
-		if not res.is_empty():
-			to = res.position
-			var collider: Object = res.collider
-			var receiver := _find_receiver(collider)
-			if receiver != null:
-				if not ("team" in receiver) or receiver.team != team:
-					var zone := String(collider.get_meta("zone", "body"))
-					var dmg := int(round(WeaponData.damage_at(gun_stats, eye.distance_to(to)) * WeaponData.zone_mult(gun_stats, zone)))
-					receiver.take_damage(dmg, zone, eye, self)
-				Effects.impact(fx_parent, to, res.normal, "flesh")
-			else:
-				Effects.impact(fx_parent, to, res.normal, String(collider.get_meta("surface", "concrete")))
-		if i == 0:
-			Effects.tracer(fx_parent, muzzle_pos, to)
+	if not ends.is_empty():
+		Effects.tracer(fx_parent, muzzle_pos, ends[0])
 	Effects.flash(fx_parent, muzzle_pos)
 	Sfx.play_3d(fx_parent, String(gun_stats.sound), muzzle_pos, -1.0)
-	if skirmish != null:
-		skirmish.noise(global_position, 70.0, self)
-
-
-func _spread(dir: Vector3, cone: float) -> Vector3:
-	if cone <= 0.0:
-		return dir
-	var basis := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
-	var r := tan(cone) * sqrt(rng.randf())
-	var a := rng.randf() * TAU
-	return (dir + basis.x * r * cos(a) + basis.y * r * sin(a)).normalized()
 
 
 ## Lobs a grenade to land at `point`, at the flattest angle whose arc clears walls
 ## and cover on the way. False if it has none or no arc gets there.
 func throw_grenade_at(point: Vector3) -> bool:
-	if grenades <= 0 or not alive:
+	if arsenal.grenades <= 0 or not alive:
 		return false
 	var from := eye_position() + Vector3(0, 0.2, 0)
 	var v := Vector3.ZERO
@@ -430,12 +431,9 @@ func throw_grenade_at(point: Vector3) -> bool:
 		if candidate != Vector3.ZERO and candidate.length() <= 25.0 and _arc_clear(from, candidate, point):
 			v = candidate
 			break
-	if v == Vector3.ZERO:
+	if v == Vector3.ZERO or _authority == null:
 		return false
-	grenades -= 1
-	grenades_thrown += 1
-	Explosives.throw_grenade(get_parent(), from, v, self, WeaponData.GRENADE)
-	return true
+	return _authority.request_grenade(self, from, v)
 
 
 ## True if a throw from `from` at velocity `v` gets within 1.5 m of `point` before
@@ -455,22 +453,3 @@ func _arc_clear(from: Vector3, v: Vector3, point: Vector3) -> bool:
 			return (hit.position as Vector3).distance_to(point) < 1.5
 		prev = p
 	return false
-
-
-func _find_receiver(collider: Object) -> Node:
-	var node := collider as Node
-	while node != null:
-		if node.has_method("take_damage"):
-			return node
-		node = node.get_parent()
-	return null
-
-
-func _regen(delta: float) -> void:
-	_since_damage += delta
-	if _since_damage < REGEN_DELAY or health >= max_health:
-		return
-	_regen_carry += REGEN_RATE * delta
-	var whole := int(_regen_carry)
-	_regen_carry -= whole
-	health = mini(health + whole, max_health)

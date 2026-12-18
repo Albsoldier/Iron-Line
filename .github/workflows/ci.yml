@@ -105,6 +105,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " store.log; then exit 1; fi
           grep -q "profile store test passed" store.log
 
+      - name: Gameplay authority test (validation, bots at every difficulty, two humans)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/authority_test.gd 2>&1 | tee authority.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " authority.log; then exit 1; fi
+          grep -q "authority test passed" authority.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail

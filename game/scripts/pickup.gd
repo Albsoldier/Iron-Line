@@ -1,10 +1,12 @@
 ## A weapon lying in the world: walk over it to pick it up. It comes back a while
-## after being taken. Only the player picks weapons up for now.
+## after being taken. Only players pick weapons up for now. The gameplay authority
+## (game_authority.gd) hands the weapon over; pickups only work where it runs.
 extends Area3D
 
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
 
 signal taken(by: Node)
 
@@ -64,11 +66,13 @@ func _on_body_entered(body: Node) -> void:
 	try_take(body)
 
 
-## Gives the weapon to `body` if it's the player and the weapon is here.
+## Gives the weapon to `body` if it's a player and the weapon is here.
 func try_take(body: Node) -> bool:
 	if not available or not body.is_in_group("player") or not body.alive:
 		return false
-	body.weapon.give(weapon_id)
+	var authority := GameAuthority.find(self)
+	if authority == null or not authority.give_weapon(body, weapon_id):
+		return false
 	available = false
 	_respawn_left = respawn_time
 	_display.visible = false

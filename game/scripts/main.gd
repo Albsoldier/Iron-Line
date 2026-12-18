@@ -1,7 +1,11 @@
 ## Starts the game: loads settings, builds the chosen mode (the training ground or
-## an arena match) with the player and the HUD, and handles mouse capture, pausing
-## and the end of a match (the browser needs a click before it lets a page lock the
-## mouse pointer).
+## an arena match) with the gameplay authority, the player and the HUD, and handles
+## mouse capture, pausing and the end of a match (the browser needs a click before it
+## lets a page lock the mouse pointer).
+##
+## Every mode runs through a gameplay authority (game_authority.gd), as a LAN host
+## will; combat_presenter.gd shows its effects, and local_input.gd drives this
+## computer's player.
 extends Node3D
 
 const Settings := preload("res://scripts/settings.gd")
@@ -13,6 +17,9 @@ const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Profile := preload("res://scripts/profile.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
+const CombatPresenter := preload("res://scripts/combat_presenter.gd")
+const LocalInput := preload("res://scripts/local_input.gd")
 
 const MODES := ["range", "arena"]
 
@@ -21,6 +28,9 @@ var difficulty := "normal"
 ## The arena match's settings (match_settings.gd).
 var match_settings: Dictionary = MatchSettings.defaults()
 var level: Node3D
+## Decides all combat (game_authority.gd); rebuilt with each mode.
+var authority: GameAuthority
+var presenter: CombatPresenter
 var player: PlayerScript
 var skirmish: Skirmish  # only in the arena
 var hud: Hud
@@ -61,16 +71,26 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	if new_difficulty != "":
 		difficulty = new_difficulty
 	mode = new_mode
-	for node in [skirmish, player, level]:
+	for node in [skirmish, player, level, presenter, authority]:
 		if node != null and is_instance_valid(node):
 			remove_child(node)
 			node.queue_free()
 	skirmish = null
 
+	authority = GameAuthority.new()
+	authority.name = "Authority"
+	authority.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(authority)
+
 	level = ArenaLevel.new() if mode == "arena" else RangeLevel.new()
 	level.name = "Level"
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
+
+	presenter = CombatPresenter.new()
+	presenter.name = "Presenter"
+	add_child(presenter)
+	presenter.bind(authority, level)
 
 	player = PlayerScript.new()
 	player.name = "Player"
@@ -80,6 +100,9 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(match_settings.primary)
 	player.camo = profile.worn_camo()
 	add_child(player)
+	var input := LocalInput.new()
+	input.name = "LocalInput"
+	player.add_child(input)
 	player.weapon.infinite_reserve = mode == "range"
 
 	if mode == "arena":
