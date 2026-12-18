@@ -77,8 +77,9 @@ func is_down() -> bool:
 	return health <= 0
 
 
-## Returns true when this hit knocked the target down.
-func take_damage(amount: int, _zone: String, _from: Vector3, _attacker: Node) -> bool:
+## Damage from the gameplay authority (game_authority.gd), which finds targets by
+## this method. Returns true when this hit knocked the target down.
+func auth_take_damage(amount: int, _zone: String, _from: Vector3, _attacker: Node) -> bool:
 	if health <= 0:
 		return false
 	health = maxi(health - amount, 0)

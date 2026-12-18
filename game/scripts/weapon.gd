@@ -1,8 +1,12 @@
-## The player's weapons: hitscan shots with spread and bloom (several pellets for the
-## shotgun), rockets, recoil, aiming down sights or through a scope, magazines and
-## reloads, switching, picking up weapons, frag grenades, a first-person model with
-## sway and kick, muzzle flash, impacts and sounds. Stats come from weapon_data.gd.
-## Sits under the player's camera.
+## The player's weapon, as the player sees and handles it: aiming down sights or
+## through a scope, spread and bloom, recoil, the first-person model with sway and
+## kick, muzzle flash and sounds, and range statistics. Sits under the player's camera.
+##
+## Gameplay is not decided here. Firing, reloading, switching and grenades are
+## requests to the gameplay authority (game_authority.gd), which checks them against
+## the player's arsenal (arsenal.gd: ammunition, timers) and carries them out. The
+## trigger, aim and the other commands are set by local_input.gd, or by tests with
+## `scripted` on. Stats come from weapon_data.gd.
 extends Node3D
 
 const Settings := preload("res://scripts/settings.gd")
@@ -10,22 +14,18 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const Effects := preload("res://scripts/effects.gd")
 const Sfx := preload("res://scripts/sfx.gd")
-const Explosives := preload("res://scripts/explosives.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
 
 signal fired
 ## {target, zone, damage, killed, distance}
 signal hit(info: Dictionary)
 
-const HIT_MASK := 1 | 4  # world + hitboxes
-
 var player  # player.gd
 
-## Tests set `scripted` and drive these instead of the mouse.
+## Tests set `scripted` and drive these instead of local_input.gd.
 var scripted := false
 var trigger_held := false
 var aim_held := false
-## The range gives unlimited spare ammo; matches won't.
-var infinite_reserve := false
 ## 0 makes every shot go dead centre (tests).
 var spread_scale := 1.0
 
@@ -35,22 +35,26 @@ var shots_hit := 0
 var headshots := 0
 var kills := 0
 
-## The weapons carried from the start (and after every respawn), by id. Set before
-## the node enters the tree; weapon_data.gd's loadout() by default.
-var loadout: Array = []
 ## The sleeves' camo (viewmodel_arms.gd CAMOS); set before the node enters the tree.
 var camo := "woodland"
-var slots: Array[Dictionary] = []  # {id, stats, mag, reserve}
-var current := 0
-var grenades := 0
-## Live grenades thrown, and rockets fired (tests count them).
-var grenades_thrown := 0
-var rockets_fired := 0
 
-var _cooldown := 0.0
-var _reload_left := 0.0
-var _reload_total := 1.0
-var _switch_left := 0.0
+## The arsenal's state, read through here (tests and the HUD use these names).
+var slots: Array[Dictionary]:
+	get: return player.arsenal.slots
+var current: int:
+	get: return player.arsenal.current
+var grenades: int:
+	get: return player.arsenal.grenades
+	set(value): player.arsenal.grenades = value
+var grenades_thrown: int:
+	get: return player.arsenal.grenades_thrown
+var rockets_fired: int:
+	get: return player.arsenal.rockets_fired
+## The range gives unlimited spare ammo; matches won't.
+var infinite_reserve: bool:
+	get: return player.arsenal.infinite_reserve
+	set(value): player.arsenal.infinite_reserve = value
+
 var _aim := 0.0
 var _bloom := 0.0
 var _since_shot := 99.0
@@ -61,10 +65,10 @@ var _sway := Vector2.ZERO
 var _last_look := Vector2.ZERO
 var _flash_left := 0.0
 var _models: Array[Node3D] = []
+var _model_ids: Array[String] = []
 var _flash: MeshInstance3D
 var _flash_light: OmniLight3D
 var _rng := RandomNumberGenerator.new()
-var _throw_cooldown := 0.0
 var _cycle_sound_left := 0.0  # pump or bolt sound after a shot
 
 
@@ -77,110 +81,58 @@ func _ready() -> void:
 	_flash_light.omni_range = 5.0
 	_flash_light.light_energy = 0.0
 	_flash_light.shadow_enabled = false
-	if loadout.is_empty():
-		loadout = WeaponData.loadout("rifle")
-	set_loadout(loadout)
+	var arsenal = player.arsenal
+	arsenal.loadout_changed.connect(_sync_models)
+	arsenal.equipped.connect(_on_equipped)
+	arsenal.reload_started.connect(func(_seconds: float) -> void: Sfx.play(self, "reload", -4.0))
+	_sync_models()
+	_on_equipped(arsenal.current)
 
 
-## Replaces the carried weapons with `ids` (full ammunition) and equips the first.
-func set_loadout(ids: Array) -> void:
-	loadout = ids.duplicate()
-	if _flash.get_parent():
-		_flash.get_parent().remove_child(_flash)
-		_flash_light.get_parent().remove_child(_flash_light)
-	for m in _models:
-		m.queue_free()
-	_models.clear()
-	slots.clear()
-	for id in ids:
-		_add_slot(String(id))
-	grenades = int(WeaponData.GRENADE.count)
-	current = 0
-	_equip(0)
-
-
-func _add_slot(id: String) -> void:
-	var stats: Dictionary = WeaponData.WEAPONS[id]
-	slots.append({"id": id, "stats": stats, "mag": int(stats.magazine), "reserve": int(stats.reserve)})
-	var model := WeaponModels.build(id, true, camo)
-	model.visible = false
-	add_child(model)
-	_models.append(model)
-
-
-## The slot holding weapon `id`, or -1.
-func slot_index(id: String) -> int:
-	for i in slots.size():
-		if slots[i].id == id:
-			return i
-	return -1
-
-
-func weapon_ids() -> Array:
-	return slots.map(func(slot: Dictionary) -> String: return slot.id)
-
-
-## Picks up a weapon: adds it (or refills it if already carried) and switches to it.
-func give(id: String) -> void:
-	var i := slot_index(id)
-	if i < 0:
-		_add_slot(id)
-		i = slots.size() - 1
-	else:
-		var st: Dictionary = slots[i].stats
-		slots[i].mag = int(st.magazine)
-		slots[i].reserve = int(st.reserve)
-	if i == current:
-		return
-	_equip(i)
-
-
-func _drop_slot(i: int) -> void:
-	if slots.size() <= 1:
-		return
-	var model := _models[i]
-	if _flash.get_parent() == model:
-		model.remove_child(_flash)
-		model.remove_child(_flash_light)
-	model.queue_free()
-	_models.remove_at(i)
-	slots.remove_at(i)
-	current = mini(current, slots.size() - 1)
-	_equip(0)
+func _authority() -> Node:
+	return GameAuthority.find(self)
 
 
 # --- Queries ------------------------------------------------------------------
 
 func stats() -> Dictionary:
-	return slots[current].stats
+	return player.arsenal.stats()
 
 
 func weapon_id() -> String:
-	return slots[current].id
+	return player.arsenal.weapon_id()
 
 
 func weapon_name() -> String:
 	return String(stats().name)
 
 
+func weapon_ids() -> Array:
+	return player.arsenal.weapon_ids()
+
+
+func slot_index(id: String) -> int:
+	return player.arsenal.slot_index(id)
+
+
 func mag() -> int:
-	return slots[current].mag
+	return player.arsenal.mag()
 
 
 func reserve() -> int:
-	return slots[current].reserve
+	return player.arsenal.reserve()
 
 
 func is_reloading() -> bool:
-	return _reload_left > 0.0
+	return player.arsenal.is_reloading()
 
 
 func reload_progress() -> float:
-	return 1.0 - _reload_left / _reload_total if is_reloading() else 0.0
+	return player.arsenal.reload_progress()
 
 
 func is_switching() -> bool:
-	return _switch_left > 0.0
+	return player.arsenal.is_switching()
 
 
 func wants_aim() -> bool:
@@ -239,109 +191,47 @@ func reset_stats() -> void:
 	kills = 0
 
 
-# --- Actions -------------------------------------------------------------------
+# --- Requests to the authority -----------------------------------------------------
 
 func reload() -> void:
-	var slot := slots[current]
-	if is_reloading() or is_switching() or slot.mag >= int(stats().magazine):
-		return
-	if slot.reserve <= 0 and not infinite_reserve:
-		return
-	_reload_total = float(stats().reload_empty_time if slot.mag == 0 else stats().reload_time)
-	_reload_left = _reload_total
-	Sfx.play(self, "reload", -4.0)
+	var authority := _authority()
+	if authority != null:
+		authority.request_reload(player)
 
 
-## Back to the starting loadout with full ammunition and grenades (on respawn):
-## picked-up weapons are lost.
-func refill() -> void:
-	set_loadout(loadout)
-	_reload_left = 0.0
-	_bloom = 0.0
+func switch_to(index: int) -> void:
+	var authority := _authority()
+	if authority != null:
+		authority.request_switch(player, index)
 
 
-## Throws a frag grenade where the player is looking. False if none left.
+## Throws a frag grenade where the player is looking. False if refused (none left,
+## too soon after the last one, or dead).
 func throw_grenade() -> bool:
-	if grenades <= 0 or _throw_cooldown > 0.0 or not player.alive:
+	var authority := _authority()
+	if authority == null:
 		return false
-	grenades -= 1
-	grenades_thrown += 1
-	_throw_cooldown = 0.9
-	_reload_left = 0.0
 	var cam: Camera3D = player.camera
 	var forward := -cam.global_basis.z
 	var from := cam.global_position + forward * 0.4 + cam.global_basis.x * 0.15
 	var v: Vector3 = forward * float(WeaponData.GRENADE.throw_speed) + Vector3.UP * 2.5 + player.velocity * 0.6
-	Explosives.throw_grenade(player.get_parent(), from, v, player, WeaponData.GRENADE)
+	if not authority.request_grenade(player, from, v):
+		return false
 	_kick = 0.6
 	return true
-
-
-func switch_to(index: int) -> void:
-	if index == current or index < 0 or index >= slots.size():
-		return
-	_equip(index)
-
-
-func _equip(index: int) -> void:
-	_reload_left = 0.0
-	_bloom = 0.0
-	current = index
-	for i in _models.size():
-		_models[i].visible = i == index
-	var model := _models[index]
-	if _flash.get_parent():
-		_flash.get_parent().remove_child(_flash)
-		_flash_light.get_parent().remove_child(_flash_light)
-	model.add_child(_flash)
-	model.add_child(_flash_light)
-	var muzzle: Vector3 = model.get_meta("muzzle")
-	_flash.position = muzzle
-	_flash_light.position = muzzle
-	_switch_left = float(stats().equip_time)
-	Sfx.play(self, "equip", -8.0)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if scripted or not player.input_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		return
-	if event.is_action_pressed("weapon_next"):
-		switch_to((current + 1) % slots.size())
-	elif event.is_action_pressed("weapon_prev"):
-		switch_to((current + slots.size() - 1) % slots.size())
-	else:
-		for n in 6:
-			if event.is_action_pressed("weapon_%d" % (n + 1)):
-				switch_to(n)
 
 
 func _physics_process(delta: float) -> void:
 	if not player.alive:
 		trigger_held = false
 		aim_held = false
-	elif not scripted:
-		var active: bool = player.input_enabled
-		trigger_held = active and Input.is_action_pressed("fire")
-		aim_held = active and Input.is_action_pressed("aim")
-		if active and Input.is_action_just_pressed("reload"):
-			reload()
-		if active and Input.is_action_just_pressed("grenade"):
-			throw_grenade()
 	var s := stats()
-	_throw_cooldown = maxf(_throw_cooldown - delta, 0.0)
 	if _cycle_sound_left > 0.0:
 		_cycle_sound_left -= delta
 		if _cycle_sound_left <= 0.0:
 			Sfx.play(self, "bolt" if weapon_id() == "sniper" else "pump", -6.0)
 	_since_shot += delta
-	_cooldown = maxf(_cooldown - delta, 0.0)
 	_bloom = move_toward(_bloom, 0.0, float(s.spread_recover) * delta)
-	if _switch_left > 0.0:
-		_switch_left = maxf(_switch_left - delta, 0.0)
-	if _reload_left > 0.0:
-		_reload_left -= delta
-		if _reload_left <= 0.0:
-			_finish_reload()
 
 	var can_aim: bool = aim_held and not player.sprinting and not is_reloading() and not is_switching()
 	_aim = move_toward(_aim, 1.0 if can_aim else 0.0, delta / float(s.aim_time))
@@ -349,7 +239,7 @@ func _physics_process(delta: float) -> void:
 	var pulled := trigger_held and not _trigger_was
 	if trigger_held and (bool(s.auto) or pulled):
 		if mag() > 0:
-			if _cooldown <= 0.0 and not is_reloading() and not is_switching():
+			if player.arsenal.fire_blocker() == "":
 				_fire()
 		elif pulled and not is_reloading():
 			Sfx.play(self, "dry", -6.0)
@@ -357,47 +247,28 @@ func _physics_process(delta: float) -> void:
 	_trigger_was = trigger_held
 
 
-func _finish_reload() -> void:
-	_reload_left = 0.0
-	var slot := slots[current]
-	var need: int = int(stats().magazine) - slot.mag
-	var take: int = need if infinite_reserve else mini(need, slot.reserve)
-	slot.mag += take
-	if not infinite_reserve:
-		slot.reserve -= take
-
-
 func _fire() -> void:
+	var authority := _authority()
+	if authority == null:
+		return
 	var s := stats()
-	slots[current].mag -= 1
-	_cooldown += 1.0 / float(s.fire_rate)
+	var id := weapon_id()
+	var cam: Camera3D = player.camera
+	var res: Dictionary = authority.request_fire(player, cam.global_position, -cam.global_basis.z,
+			deg_to_rad(spread_degrees()), deg_to_rad(float(s.get("pellet_spread", 0.0)) * spread_scale))
+	if not res.ok:
+		return
 	_since_shot = 0.0
 	shots_fired += 1
-	if String(s.get("projectile", "")) == "rocket":
-		_fire_rocket(s)
-	else:
-		# One aim direction for the shot; the shotgun's pellets spread around it.
-		var cam: Camera3D = player.camera
-		var aim_dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
-		var aim_basis := Basis.looking_at(aim_dir, Vector3.UP if absf(aim_dir.y) < 0.99 else Vector3.RIGHT)
-		var best := {}
-		var total := 0
-		for i in int(s.get("pellets", 1)):
-			var dir := _spread_dir(aim_basis, deg_to_rad(float(s.get("pellet_spread", 0.0)) * spread_scale))
-			var r := _trace(s, dir)
-			if r.has("target"):
-				total += int(r.damage)
-				if best.is_empty() or (r.killed and not best.killed) or (r.zone == "head" and best.zone != "head"):
-					best = r
-		if not best.is_empty():
-			best.damage = total
-			shots_hit += 1
-			if best.zone == "head":
-				headshots += 1
-			if best.killed:
-				kills += 1
-			hit.emit(best)
-	if weapon_id() in ["shotgun", "sniper"]:
+	var best: Dictionary = res.best
+	if not best.is_empty():
+		shots_hit += 1
+		if best.zone == "head":
+			headshots += 1
+		if best.killed:
+			kills += 1
+		hit.emit(best)
+	if id in ["shotgun", "sniper"]:
 		_cycle_sound_left = 0.35  # pump or work the bolt
 	_bloom = minf(_bloom + float(s.spread_per_shot), float(s.spread_max))
 	var kick := lerpf(1.0, 0.65, _aim)
@@ -409,66 +280,52 @@ func _fire() -> void:
 	fired.emit()
 
 
-func _fire_rocket(s: Dictionary) -> void:
-	rockets_fired += 1
-	var cam: Camera3D = player.camera
-	var dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
-	var from := cam.global_position + dir * 0.6
-	Explosives.fire_rocket(player.get_parent(), from, dir, player, s, player.hitbox_rids())
-	# Out of rockets: drop the launcher.
-	if mag() == 0 and reserve() == 0 and not infinite_reserve:
-		_drop_slot.call_deferred(current)
-
-
-## Casts one shot from the centre of the screen along `dir`. Returns what it hit.
-func _trace(s: Dictionary, dir: Vector3) -> Dictionary:
-	var cam: Camera3D = player.camera
-	var origin := cam.global_position
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * float(s.range), HIT_MASK, player.hitbox_rids())
-	query.collide_with_areas = true
-	var res: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
-	if res.is_empty():
-		return {}
-	var pos: Vector3 = res.position
-	var normal: Vector3 = res.normal
-	var distance := origin.distance_to(pos)
-	var collider: Object = res.collider
-	var receiver := _find_receiver(collider)
-	var fx_parent: Node = player.get_parent()
-	if receiver == null:
-		Effects.impact(fx_parent, pos, normal, String(collider.get_meta("surface", "concrete")) if collider else "concrete")
-		return {"position": pos}
-	var zone := String(collider.get_meta("zone", "body"))
-	if "team" in receiver and receiver.team == player.team:
-		Effects.impact(fx_parent, pos, normal, "flesh")
-		return {"position": pos}  # no friendly fire
-	var damage := int(round(WeaponData.damage_at(s, distance) * WeaponData.zone_mult(s, zone)))
-	var killed: bool = receiver.take_damage(damage, zone, origin, player)
-	Effects.impact(fx_parent, pos, normal, String(collider.get_meta("surface", "target")))
-	return {"target": receiver, "zone": zone, "damage": damage, "killed": killed, "distance": distance, "position": pos}
-
-
-func _find_receiver(collider: Object) -> Node:
-	var node := collider as Node
-	while node != null:
-		if node.has_method("take_damage"):
-			return node
-		node = node.get_parent()
-	return null
-
-
-## A random direction within `cone` radians of the view's forward direction,
-## spread evenly over the cone's area.
-func _spread_dir(basis: Basis, cone: float) -> Vector3:
-	var forward := -basis.z
-	if cone <= 0.0:
-		return forward
-	var r := tan(cone) * sqrt(_rng.randf())
-	var a := _rng.randf() * TAU
-	return (forward + basis.x * r * cos(a) + basis.y * r * sin(a)).normalized()
-
-
 # --- First-person model --------------------------------------------------------
+
+## Builds or removes models so there is one per carried weapon, in slot order.
+func _sync_models() -> void:
+	var ids: Array = weapon_ids()
+	if _flash.get_parent():
+		_flash.get_parent().remove_child(_flash)
+		_flash_light.get_parent().remove_child(_flash_light)
+	var keep: Array[Node3D] = []
+	var keep_ids: Array[String] = []
+	for id in ids:
+		var at := _model_ids.find(String(id))
+		var model: Node3D
+		if at >= 0:
+			model = _models[at]
+			_models.remove_at(at)
+			_model_ids.remove_at(at)
+		else:
+			model = WeaponModels.build(String(id), true, camo)
+			model.visible = false
+			add_child(model)
+		keep.append(model)
+		keep_ids.append(String(id))
+	for old in _models:
+		old.queue_free()
+	_models = keep
+	_model_ids = keep_ids
+
+
+func _on_equipped(index: int) -> void:
+	_bloom = 0.0
+	if _models.size() != player.arsenal.slots.size():
+		_sync_models()
+	for i in _models.size():
+		_models[i].visible = i == index
+	var model := _models[index]
+	if _flash.get_parent():
+		_flash.get_parent().remove_child(_flash)
+		_flash_light.get_parent().remove_child(_flash_light)
+	model.add_child(_flash)
+	model.add_child(_flash_light)
+	var muzzle: Vector3 = model.get_meta("muzzle")
+	_flash.position = muzzle
+	_flash_light.position = muzzle
+	Sfx.play(self, "equip", -8.0)
+
 
 func _process(delta: float) -> void:
 	var s := stats()
@@ -491,7 +348,7 @@ func _process(delta: float) -> void:
 		pos.y -= 0.07 * d
 		rot += Vector3(-0.45, 0.0, 0.5) * d
 	if is_switching():
-		var k := _switch_left / float(s.equip_time)
+		var k: float = player.arsenal.switch_left / float(s.equip_time)
 		pos.y -= 0.25 * k
 		rot.x -= 0.7 * k
 

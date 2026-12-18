@@ -8,6 +8,7 @@ status: `docs/ROADMAP.md`.
 |---|---|
 | `game/` | the Godot project. Its version is `config/version` in `game/project.godot`. |
 | `game/scripts/` | game code, one script per part. Keep scripts focused; don't grow one giant `main.gd`. |
+| `game/scripts/game_authority.gd`, `arsenal.gd`, `local_input.gd`, `combat_presenter.gd` | gameplay authority, per-soldier weapon state, local input, effects (see "Gameplay authority" below) |
 | `game/tools/smoke_test.gd` | headless test of the training ground (CI) |
 | `game/tools/bot_test.gd` | headless test of the bots and the arena (CI) |
 | `game/tools/match_test.gd` | headless test of matches, with a whole bots-only match (CI) |
@@ -28,8 +29,9 @@ status: `docs/ROADMAP.md`.
     must print `smoke test passed` with no `FAIL`, `SCRIPT ERROR` or `Parse Error` lines;
   - the same for `bot_test.gd` (`bot test passed`), `match_test.gd` (`match test passed`)
     and `weapons_test.gd` (`weapons test passed`);
-  - the same for `progress_test.gd` (`progress test passed`) and
-    `profile_store_test.gd` (`profile store test passed`);
+  - the same for `progress_test.gd` (`progress test passed`),
+    `profile_store_test.gd` (`profile store test passed`) and `authority_test.gd`
+    (`authority test passed`);
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -42,6 +44,15 @@ status: `docs/ROADMAP.md`.
 - **Check visuals** with `tools/screenshot.gd` (see its header) when changing what the
   game looks like.
 - **Browser:** keep it working. LAN play is Windows only.
+- **Gameplay authority:** every change to gameplay state goes through
+  `game_authority.gd`. Soldiers and weapons *request* actions (`request_fire`,
+  `request_reload`, `request_switch`, `request_grenade`, `give_weapon`); damage goes
+  through `apply_damage` / `explode`, respawns through `respawn`. Methods named
+  `auth_*` are called only by the authority. Soldiers never read `Input` (only
+  `local_input.gd` does); effects come from the authority's events
+  (`combat_presenter.gd`, `present_shot`). Bots think and shoot only where
+  `is_authority` is true. No networking code until Phase 3; `authority_test.gd`
+  checks all of this.
 - **Offline-first:** single player and LAN must work with no internet. No accounts,
   cloud saves or required servers.
 - **Save data:** `user://profile.json` (format version 2, written by

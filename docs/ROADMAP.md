@@ -122,7 +122,14 @@ left untouched and never read; profile export and import come later.
 
 ### Phase 2 — Shared gameplay authority
 
-Status: next (needs approval)
+Status: **built, awaiting review** (branch `claude/phase-2-game-authority`). What was
+built: `game_authority.gd` (requests, validation, the one hitscan trace, damage,
+friendly fire, deaths, regeneration, explosions, respawns), `arsenal.gd` (per-soldier
+ammunition and timers), `local_input.gd` (keyboard, mouse and gamepad), and
+`combat_presenter.gd` (effects from the authority's events). `skirmish.gd` takes any
+number of human soldiers. `authority_test.gd` covers it, including two humans
+fighting and the `OfflineMultiplayerPeer` check. The match authority stays in
+`skirmish.gd` rather than a new `match_authority.gd`.
 
 **Objectives**
 

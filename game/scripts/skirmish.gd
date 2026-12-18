@@ -1,12 +1,19 @@
-## A match in the arena: the player and the bots, their teams (team deathmatch) or
-## everyone for themselves (free-for-all), gunfire noise that bots hear, callouts
-## between bots, cover spots, safe respawns, kills and deaths, the score limit and
-## the timer, and the result.
+## A match in the arena: its rules. The human players and the bots, their teams
+## (team deathmatch) or everyone for themselves (free-for-all), gunfire noise that
+## bots hear, callouts between bots, cover spots, safe respawns, kills and deaths,
+## the score limit and the timer, and the result.
+##
+## It runs where the gameplay authority runs (game_authority.gd): it learns about
+## shots, explosions and deaths from the authority's events, and respawns soldiers
+## through it. Any number of human soldiers can play (`humans`); `player` is the one
+## on this computer, which the HUD and progression report on.
 extends Node
 
 const BotScript := preload("res://scripts/bot.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const Explosives := preload("res://scripts/explosives.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
 signal kill(killer: Node, victim: Node, headshot: bool)
@@ -23,14 +30,18 @@ const BOT_WEAPONS := ["rifle", "smg", "rifle", "shotgun", "sniper", "rifle", "sm
 const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 
 var level  # arena_level.gd
+## This computer's player (the HUD's, and the one whose match is recorded).
 var player
+## Every human soldier in the match (player.gd), this computer's first.
+var humans: Array = []
+var authority  # game_authority.gd
 var settings: Dictionary = MatchSettings.defaults()
 var mode := "tdm"
 var difficulty := BotSkill.DEFAULT
 var bots: Array = []
 var soldiers: Array = []
 
-## soldier -> {"kills": int, "deaths": int}
+## soldier -> {"kills": int, "deaths": int, "headshots": int (kills by headshot)}
 var stats := {}
 ## team -> kills scored by that team (in FFA every soldier is its own team)
 var team_kills := {}
@@ -39,35 +50,52 @@ var over := false
 ## Set when the match ends: {reason, draw, winner_team, winner_name, player_won, scoreboard}
 var result := {}
 
-var player_kills := 0
-var player_deaths := 0
-var player_headshots := 0  # kills by headshot
-var player_respawn_left := 0.0
-var last_killer_name := ""
+## This computer's player, for the HUD and progression.
+var player_kills: int:
+	get: return int(stats[player].kills) if stats.has(player) else 0
+var player_deaths: int:
+	get: return int(stats[player].deaths) if stats.has(player) else 0
+var player_headshots: int:
+	get: return int(stats[player].headshots) if stats.has(player) else 0
+var player_respawn_left: float:
+	get: return float(_respawns.get(player, 0.0))
+var last_killer_name: String:
+	get: return String(_last_killer.get(player, ""))
 
-var _bot_respawns := {}  # bot -> seconds left
+var _respawns := {}  # soldier -> seconds left before it respawns
+var _last_killer := {}  # soldier -> name of whoever killed it last
 var _claimed_cover := {}  # bot -> cover point
 
 
-func setup(arena, the_player, match_settings: Dictionary) -> void:
+## `the_player` is this computer's player; `other_humans` more human soldiers (with
+## their teams set), for tests now and LAN later.
+func setup(arena, the_player, match_settings: Dictionary, other_humans: Array = []) -> void:
 	level = arena
 	player = the_player
 	settings = MatchSettings.sanitize(match_settings)
 	mode = settings.mode
 	difficulty = settings.difficulty
+	humans = other_humans.duplicate()
 
 
 func _ready() -> void:
 	time_left = float(settings.time_limit)
 	var skill := BotSkill.get_skill(difficulty)
 	add_to_group("skirmish")
+	authority = GameAuthority.find(self)
+	authority.soldier_died.connect(_on_died)
+	authority.shot_fired.connect(func(shooter: Node, _o: Vector3, _e: Array, _h: Array) -> void:
+		noise(shooter.global_position, GUN_NOISE, shooter))
+	authority.exploded.connect(func(pos: Vector3, _r: float, attacker: Node) -> void:
+		if attacker != null and is_instance_valid(attacker) and "team" in attacker:
+			noise(pos, Explosives.NOISE_RADIUS, attacker))
 	if settings.player_plays:
 		player.team = 0
-		_join(player)
-		player.died.connect(_on_died)
-		player.weapon.fired.connect(func() -> void: noise(player.global_position, GUN_NOISE, player))
+		humans.push_front(player)
 	else:
 		_make_spectator()
+	for h in humans:
+		_join(h)
 
 	var teams: Array[int] = []
 	if mode == "tdm":
@@ -89,17 +117,16 @@ func _ready() -> void:
 		bot.rng.seed = hash(bot.bot_name) + i
 		bot.nameplate = settings.player_plays and mode == "tdm" and teams[i] == player.team
 		level.add_child(bot)
-		bot.respawn_at(pick_spawn(bot.team))  # placed one by one, away from those already placed
-		bot.died.connect(_on_died)
+		authority.respawn(bot, pick_spawn(bot.team))  # placed one by one, away from those already placed
 		bots.append(bot)
 		_join(bot)
-	if settings.player_plays:
-		player.respawn_at(pick_spawn(player.team))
+	for h in humans:
+		authority.respawn(h, pick_spawn(h.team))
 
 
 func _join(soldier) -> void:
 	soldiers.append(soldier)
-	stats[soldier] = {"kills": 0, "deaths": 0}
+	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0}
 	if not team_kills.has(soldier.team):
 		team_kills[soldier.team] = 0
 
@@ -216,22 +243,18 @@ func pick_spawn(team: int) -> Transform3D:
 
 
 func _on_died(victim, killer, headshot: bool) -> void:
+	if not stats.has(victim):
+		return
 	_claimed_cover.erase(victim)
 	stats[victim].deaths += 1
 	if killer != null and killer != victim and stats.has(killer):
 		stats[killer].kills += 1
+		if headshot:
+			stats[killer].headshots += 1
 		if killer.team != victim.team:
 			team_kills[killer.team] = team_score(killer.team) + 1
-	if victim == player:
-		player_deaths += 1
-		player_respawn_left = PLAYER_RESPAWN
-		last_killer_name = killer.display_name() if killer != null else ""
-	else:
-		_bot_respawns[victim] = BOT_RESPAWN
-		if killer == player:
-			player_kills += 1
-			if headshot:
-				player_headshots += 1
+	_respawns[victim] = PLAYER_RESPAWN if victim in humans else BOT_RESPAWN
+	_last_killer[victim] = killer.display_name() if killer != null else ""
 	kill.emit(killer, victim, headshot)
 	if killer != null and team_score(killer.team) >= int(settings.score_limit):
 		_end("score")
@@ -246,23 +269,19 @@ func _physics_process(delta: float) -> void:
 			time_left = 0.0
 			_end("time")
 			return
-	if player_respawn_left > 0.0:
-		player_respawn_left -= delta
-		if player_respawn_left <= 0.0:
-			player.respawn_at(pick_spawn(player.team))
-	for b in _bot_respawns.keys():
-		_bot_respawns[b] -= delta
-		if _bot_respawns[b] <= 0.0:
-			_bot_respawns.erase(b)
-			b.respawn_at(pick_spawn(b.team))
+	for s in _respawns.keys():
+		_respawns[s] -= delta
+		if _respawns[s] <= 0.0:
+			_respawns.erase(s)
+			authority.respawn(s, pick_spawn(s.team))
 
 
-## Rows for the scoreboard, best first: {name, team, kills, deaths, is_player}.
+## Rows for the scoreboard, best first: {name, team, kills, deaths, is_player, is_human}.
 func scoreboard() -> Array:
 	var rows := []
 	for s in soldiers:
 		rows.append({"name": s.display_name(), "team": s.team, "kills": int(stats[s].kills),
-				"deaths": int(stats[s].deaths), "is_player": s == player})
+				"deaths": int(stats[s].deaths), "is_player": s == player, "is_human": s in humans})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.kills != b.kills:
 			return a.kills > b.kills
@@ -312,12 +331,18 @@ func _end(reason: String) -> void:
 	match_over.emit(result)
 
 
-## The player's match, for progression: {mode, difficulty, result, kills, deaths, headshots}.
-func player_match_report() -> Dictionary:
+## A human's match, for progression: {mode, difficulty, result, kills, deaths, headshots}.
+func report_for(soldier) -> Dictionary:
 	var outcome := "loss"
 	if result.get("draw", false):
 		outcome = "draw"
-	elif result.get("player_won", false):
+	elif int(result.get("winner_team", -1)) == soldier.team:
 		outcome = "win"
+	var row: Dictionary = stats.get(soldier, {"kills": 0, "deaths": 0, "headshots": 0})
 	return {"mode": mode, "difficulty": difficulty, "result": outcome,
-			"kills": player_kills, "deaths": player_deaths, "headshots": player_headshots}
+			"kills": int(row.kills), "deaths": int(row.deaths), "headshots": int(row.headshots)}
+
+
+## This computer's player's match, for its profile.
+func player_match_report() -> Dictionary:
+	return report_for(player)

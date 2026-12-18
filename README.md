@@ -4,7 +4,7 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: offline-first, Phase 1 (local profiles) of [docs/ROADMAP.md](docs/ROADMAP.md).**
+**Status: offline-first, Phase 2 (shared gameplay authority) of [docs/ROADMAP.md](docs/ROADMAP.md).**
 Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
@@ -118,6 +118,8 @@ game tells you when that happens.
 | `server/` | the old accounts Worker; kept but **not used by the game** since Phase 1 (see `server/README.md`) |
 | `game/tools/progress_test.gd` | headless test of progression and unlocks (CI) |
 | `game/tools/profile_store_test.gd` | headless test of local saves: migration, damaged files, backups (CI) |
+| `game/tools/authority_test.gd` | headless test of the gameplay authority: validation, bots, two humans in one match (CI) |
+| `game/scripts/game_authority.gd` | decides all combat: shots, reloads, grenades, damage, deaths, respawns (single player now, the LAN host later) |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
 | `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
 
@@ -149,6 +151,10 @@ godot --headless --path game --fixed-fps 60 --script res://tools/progress_test.g
 
 ```bash
 godot --headless --path game --fixed-fps 60 --script res://tools/profile_store_test.gd
+```
+
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/authority_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes

@@ -283,6 +283,14 @@ ENet detects a lost peer after its timeout, about 5 to 30 s by default.
 
 ## 11. Single-player through the same path
 
+**Built in Phase 2:** `game_authority.gd` is the `Authority` below: `request_fire()`,
+`request_reload()`, `request_switch()`, `request_grenade()`, `give_weapon()`,
+`apply_damage()`, `explode()` and `respawn()`, with events (`shot_fired`, `impact`,
+`damage_applied`, `soldier_died`, `soldier_respawned`, `grenade_thrown`, `exploded`)
+for clients to replay. `local_input.gd` is the `LocalController`. Verified in
+`authority_test.gd`: single player has an `OfflineMultiplayerPeer` with
+`is_server()` true and id 1.
+
 ```text
 Input (keyboard) ──► LocalController ──► Authority.request_fire(...) ──► Simulation
 Input (network)  ──► rpc_id(1, ...)  ──► Authority.request_fire(...) ──► Simulation

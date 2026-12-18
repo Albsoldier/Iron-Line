@@ -1,12 +1,19 @@
 ## The player's soldier: first-person movement and look.
 ## Walk, sprint, crouch (with a headroom check), jump, mouse and gamepad look,
 ## head bob, landing dip, recoil kick and recovery. The camera carries the weapon.
-## As a soldier it has a team, hitboxes (head and body), health that regenerates
-## after a few seconds out of harm, and death and respawn.
+## As a soldier it has a team, hitboxes (head and body), health, an arsenal
+## (arsenal.gd), and death and respawn.
+##
+## Commands come from local_input.gd (or tests, with `scripted`). Damage, health
+## regeneration, deaths, respawns and the arsenal are run by the gameplay authority
+## (game_authority.gd); methods starting with `auth_` are called only by it.
 extends CharacterBody3D
 
 const Settings := preload("res://scripts/settings.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
+const GameAuthority := preload("res://scripts/game_authority.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 const Stairs := preload("res://scripts/stairs.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
@@ -28,8 +35,6 @@ const EYE_BELOW_TOP := 0.14
 const CROUCH_RATE := 7.0
 const MAX_PITCH := 1.53  # about 88 degrees
 const KILL_HEIGHT := -40.0
-const REGEN_DELAY := 5.0
-const REGEN_RATE := 15.0
 
 var head: Node3D
 var camera: Camera3D
@@ -38,6 +43,15 @@ var team := 0
 var max_health := 100
 var health := 100
 var alive := true
+## Seconds since the last damage, and partial health regenerated (the authority's).
+var since_damage := 99.0
+var regen_carry := 0.0
+## Weapons and ammunition, run by the authority.
+var arsenal: Arsenal = Arsenal.new()
+## Shot spread is rolled by the authority with this soldier's generator.
+var rng := RandomNumberGenerator.new()
+## The player this computer controls: its camera is the one in use.
+var local := true
 ## False while the game is paused or waiting for the click that captures the mouse.
 var input_enabled := true
 ## Weapons to start with (weapon_data.gd ids); set before the node enters the tree.
@@ -45,7 +59,7 @@ var loadout: Array = []
 ## Sleeve camo for the first-person arms.
 var camo := "woodland"
 
-## Tests (and later the bots' shared movement code) set these instead of the keyboard.
+## Movement commands, set by local_input.gd, or by tests when `scripted` is on.
 var scripted := false
 var move_input := Vector2.ZERO
 var jump_pressed := false
@@ -70,9 +84,7 @@ var _body_box: Area3D
 var _head_box: Area3D
 var _shake := 0.0
 var _step_distance := 0.0
-var _since_damage := 99.0
 var _dead_time := 0.0
-var _regen_carry := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -102,19 +114,23 @@ func _ready() -> void:
 	camera.near = 0.03
 	camera.far = 600.0
 	head.add_child(camera)
-	camera.current = true
+	camera.current = local
 
 	_body_box = _hitbox("body", Vector3(0.5, 1.5, 0.5))
 	_head_box = _hitbox("head", Vector3(0.26, 0.28, 0.28))
 	_place_hitboxes(STAND_HEIGHT)
 
+	rng.randomize()
+	arsenal.set_loadout(loadout if not loadout.is_empty() else WeaponData.loadout("rifle"))
 	weapon = WeaponScript.new()
 	weapon.name = "Weapon"
 	weapon.player = self
-	weapon.loadout = loadout
 	weapon.camo = camo
 	camera.add_child(weapon)
 	spawn_transform = global_transform
+	var authority := GameAuthority.find(self)
+	if authority != null:
+		authority.register(self)
 
 
 func _hitbox(zone: String, size: Vector3) -> Area3D:
@@ -164,17 +180,6 @@ func head_position() -> Vector3:
 
 func hitbox_rids() -> Array[RID]:
 	return [get_rid(), _body_box.get_rid(), _head_box.get_rid()]
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not input_enabled or not alive or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		return
-	if event is InputEventMouseMotion:
-		if Time.get_ticks_msec() < ignore_mouse_until:
-			return
-		# screen_relative is the real mouse movement, unaffected by the window's stretch.
-		var motion: Vector2 = event.screen_relative
-		look(motion * Settings.mouse_sensitivity * 0.001 * weapon.look_scale())
 
 
 ## Turns the view by `delta` radians (x: right, y: down).
@@ -231,8 +236,6 @@ func horizontal_speed() -> float:
 
 
 func _physics_process(delta: float) -> void:
-	if not scripted:
-		_read_input()
 	var on_floor := is_on_floor()
 
 	var want_crouch := crouch_held
@@ -277,26 +280,8 @@ func _physics_process(delta: float) -> void:
 
 	_update_recoil(delta)
 	_update_camera(delta, height)
-	_regen(delta)
 	if global_position.y < KILL_HEIGHT:
 		respawn()
-
-
-func _read_input() -> void:
-	if not input_enabled or not alive:
-		move_input = Vector2.ZERO
-		crouch_held = false
-		sprint_held = false
-		return
-	move_input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if Input.is_action_just_pressed("jump"):
-		jump_pressed = true
-	crouch_held = Input.is_action_pressed("crouch")
-	sprint_held = Input.is_action_pressed("sprint")
-	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if stick != Vector2.ZERO:
-		# Squared response: fine aim near the centre, fast turns at full tilt.
-		look(stick * stick.length() * Settings.gamepad_sensitivity * weapon.look_scale() * get_physics_process_delta_time())
 
 
 func _update_recoil(delta: float) -> void:
@@ -342,12 +327,20 @@ func _has_headroom() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(params, 1).is_empty()
 
 
-## Damage from a hit. Returns true when it killed.
+## Damage from a hit, carried out by the gameplay authority. Returns true when it killed.
 func take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
+	var authority := GameAuthority.find(self)
+	if authority == null:
+		push_error("No gameplay authority: damage ignored")
+		return false
+	return authority.apply_damage(self, amount, zone, from, attacker)
+
+
+## The authority applies damage. Returns true when it killed.
+func auth_take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
 	if not alive:
 		return false
 	health = maxi(health - amount, 0)
-	_since_damage = 0.0
 	damaged.emit(amount, from, attacker)
 	if health == 0:
 		_die(attacker, zone == "head")
@@ -366,31 +359,27 @@ func _die(killer: Node, headshot: bool) -> void:
 	died.emit(self, killer, headshot)
 
 
-func _regen(delta: float) -> void:
-	_since_damage += delta
-	if not alive or _since_damage < REGEN_DELAY or health >= max_health:
-		return
-	_regen_carry += REGEN_RATE * delta
-	var whole := int(_regen_carry)
-	_regen_carry -= whole
-	health = mini(health + whole, max_health)
-
-
 ## Back to the spawn point (falling out of the world).
 func respawn() -> void:
 	respawn_at(spawn_transform)
 
 
+## Asks the authority to bring this soldier back at `xform`.
 func respawn_at(xform: Transform3D) -> void:
+	var authority := GameAuthority.find(self)
+	if authority != null:
+		authority.respawn(self, xform)
+
+
+## The authority brings the soldier back (it refills the arsenal itself).
+func auth_respawn(xform: Transform3D) -> void:
 	global_transform = Transform3D(Basis.from_euler(Vector3(0, xform.basis.get_euler().y, 0)), xform.origin)
 	velocity = Vector3.ZERO
 	head.rotation.x = 0.0
 	camera.rotation.z = 0.0
 	health = max_health
 	alive = true
-	_since_damage = 99.0
 	_recoil_debt = 0.0
 	weapon.visible = true
-	weapon.refill()
 	_body_box.collision_layer = 4
 	_head_box.collision_layer = 4
