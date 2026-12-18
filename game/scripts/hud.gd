@@ -55,8 +55,6 @@ var _end_grid: GridContainer
 var _end_progress: Label
 var _profile_panel: Control
 var _profile_box: VBoxContainer
-var _profile_status := ""
-var _profile_busy := false
 var _pause_panel: Control
 var _version := ""
 
@@ -185,7 +183,7 @@ func _build_menu(root: Control) -> void:
 	box.add_child(top)
 	var training := _menu_button(top, "Training ground", func() -> void: main.play("range", main.difficulty))
 	training.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var prof := _menu_button(top, "Profile & account", func() -> void: open_profile())
+	var prof := _menu_button(top, "Profile", func() -> void: open_profile())
 	prof.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var match_title := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
@@ -319,7 +317,7 @@ func _refresh_menu() -> void:
 			b.text = String(opt[0])
 			b.toggle_mode = true
 			b.button_pressed = bool(opt[2])
-			if opt.size() > 3 and main != null and main.account.profile.level() < int(opt[3]):
+			if opt.size() > 3 and main != null and main.profile.level() < int(opt[3]):
 				# Not unlocked yet: shown, with the level that unlocks it.
 				b.text = "%s  (Lv %d)" % [b.text, int(opt[3])]
 				b.disabled = true
@@ -711,7 +709,7 @@ func show_progress(res: Dictionary) -> void:
 	if res.is_empty():
 		_end_progress.text = ""
 		return
-	var p = main.account.profile
+	var p = main.profile
 	var lines := ["+%d XP   ·   Level %d" % [int(res.xp_gained), p.level()]]
 	if res.level_up:
 		lines[0] += "   ·   LEVEL UP!"
@@ -744,11 +742,8 @@ func _build_profile_panel(root: Control) -> void:
 
 
 func open_profile() -> void:
-	_profile_status = ""
 	_profile_panel.visible = true
 	_menu.visible = false
-	if not main.account.changed.is_connected(_refresh_profile):
-		main.account.changed.connect(_refresh_profile)
 	_refresh_profile()
 
 
@@ -767,8 +762,7 @@ func _refresh_profile() -> void:
 	for c in _profile_box.get_children():
 		_profile_box.remove_child(c)
 		c.queue_free()
-	var acc = main.account
-	var p = acc.profile
+	var p = main.profile
 	var title := _label(_profile_box, 32, HORIZONTAL_ALIGNMENT_CENTER)
 	title.text = "Profile"
 
@@ -813,83 +807,39 @@ func _refresh_profile() -> void:
 		var need := Progression.unlock_level("camo", camo)
 		b.text = camo.capitalize() if p.level() >= need else "%s  (Lv %d)" % [camo.capitalize(), need]
 		b.disabled = p.level() < need
-		b.button_pressed = Settings.camo == camo and not b.disabled
+		b.button_pressed = p.camo == camo and not b.disabled
 		b.custom_minimum_size = Vector2(140, 34)
 		var chosen: String = camo
 		b.pressed.connect(func() -> void:
-			Settings.camo = chosen
-			Settings.save_settings()
+			p.camo = chosen
+			p.save()
 			_refresh_profile.call_deferred())
 		row.add_child(b)
 
-	var acc_title := _label(_profile_box, 18, HORIZONTAL_ALIGNMENT_LEFT)
-	acc_title.text = "Account"
-	if not acc.online_available():
-		var off := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
-		off.text = "Online accounts aren't available in this build. Your progress is saved on this device."
-		off.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	elif acc.signed_in:
-		var who := _label(_profile_box, 16, HORIZONTAL_ALIGNMENT_LEFT)
-		who.text = "Signed in as %s. Your progress and settings are saved online." % acc.username
-		_menu_button(_profile_box, "Sign out", func() -> void: acc.sign_out())
-	else:
-		var hint := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
-		hint.text = "Sign in to keep your progress and settings online, on any device. Progress made on this device comes with you when you create an account."
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var user := LineEdit.new()
-		user.name = "Username"
-		user.placeholder_text = "Username (3 to 20 letters, digits, _ or -)"
-		user.max_length = 20
-		_profile_box.add_child(user)
-		var pass_edit := LineEdit.new()
-		pass_edit.name = "Password"
-		pass_edit.placeholder_text = "Password (at least 8 characters)"
-		pass_edit.secret = true
-		pass_edit.max_length = 128
-		_profile_box.add_child(pass_edit)
-		var buttons := HBoxContainer.new()
-		buttons.add_theme_constant_override("separation", 8)
-		_profile_box.add_child(buttons)
-		var sign_in := _menu_button(buttons, "Sign in", func() -> void: _account_action("sign_in", user.text, pass_edit.text))
-		sign_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var create := _menu_button(buttons, "Create account", func() -> void: _account_action("create", user.text, pass_edit.text))
-		create.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sign_in.disabled = _profile_busy
-		create.disabled = _profile_busy
-	if _profile_status != "":
-		var status := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
-		status.text = _profile_status
-		status.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45))
-		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var name_title := _label(_profile_box, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	name_title.text = "Name"
+	var name_edit := LineEdit.new()
+	name_edit.name = "PlayerName"
+	name_edit.text = p.name
+	name_edit.max_length = p.NAME_MAX
+	name_edit.placeholder_text = "Your name in LAN games"
+	name_edit.text_submitted.connect(func(_t: String) -> void: name_edit.release_focus())
+	name_edit.focus_exited.connect(func() -> void:
+		var clean: String = p.clean_name(name_edit.text)
+		if clean != p.name:
+			p.name = clean
+			p.save()
+		name_edit.text = clean)
+	_profile_box.add_child(name_edit)
+
+	var where := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
+	where.text = "Your profile is saved on this computer only, with a backup copy. Nothing is sent online."
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	where.modulate = Color(0.8, 0.8, 0.75)
+	var notices: Array = [p.notice, Settings.notice].filter(func(n: String) -> bool: return n != "")
+	if not notices.is_empty():
+		var warn := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		warn.text = " ".join(notices)
+		warn.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45))
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_menu_button(_profile_box, "Back", func() -> void: close_profile())
-
-
-func _account_action(action: String, user: String, password: String) -> void:
-	_profile_busy = true
-	_profile_status = "Signing in..." if action == "sign_in" else "Creating your account..."
-	_refresh_profile()
-	var r: Dictionary
-	if action == "sign_in":
-		r = await main.account.sign_in(user.strip_edges(), password)
-	else:
-		r = await main.account.create_account(user.strip_edges(), password)
-	_profile_busy = false
-	_profile_status = "" if r.ok else friendly_error(String(r.error))
-	_refresh_profile()
-
-
-static func friendly_error(code: String) -> String:
-	match code:
-		"wrong_login":
-			return "Wrong username or password."
-		"username_taken":
-			return "That username is taken."
-		"bad_username":
-			return "Usernames are 3 to 20 letters, digits, _ or -."
-		"bad_password":
-			return "Passwords are 8 to 128 characters."
-		"too_many_attempts":
-			return "Too many attempts: try again in 15 minutes."
-		"offline":
-			return "Can't reach the server. Check your connection and try again."
-	return "Something went wrong (%s)." % code

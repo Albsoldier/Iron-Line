@@ -4,9 +4,9 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 5, accounts and progression.** Matches earn XP; levels unlock the SMG,
-shotgun, sniper rifle and sleeve camos. Progress is kept on your device, and online
-with an account once the API server is deployed (`server/`). Bots are animated toon
+**Status: offline-first, Phase 1 (local profiles) of [docs/ROADMAP.md](docs/ROADMAP.md).**
+Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
+is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
 textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). From the main menu, pick:
 
@@ -72,7 +72,7 @@ grenades at where they last saw you.
 
 Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 
-## Progress, accounts and saves
+## Progress and saves
 
 - **XP** for every match you finish: 10 a kill, 5 more for a headshot kill, and 60 for
   a win, 25 for a draw, 10 for a loss. Then ×0.5 on Easy, ×1 Normal, ×1.5 Hard,
@@ -80,23 +80,24 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 - **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
   Longbow (5), and desert, urban and night sleeves (4, 7, 10). The training ground
   always has every weapon.
-- **Profile & account** on the main menu: your level, stats, unlocks, sleeves, and
-  signing in or creating an account. Progress made before you have an account comes
-  with you when you create one. A match finished while the server can't be reached
-  waits on your device and is sent next time.
+- **Profile** on the main menu: your name, level, stats, unlocks and sleeves. It is
+  saved on this computer only; nothing is sent online.
 
 Settings (mouse sensitivity, gamepad look speed, field of view, volume, invert look)
-are in the pause menu; the match options are on the main menu. Signed in, settings
-are also saved online, and the newest copy wins. On your device:
+are in the pause menu; the match options are on the main menu. On your computer:
 
 | File | Holds |
 |---|---|
-| `settings.cfg` | settings, last match options, sleeves |
-| `profile.json` | XP, match totals, matches waiting to be sent |
-| `account.cfg` | your session (never your password) |
+| `profile.json` | your profile (format version 2): name, XP, totals, sleeves, the last 20 matches |
+| `profile.json.bak` | the previous save, used if `profile.json` is ever damaged |
+| `backups/profile-<date>.json` | one copy a day, the last 7 days |
+| `profile.v1.json` | your original profile from before version 2, kept unchanged |
+| `settings.cfg` (+ `.bak`) | settings and the last match options |
+| `account.cfg` | left over from the old online accounts; no longer used, never changed |
 
 in `%APPDATA%\IronLine` on Windows, and the site's local storage (IndexedDB) in a
-browser.
+browser. A damaged file is kept as `<name>.corrupt-<time>` and the backup is used; the
+game tells you when that happens.
 
 ## Development
 
@@ -111,12 +112,14 @@ browser.
 | `game/tools/bot_aim_bench.gd` | measures how dangerous bots are at each difficulty (for tuning; not in CI) |
 | `game/tools/screenshot.gd` | renders screenshots (CI uploads them) |
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
-| `.github/workflows/ci.yml` | CI: smoke test, web and Windows exports, screenshots |
+| `.github/workflows/ci.yml` | CI: game tests, server tests, web and Windows exports, screenshots |
 | `docs/ROADMAP.md` | the plan and the choices made for it |
-| `game/data/progression.json` | XP, level and unlock rules, shared by the game and the server |
-| `server/` | the API Worker: accounts, cloud saves, progression (see `server/README.md`) |
-| `game/tools/progress_test.gd` | headless test of progression and unlocks, offline (CI) |
-| `game/tools/online_test.gd` | the game against a running API Worker (CI starts one locally) |
+| `game/data/progression.json` | XP, level and unlock rules |
+| `server/` | the old accounts Worker; kept but **not used by the game** since Phase 1 (see `server/README.md`) |
+| `game/tools/progress_test.gd` | headless test of progression and unlocks (CI) |
+| `game/tools/profile_store_test.gd` | headless test of local saves: migration, damaged files, backups (CI) |
+| `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
+| `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
 
 Run the tests the way CI does:
 
@@ -144,7 +147,9 @@ godot --headless --path game --fixed-fps 60 --script res://tools/weapons_test.gd
 godot --headless --path game --fixed-fps 60 --script res://tools/progress_test.gd
 ```
 
-The server and the online test are described in [server/README.md](server/README.md).
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/profile_store_test.gd
+```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes
 seconds); the tests also pass without it, in real time. They must end with

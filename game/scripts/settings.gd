@@ -1,9 +1,13 @@
 ## Player settings (mouse, gamepad, field of view, volume) and the input map.
 ## Static: use it through `const Settings := preload("res://scripts/settings.gd")`.
-## Saved to user://settings.cfg: %APPDATA%\IronLine on Windows, IndexedDB in a browser.
+## Saved to user://settings.cfg: %APPDATA%\IronLine on Windows, IndexedDB in a browser,
+## written safely (safe_file.gd).
 extends RefCounted
 
 const PATH := "user://settings.cfg"
+## The settings file's format: 1 had no [meta] section (before Phase 1).
+const VERSION := 2
+const SafeFile := preload("res://scripts/safe_file.gd")
 
 ## Where settings are read and written. Tests point this at their own file so
 ## they never change the player's settings.
@@ -27,17 +31,22 @@ static var volume := 0.8
 static var difficulty := "normal"
 ## Last match settings (see match_settings.gd); checked again when used.
 static var match_settings := {}
-## The colour of the first-person sleeves (viewmodel_arms.gd CAMOS); unlocked by level.
+## The sleeve camo from a version 1 settings file, for migrating the profile only:
+## the profile owns the camo now (profile.gd).
 static var camo := "woodland"
-## When the settings last changed (Unix time, ms): the newer copy wins in the cloud.
-static var saved_at := 0
+## Set by load_settings() when a damaged file was recovered or replaced.
+static var notice := ""
 
 
 static func load_settings(path := "") -> void:
 	if path == "":
 		path = file
+	notice = ""
+	var got := SafeFile.read_good(path, func(t: String) -> bool: return _is_config_text(t))
+	if got.corrupt:
+		notice = "Your settings file was damaged (a copy was kept as %s)." % SafeFile.keep_corrupt(path)
 	var cfg := ConfigFile.new()
-	if cfg.load(path) == OK:
+	if got.source != "" and cfg.parse(got.text) == OK:
 		mouse_sensitivity = clampf(float(cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 		gamepad_sensitivity = clampf(float(cfg.get_value("input", "gamepad_sensitivity", gamepad_sensitivity)), 0.5, 10.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", invert_y))
@@ -49,23 +58,22 @@ static func load_settings(path := "") -> void:
 		var saved_match = cfg.get_value("game", "match", {})
 		if saved_match is Dictionary:
 			match_settings = saved_match
-		camo = String(cfg.get_value("game", "camo", camo))
-		saved_at = int(cfg.get_value("game", "saved_at", 0))
-	_last_written = to_dict()
+		# Version 1 kept the sleeve camo here; the profile owns it now (profile_store.gd
+		# migrate_v1 reads it from here once).
+		var old_camo = cfg.get_value("game", "camo", camo)
+		if old_camo is String:
+			camo = old_camo
+		if got.source == "backup" and notice == "":
+			notice = "Your settings were restored from their backup."
 	apply_audio()
 
 
-## Writes the settings. `touch`: mark them as changed now if they differ from the last
-## write (the cloud copy with the newer time wins).
-static func save_settings(path := "", touch := true) -> void:
+## Writes the settings safely (safe_file.gd): a crash can't lose the last good copy.
+static func save_settings(path := "") -> void:
 	if path == "":
 		path = file
-	if touch:
-		var now := to_dict()
-		if now != _last_written:
-			saved_at = int(Time.get_unix_time_from_system() * 1000.0)
-	_last_written = to_dict()
 	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", VERSION)
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
@@ -73,24 +81,25 @@ static func save_settings(path := "", touch := true) -> void:
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("game", "difficulty", difficulty)
 	cfg.set_value("game", "match", match_settings)
-	cfg.set_value("game", "camo", camo)
-	cfg.set_value("game", "saved_at", saved_at)
-	cfg.save(path)
+	SafeFile.write_text(path, cfg.encode_to_text(), func(t: String) -> bool: return _is_config_text(t))
 
 
-## Godot's Camera3D takes a vertical angle; this converts the horizontal setting.
-static var _last_written := {}
+static func _is_config_text(text: String) -> bool:
+	if text.strip_edges() == "":
+		return false
+	return ConfigFile.new().parse(text) == OK
 
 
-## The settings that follow the player between devices (cloud save).
+## The settings as a dictionary (for checks and tests).
 static func to_dict() -> Dictionary:
 	return {
 		"mouse_sensitivity": mouse_sensitivity, "gamepad_sensitivity": gamepad_sensitivity,
 		"fov": fov, "invert_y": invert_y, "volume": volume, "difficulty": difficulty,
-		"camo": camo, "match": match_settings,
+		"match": match_settings,
 	}
 
 
+## Takes settings from a dictionary, checking every value.
 static func from_dict(d: Dictionary) -> void:
 	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	gamepad_sensitivity = clampf(float(d.get("gamepad_sensitivity", gamepad_sensitivity)), 0.5, 10.0)
@@ -100,7 +109,6 @@ static func from_dict(d: Dictionary) -> void:
 	var level := String(d.get("difficulty", difficulty))
 	if level in ["easy", "normal", "hard", "nightmare"]:
 		difficulty = level
-	camo = String(d.get("camo", camo))
 	var m = d.get("match", match_settings)
 	if m is Dictionary:
 		match_settings = m

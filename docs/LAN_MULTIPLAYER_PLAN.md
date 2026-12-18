@@ -1,0 +1,337 @@
+# Iron Line: LAN multiplayer plan
+
+A design proposal, written in Phase 0. **Nothing here is implemented.** The current
+code (commit `420ecfe`) has no networking at all; see
+[OFFLINE_FIRST_ARCHITECTURE.md](OFFLINE_FIRST_ARCHITECTURE.md), section 2.
+
+How to read this document:
+
+- **Verified**: about today's code, checked during the Phase 0 audit.
+- **Recommendation**: the design.
+- **Assumption**: about Godot or Windows behaviour, believed true from the Godot 4
+  documentation but not tested in this project. Each one has a check, mostly a spike
+  test in the phase that needs it.
+
+---
+
+## 1. Goals and limits
+
+- Any player can host from inside the game. Others on the same local network find it
+  or type its address. No internet, no external server.
+- The host is the authority. Clients send what they want to do; the host decides what
+  happens.
+- **Single-player runs the same authority code** as a host, with no network.
+- Up to 8 humans plus bots (the arena holds 10 soldiers today: `MatchSettings.MAX_BOTS`
+  is 9, plus the player).
+- Windows desktop first. The browser build stays single-player: LAN menus are hidden
+  there (section 12).
+- The same game version is required: hosts reject clients with another version
+  (section 4).
+
+---
+
+## 2. Building blocks (Godot 4.4)
+
+| Need | Godot feature | Notes |
+|---|---|---|
+| Transport | `ENetMultiplayerPeer` | `create_server(port, max_clients)`, `create_client(address, port)`; UDP; reliable and unreliable channels |
+| Session | `SceneMultiplayer` (`multiplayer`) | signals `peer_connected`, `peer_disconnected`, `connected_to_server`, `connection_failed`, `server_disconnected` |
+| Calls | `@rpc` | `"authority"` vs `"any_peer"`, `"call_local"`, `"reliable"` / `"unreliable"` / `"unreliable_ordered"`, channels |
+| Spawning | `MultiplayerSpawner` with `spawn_function` | the game builds everything in code (verified: no `.tscn` per soldier), so use a custom spawn function with a data dictionary |
+| State | `MultiplayerSynchronizer` | per soldier or projectile, with a `SceneReplicationConfig`; `replication_interval` / `delta_interval` |
+| Discovery | `PacketPeerUDP` | `set_broadcast_enabled(true)`, `set_dest_address("255.255.255.255", port)` |
+| Single-player | `OfflineMultiplayerPeer` | Godot's default peer; *assumption:* `multiplayer.is_server()` is true and `get_unique_id()` is 1 with it |
+
+Ports (recommendation): game `27615/udp`, discovery `27616/udp`. Both configurable in
+settings.
+
+*Assumption:* Windows Defender Firewall prompts the first time the game listens. The
+player has to allow private networks, or neither host nor discovery works. Check it on
+a clean Windows PC in Phase 3, and add a hint in the lobby when no host is found.
+
+---
+
+## 3. Who runs what
+
+| System | Host (and single-player) | Client |
+|---|---|---|
+| Match rules: score, timer, result, spawn points, respawns | **runs** (`skirmish.gd` logic) | shows replicated state |
+| Bots: brain, navigation, aim, firing | **runs** | shows bots like remote players |
+| Damage, health, death, regeneration | **decides** | shows health; plays hit effects from events |
+| Hitscan shots (player's) | **validates and traces** the shot request | predicts locally: muzzle flash, sound, tracer, ammo count |
+| Projectiles: grenades, rockets | **simulates and explodes** | shows a copy from the spawn data; removes it on the host's explosion event |
+| Ammo, reload, weapon switch, pickups | **authoritative** totals and timers | predicts locally; corrected by the host if they disagree |
+| Own movement | validates (speed, steps, no walls) | **simulates** (keeps `player.gd` responsiveness) and sends its state |
+| Camera, viewmodel, HUD, sound, input | its own player | its own player |
+| Profile and XP | its own `profile.json` | its own `profile.json`, from the host's end-of-match line |
+
+### Why client-run movement, validated by the host (recommendation)
+
+- On a LAN, delays are a few milliseconds. Host-run movement with client prediction
+  and correction is more work, for little gain over 10 ms.
+- `player.gd` already does a full local character controller (stairs, crouch headroom,
+  slopes). Re-simulating it on the host for every client doubles that work.
+- The host checks each movement update against the soldier's maximum speed (sprint
+  7.4 m/s), its last position and the world (a `test_move()` from the last accepted
+  position). If an update fails, the host snaps the client back with a reliable RPC.
+  This is enough for friends on a LAN; it isn't anti-cheat for strangers.
+
+---
+
+## 4. Connecting
+
+### 4.1 Hosting (host)
+
+1. The main menu gets a **"LAN"** entry (hidden on the web), with **Host game** and
+   **Join game**.
+2. **Host game** opens the match options (the existing `match_settings.gd` rows) plus
+   a server name, and a "bots fill empty slots" switch.
+3. `NetSession.host(port, max_players)`: `ENetMultiplayerPeer.create_server()`, then
+   `multiplayer.multiplayer_peer = peer`.
+4. `LanDiscovery.start_beacon(info)`.
+5. The lobby shows the player list; the host can kick players and start the match.
+
+### 4.2 Joining (client)
+
+1. **Join game** lists hosts found by discovery (section 5), plus an **address** field
+   (`192.168.1.20` or `192.168.1.20:27615`).
+2. `NetSession.join(address, port)`: `create_client()`, with a 5 s timeout. The
+   `connection_failed` signal or the timeout shows a clear message.
+3. On `connected_to_server`, the client sends `hello` through
+   `rpc_id(1, "hello", info)`, with `info = {game: "IronLine", version: config/version,
+   protocol: N, name}`.
+4. The host checks `game`, `version` and `protocol`. On a mismatch it sends a reason
+   through `rpc_id(peer, "rejected", reason)` and disconnects the peer. Otherwise it
+   assigns a seat and team and broadcasts the lobby.
+
+### 4.3 Lobby state (host-owned, replicated)
+
+```text
+lobby = { host_name, match_settings, started: bool,
+          seats: [ { peer_id, name, team, ready, is_bot } ... ] }
+```
+
+- Sent through a reliable `@rpc("authority")` on every change; clients only display it.
+- **Joining mid-match: not in the first LAN version** (recommendation). The host's
+  beacon says `started: true`, and joins are refused with "Match in progress". Added
+  later as a stretch goal.
+
+---
+
+## 5. Discovery (UDP broadcast)
+
+**Recommendation: a query-and-reply design.** It's more reliable than a host beacon
+alone on computers with several network cards.
+
+- **Client:** every second while the Join screen is open, broadcasts
+  `IRONLINE_DISCOVER v1` to `255.255.255.255:27616`, and also to each interface's
+  subnet broadcast address (`IP.get_local_interfaces()`).
+- **Host:** a `PacketPeerUDP` bound to `27616` answers each query with a JSON packet,
+  sent to the sender's address: `{game, version, protocol, name, mode, map,
+  players, max_players, port, started}`.
+- **Client:** lists replies by address. An entry disappears after 4 s without a
+  reply. A host with another version is shown greyed out, with the reason.
+- Packets are at most 512 bytes and checked with `JSON.parse_string()`; anything else
+  is ignored.
+- If nothing is found after 5 s, show: "No games found. Check that the host allowed
+  Iron Line through the Windows firewall, or enter its address."
+
+*Assumption:* broadcast to `255.255.255.255` works on typical home routers but is
+often blocked on guest Wi-Fi and some corporate networks. The address field is the
+fallback.
+
+---
+
+## 6. Spawning and synchronisation
+
+### 6.1 Soldiers
+
+- The host spawns every soldier (humans and bots) through one `MultiplayerSpawner`
+  under the level, with `spawn_function(data)`. `data = {kind: "human"|"bot",
+  peer_id, name, team, weapon, uniform, transform}`. Each machine builds its own
+  node: its own player gets the first-person camera and controls; everyone else gets a
+  third-person body (`bot_model.gd`, the toon soldier).
+- Node names are deterministic (`Soldier_<seat>`), so RPC paths match on every
+  machine.
+- Multiplayer authority: own human soldier → that peer (movement state). Everything
+  else → the host (1).
+
+### 6.2 Replicated soldier state (`MultiplayerSynchronizer`)
+
+| Property | Who writes | Rate | Mode |
+|---|---|---|---|
+| `position`, `yaw`, `aim_pitch`, `velocity` (for animation) | owner (the human's peer; the host for bots) | 30 Hz | unreliable_ordered |
+| `crouch`, `sprinting`, `weapon_id`, `aiming` | owner | on change | reliable |
+| `health`, `alive`, `team` | host | on change | reliable |
+
+- Remote soldiers interpolate between the two latest states, about 100 ms behind, for
+  smooth movement.
+- Animation is chosen from the replicated state by the existing `bot_model.gd`
+  `pose()` (idle, aim, run, crouch, death).
+
+### 6.3 Events (RPCs)
+
+| Event | From → to | Reliable | Contents |
+|---|---|---|---|
+| `request_fire` | client → host | unreliable_ordered (channel 1) | `shot_id`, `weapon_id`, eye position, aim direction, client time |
+| `shot_fx` | host → all | unreliable | shooter, muzzle position, end points (tracers, impacts) |
+| `hit_confirm` | host → shooter | reliable | `shot_id`, zone, damage, killed (hit marker) |
+| `damaged` | host → victim | reliable | amount, from (red damage indicator) |
+| `request_reload`, `request_switch`, `request_grenade` | client → host | reliable | weapon, aim |
+| `ammo_state` | host → owner | reliable, only when it differs | mag, reserve per slot |
+| `projectile_spawn` | host → all | through the spawner | kind, position, velocity, thrower |
+| `explosion` | host → all | reliable | position, radius (effects, sound, shake) |
+| `kill` | host → all | reliable | killer, victim, headshot (kill feed, scoreboard) |
+| `match_state` | host → all | reliable, 1 Hz + on change | `team_kills`, `time_left`, scoreboard rows |
+| `match_over` | host → all | reliable | result, scoreboard, **each peer's own end-of-match line** |
+
+---
+
+## 7. Combat authority
+
+### 7.1 Hitscan
+
+1. The client presses fire. Its weapon plays everything locally at once (muzzle flash,
+   sound, recoil, ammo count), then sends `request_fire`.
+2. The host checks:
+   - the shooter is alive;
+   - the weapon is carried, has ammo, and isn't reloading or switching;
+   - fire-rate timing (`1 / fire_rate`, with a small tolerance);
+   - the aim origin is within 0.5 m of the host's eye position for that soldier.
+3. The host traces on its own world, through one shared function used by players and
+   bots. That replaces the duplicated code in `weapon.gd` `_trace()` and `bot.gd`
+   `_fire()` (verified duplication). Spread is rolled by the host's RNG, from the
+   weapon state.
+4. The host applies `take_damage()` and sends `hit_confirm`, `damaged`, `kill` and
+   `shot_fx`.
+
+**Lag compensation:** not in the first version (recommendation). On a LAN, round
+trips are under about 10 ms, so a moving target is off by at most about 7 cm. If tests
+show misses, add a 250 ms history of hitbox positions on the host and trace at
+`server_time - rtt/2`.
+
+### 7.2 Projectiles and explosions
+
+- Grenades and rockets exist only as host simulations, using the existing
+  `grenade.gd` and `rocket.gd`.
+- Clients get a spawn with the start position and velocity, and run a visual-only copy
+  with physics, but no `explode()`.
+- When the host explodes it, it sends `explosion`. Clients remove their copy and play
+  the effects at the host's position.
+- `Explosives.explode()` runs on the host only. Its `add_shake()` for nearby players
+  becomes part of the `explosion` event.
+
+### 7.3 Ammo and reloads
+
+- The host holds the real magazine and reserve per soldier. Clients predict them for
+  the HUD.
+- If a client fires with an empty magazine, the host refuses and sends `ammo_state`
+  back.
+- Reload: the client starts the animation and sends `request_reload`. The host runs
+  the same timer (`reload_time` from `weapon_data.gd`), then sends `ammo_state`.
+
+### 7.4 Health and respawn
+
+- `take_damage()`, `_regen()` and `respawn_at()` run on the host.
+- Clients receive `health` and `alive` through the synchronizer. On death, a human's
+  client shows the existing death screen (`hud.gd`), driven by `alive` and the `kill`
+  event.
+
+---
+
+## 8. Bots in LAN matches
+
+- Only the host runs `bot_brain.gd` and the bot physics. That's the verified current
+  behaviour, unchanged apart from target selection.
+- **Verified:** `skirmish.gd` `enemies_of()` already includes every soldier in
+  `soldiers`, so humans from other peers become valid targets once they are added to
+  that list.
+- Bot shots go through the same host trace as human shots (section 7.1).
+- "Bots fill empty slots": the host tops up each team to the chosen size with bots. A
+  human joining a seat replaces a bot (lobby only, before the match).
+- Bot difficulty is chosen by the host and applies to all bots.
+
+---
+
+## 9. Match flow and scores
+
+- The host's `skirmish.gd` runs the clock, scores and result unchanged, after
+  generalisation. Today `player`, `player_kills` and `player_match_report()` assume a
+  single human (verified). They become per-soldier `stats` (already present) plus a
+  `report_for(soldier)` function.
+- `match_state` replicates the scoreboard. `hud.gd` `match_status()` and the Tab
+  scoreboard read the replicated state instead of the local skirmish.
+- At `match_over`, the host sends each peer its own line. Each machine applies it to
+  its own profile (OFFLINE_FIRST_ARCHITECTURE.md, section 5.6).
+- No pause in LAN matches: Esc opens the menu, but the match keeps running.
+
+---
+
+## 10. Disconnects
+
+| Situation | Host does | Clients do |
+|---|---|---|
+| A client leaves or times out (`peer_disconnected`) | removes the soldier (or swaps in a bot, if "bots fill slots" is on); keeps the scoreboard row marked "left"; broadcasts it | show "<name> left" in the kill feed |
+| The host leaves, or the connection to the host drops (`server_disconnected`) | — | the match ends at once with "The host left". **Recommendation:** count the player's kills and deaths, no result XP, `abandoned` +1 (owner decision, OFFLINE_FIRST_ARCHITECTURE.md section 6) |
+| A client's connection fails while joining | — | clear message, back to the Join screen |
+| The host quits from the menu | sends `match_over` with reason `host_quit` first, then closes the peer | same as "the host left", but with the final scoreboard |
+
+ENet detects a lost peer after its timeout, about 5 to 30 s by default.
+**Recommendation:** set `ENetPacketPeer.set_timeout()` to about 3 to 8 s for LAN.
+
+---
+
+## 11. Single-player through the same path
+
+```text
+Input (keyboard) ──► LocalController ──► Authority.request_fire(...) ──► Simulation
+Input (network)  ──► rpc_id(1, ...)  ──► Authority.request_fire(...) ──► Simulation
+Bot brain        ───────────────────────► Authority.request_fire(...) ──► Simulation
+```
+
+- In single-player, the default `OfflineMultiplayerPeer` makes the local game the
+  authority (unique id 1). `Authority` functions are called directly; RPCs that are
+  `call_local` also run locally (*assumption*; check it in Phase 2).
+- The same tests drive single-player and the host: `match_test.gd` keeps passing
+  unchanged through Phases 2 to 7. That's a completion criterion for each phase.
+
+---
+
+## 12. Browser
+
+- **Assumption, from Godot's documentation:** web exports can't use
+  `ENetMultiplayerPeer` or `PacketPeerUDP` (browsers have no UDP sockets).
+- The LAN menu entries are hidden when `OS.has_feature("web")`.
+- No networking code runs at start-up, so the browser build keeps working.
+- Check: export the web build each phase, as CI already does, and run a single-player
+  match in a browser (Playwright smoke check, as done in earlier phases).
+
+---
+
+## 13. Testing strategy
+
+| Level | How | Runs in CI |
+|---|---|---|
+| Unit | authority functions called directly with fake soldiers (fire, damage, ammo, scores) | yes |
+| Single-player regression | the existing `smoke_test.gd`, `bot_test.gd`, `match_test.gd`, `weapons_test.gd`, `progress_test.gd` | yes |
+| Loopback LAN | two or three headless Godot processes on one machine: host on `127.0.0.1`, clients join; scripted players move, shoot and throw; checks on both sides (positions within tolerance, damage only from the host, the same scoreboard) | yes (new `lan_test.gd`, with a `--role host/client` argument) |
+| Discovery | host and client processes on one machine; broadcast to `127.255.255.255` or the loopback address | yes, if the CI runner allows broadcast; otherwise manual |
+| Disconnects | kill the client process, then the host process, mid-match; check the other side's handling | yes (loopback) |
+| Soak | a 20-minute 4v4 with bots and 2 scripted clients; no errors, steady memory | nightly or manual |
+| Real LAN | two Windows PCs: host, discovery, firewall prompt, 8 players with bots | manual checklist (Phase 8) |
+
+- Network conditions: ENet can't add latency itself. Test with Windows
+  `clumsy` (manual), or a small relay in the test that delays packets (stretch goal).
+- Every test uses its own `Settings.file` and profile files, as the current tests do
+  (verified pattern).
+
+---
+
+## 14. Open questions
+
+1. Join mid-match: later phase or never?
+2. Friendly fire switch for LAN matches?
+3. What does a client earn when the host leaves? (OFFLINE_FIRST_ARCHITECTURE.md
+   section 6, item 3.)
+4. Maximum players: 8 humans, or the arena's 10 soldiers?
+5. Voice or text chat: out of scope unless requested.

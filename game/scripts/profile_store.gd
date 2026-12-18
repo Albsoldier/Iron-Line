@@ -1,0 +1,183 @@
+## Loading and saving this computer's profile (profile.gd): versioned, validated,
+## written safely (safe_file.gd: tmp file, last good copy in .bak), with a daily
+## backup, migration from older versions and recovery from damaged files.
+##
+## The file (version 2):
+##   {"version": 2, "profile_id", "created_at", "updated_at", "name", "xp",
+##    "stats": {matches, wins, draws, losses, kills, deaths, headshots, lan_matches,
+##              abandoned},
+##    "cosmetics": {"camo"}, "recent": [...]}
+## Version 1 (before Phase 1) had no "version": flat totals plus "pending" (matches
+## waiting for the old online server, already counted in the totals).
+## Static: use it through `const ProfileStore := preload("res://scripts/profile_store.gd")`.
+extends RefCounted
+
+const SafeFile := preload("res://scripts/safe_file.gd")
+const Settings := preload("res://scripts/settings.gd")
+
+const VERSION := 2
+const DAILY_BACKUPS := 7
+const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned"]
+const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "cosmetics", "recent"]
+
+
+## Loads the profile at `path`: the file, else an interrupted write, else the last
+## good copy, else a new profile. Damaged files are kept, never overwritten.
+static func load_profile(path: String):
+	var p = load("res://scripts/profile.gd").new()
+	var got := SafeFile.read_good(path, func(t: String) -> bool: return _is_profile_text(t))
+	if got.corrupt:
+		var kept := SafeFile.keep_corrupt(path)
+		p.notice = "Your profile file was damaged. A copy was kept as %s." % kept
+	if got.source == "":
+		_new_identity(p)
+		p.source = "new"
+		if got.corrupt:
+			p.notice += " No backup could be read, so this is a new profile."
+		return p
+	var data: Dictionary = JSON.parse_string(got.text)
+	var version := int(data.get("version", 1))
+	if version <= 1:
+		# Keep the original exactly as it was, once and for good.
+		SafeFile.write_once(path.get_basename() + ".v1.json", got.text)
+		data = migrate_v1(data)
+		p.source = "migrated"
+	else:
+		p.source = String(got.source)
+	if version > VERSION:
+		p.read_only = true
+		p.notice = "This profile was saved by a newer version of Iron Line. Progress made in this version won't be saved."
+	_from_file(p, data)
+	if got.source == "backup" and not got.corrupt:
+		p.notice = "Your profile was restored from its backup."
+	elif got.source == "backup":
+		p.notice += " It was restored from its backup."
+	return p
+
+
+## A version 1 file as version 2. "pending" is dropped: those matches were already
+## counted in the totals. The sleeve camo comes from settings.cfg, where version 1
+## kept it.
+static func migrate_v1(d: Dictionary) -> Dictionary:
+	var stats := {}
+	for s in STATS:
+		stats[s] = _int(d.get(s, 0))
+	var now := int(Time.get_unix_time_from_system())
+	return {
+		"version": VERSION,
+		"profile_id": _random_id(),
+		"created_at": now,
+		"updated_at": now,
+		"name": "Player",
+		"xp": _int(d.get("xp", 0)),
+		"stats": stats,
+		"cosmetics": {"camo": Settings.camo},
+		"recent": [],
+	}
+
+
+static func to_file_dict(p) -> Dictionary:
+	var stats := {}
+	for s in STATS:
+		stats[s] = int(p.get(s))
+	var d := {
+		"version": VERSION,
+		"profile_id": p.profile_id,
+		"created_at": p.created_at,
+		"updated_at": p.updated_at,
+		"name": p.name,
+		"xp": p.xp,
+		"stats": stats,
+		"cosmetics": {"camo": p.camo},
+		"recent": p.recent,
+	}
+	for k in p.extra:
+		if k not in d:
+			d[k] = p.extra[k]
+	return d
+
+
+## Writes the profile safely, plus the day's backup. False if it mustn't (a newer
+## version's file) or couldn't.
+static func save(p) -> bool:
+	if p.read_only:
+		return false
+	p.validate()
+	if p.profile_id == "":
+		_new_identity(p)
+	p.updated_at = int(Time.get_unix_time_from_system())
+	var text := JSON.stringify(to_file_dict(p), "\t")
+	var path: String = p.file
+	if not SafeFile.write_text(path, text, func(t: String) -> bool: return _is_profile_text(t)):
+		return false
+	_daily_backup(path, text)
+	return true
+
+
+static func _from_file(p, d: Dictionary) -> void:
+	p.profile_id = String(d.get("profile_id", ""))
+	if p.profile_id.length() != 32 or not p.profile_id.is_valid_hex_number():
+		p.profile_id = _random_id()
+	p.created_at = _int(d.get("created_at", 0))
+	p.updated_at = _int(d.get("updated_at", 0))
+	p.name = String(d.get("name", "Player")) if d.get("name") is String else "Player"
+	p.xp = _int(d.get("xp", 0))
+	var stats = d.get("stats", {})
+	if stats is Dictionary:
+		for s in STATS:
+			p.set(s, _int(stats.get(s, 0)))
+	var cosmetics = d.get("cosmetics", {})
+	if cosmetics is Dictionary and cosmetics.get("camo") is String:
+		p.camo = cosmetics.camo
+	var recent = d.get("recent", [])
+	p.recent = recent if recent is Array else []
+	for k in d:
+		if k not in KNOWN_KEYS:
+			p.extra[k] = d[k]
+	p.validate()
+
+
+static func _new_identity(p) -> void:
+	p.profile_id = _random_id()
+	p.created_at = int(Time.get_unix_time_from_system())
+	p.updated_at = p.created_at
+	p.camo = Settings.camo if Settings.camo != "" else "woodland"
+
+
+## A good profile file: JSON whose top level is a dictionary.
+static func _is_profile_text(text: String) -> bool:
+	if text.strip_edges() == "":
+		return false
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return false
+	return json.data is Dictionary
+
+
+## One copy a day in backups/, keeping the last DAILY_BACKUPS days.
+static func _daily_backup(path: String, text: String) -> void:
+	var dir := path.get_base_dir().path_join("backups")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var stem := path.get_file().get_basename()
+	var today := Time.get_date_string_from_system()
+	SafeFile.write_once(dir.path_join("%s-%s.json" % [stem, today]), text)
+	var mine: Array = []
+	for f in DirAccess.get_files_at(dir):
+		if f.begins_with(stem + "-") and f.ends_with(".json"):
+			mine.append(f)
+	mine.sort()
+	while mine.size() > DAILY_BACKUPS:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(mine.pop_front())))
+
+
+static func _int(v) -> int:
+	if v is int:
+		return v
+	if v is float and is_finite(v):
+		return int(v)
+	return 0
+
+
+static func _random_id() -> String:
+	var bytes := Crypto.new().generate_random_bytes(16)
+	return bytes.hex_encode()

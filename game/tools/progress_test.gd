@@ -1,14 +1,13 @@
-## Headless progression test (offline), run in CI:
+## Headless progression test, run in CI:
 ##   godot --headless --path game --fixed-fps 60 --script res://tools/progress_test.gd
-## Checks the shared XP/level/unlock rules, the local profile, unlocks gating the menu
-## and matches, XP and level-ups from a real match end, sleeve camos, the settings'
-## change tracking for cloud saves, and the profile screen without a server.
+## Checks the XP/level/unlock rules, the local profile, unlocks gating the menu and
+## matches, XP and level-ups from a real match end saved on this computer, sleeve
+## camos kept in the profile, safe settings files, and the profile screen.
 extends SceneTree
 
 const Settings := preload("res://scripts/settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Profile := preload("res://scripts/profile.gd")
-const Account := preload("res://scripts/account.gd")
 
 var _failed := false
 var _count := 0
@@ -18,9 +17,9 @@ var main
 func _initialize() -> void:
 	Settings.file = "user://test_progress_settings.cfg"
 	Profile.file = "user://test_progress_profile.json"
-	Account.file = "user://test_progress_account.cfg"
-	for f in [Settings.file, Profile.file, Account.file]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	for f in [Settings.file, Profile.file]:
+		for ext in ["", ".tmp", ".bak"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f + ext))
 	create_timer(600.0).timeout.connect(func() -> void:
 		_fail("timed out: the test stopped part-way (see errors above)")
 		quit(1))
@@ -67,26 +66,29 @@ func _rules() -> void:
 
 func _settings_tracking() -> void:
 	Settings.load_settings()
-	var before := Settings.saved_at
-	Settings.save_settings()
-	_check(Settings.saved_at == before, "saving unchanged settings doesn't mark them as changed")
 	Settings.fov = 101.0
 	Settings.save_settings()
-	_check(Settings.saved_at > before, "changing a setting marks the time (for the cloud copy)")
+	var cfg := ConfigFile.new()
+	_check(cfg.load(Settings.file) == OK and int(cfg.get_value("meta", "version", 0)) == Settings.VERSION, "settings are saved with their version")
+	_check(not cfg.has_section_key("game", "saved_at"), "no cloud-sync time is written any more")
+	Settings.fov = 95.0
+	Settings.save_settings()
+	var bak := ConfigFile.new()
+	_check(bak.load(Settings.file + ".bak") == OK and is_equal_approx(float(bak.get_value("video", "fov", 0.0)), 101.0), "the previous settings are kept as a backup")
 	var d := Settings.to_dict()
 	Settings.fov = 80.0
 	Settings.from_dict(d)
-	_check(is_equal_approx(Settings.fov, 101.0), "settings travel as a dictionary")
+	_check(is_equal_approx(Settings.fov, 95.0), "settings travel as a dictionary")
 	Settings.from_dict({"fov": 999.0, "difficulty": "godlike"})
-	_check(Settings.fov <= Settings.FOV_MAX and Settings.difficulty != "godlike", "values from the cloud are checked")
+	_check(Settings.fov <= Settings.FOV_MAX and Settings.difficulty != "godlike", "values are checked")
 	Settings.fov = 90.0
 	Settings.save_settings()
 
 
 func _fresh_profile_and_gating() -> void:
-	var p = main.account.profile
+	var p = main.profile
 	_check(p.level() == 1 and p.xp == 0, "a new player starts at level 1")
-	_check(not main.account.online_available(), "no server configured in this build: offline")
+	_check(main.get_node_or_null("Account") == null and not ResourceLoader.exists("res://scripts/account.gd"), "no online account code in the game")
 	_check(p.has_unlock("weapon", "rifle") and not p.has_unlock("weapon", "shotgun"), "the rifle is ready, the shotgun isn't")
 	main.back_to_menu()
 	await _frames(3)
@@ -119,8 +121,8 @@ func _match_xp() -> void:
 	var res: Dictionary = main.last_match_progress
 	var expected := Progression.xp_for_match({"mode": "tdm", "difficulty": "normal", "result": "win", "kills": 2, "deaths": 0, "headshots": 1})
 	_check(not res.is_empty() and int(res.xp_gained) == expected, "a won match earns XP (%s of %d)" % [res.get("xp_gained"), expected])
-	_check(res.get("online") == false, "recorded on this device (offline)")
-	var p = main.account.profile
+	_check(res.get("saved") == true and res.get("note") == "", "saved on this computer")
+	var p = main.profile
 	_check(p.matches == 1 and p.wins == 1 and p.kills == 2 and p.headshots == 1, "the profile counts the match, the win, the kills and the headshot")
 	_check(main.hud._end_progress.text.begins_with("+%d XP" % expected), "the end screen shows the XP (%s)" % main.hud._end_progress.text)
 	var reloaded = Profile.load_profile()
@@ -128,15 +130,15 @@ func _match_xp() -> void:
 
 	# Over the line to level 2: the SMG unlocks.
 	p.xp = 95
-	var r: Dictionary = await main.account.report_match({"mode": "ffa", "difficulty": "easy", "result": "loss", "kills": 1, "deaths": 5, "headshots": 0})
+	var r: Dictionary = main.record_match({"mode": "ffa", "difficulty": "easy", "result": "loss", "kills": 1, "deaths": 5, "headshots": 0})
 	_check(r.level_up and "weapon_smg" in r.new_unlocks, "reaching level 2 unlocks the SMG (%s)" % [r.new_unlocks])
 	main.hud.show_progress(r)
 	_check(main.hud._end_progress.text.contains("LEVEL UP") and main.hud._end_progress.text.contains("K5 Compact"), "the end screen announces it")
 
 
 func _camo() -> void:
-	var p = main.account.profile
-	Settings.camo = "night"  # level 10
+	var p = main.profile
+	p.camo = "night"  # level 10
 	main.play("range", "normal")
 	await _frames(5)
 	_check(main.player.weapon.camo == "woodland", "locked sleeves aren't worn")
@@ -150,7 +152,7 @@ func _camo() -> void:
 		if mi.material_override is StandardMaterial3D and (mi.material_override as StandardMaterial3D).albedo_color.is_equal_approx(Color(0.12, 0.13, 0.15)):
 			found = true
 	_check(found, "the sleeves are the night colour")
-	Settings.camo = "woodland"
+	p.camo = "woodland"
 
 
 func _profile_screen() -> void:
@@ -160,8 +162,8 @@ func _profile_screen() -> void:
 	await _frames(3)
 	_check(main.hud.is_profile_open() and not main.hud.is_menu_open(), "the profile screen opens from the menu")
 	var text := _all_text(main.hud._profile_box)
-	_check(text.contains("Level %d" % main.account.profile.level()), "it shows the level")
-	_check(text.contains("Online accounts aren't available in this build"), "and says progress stays on this device without a server")
+	_check(text.contains("Level %d" % main.profile.level()), "it shows the level")
+	_check(text.contains("saved on this computer only") and not text.contains("Sign in"), "and says the profile stays on this computer, with no sign-in")
 	_check(text.contains("SR-9 Longbow") and text.contains("unlocked"), "and lists the unlocks")
 	main.hud.close_profile()
 	await _frames(2)

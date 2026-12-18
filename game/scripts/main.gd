@@ -12,7 +12,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
-const Account := preload("res://scripts/account.gd")
+const Profile := preload("res://scripts/profile.gd")
 
 const MODES := ["range", "arena"]
 
@@ -24,8 +24,9 @@ var level: Node3D
 var player: PlayerScript
 var skirmish: Skirmish  # only in the arena
 var hud: Hud
-var account: Account
-## What the last match earned: {xp_gained, level_up, new_unlocks, online, note}.
+## This computer's player profile (profile.gd), loaded at start-up.
+var profile
+## What the last match earned: {xp_gained, level_up, new_unlocks, saved, note}.
 var last_match_progress := {}
 var playing := false
 ## True once a game has been started (the menu then offers "Continue").
@@ -46,9 +47,7 @@ func _ready() -> void:
 		match_settings.difficulty = Settings.difficulty
 	difficulty = match_settings.difficulty
 	_build_environment()
-	account = Account.new()
-	account.name = "Account"
-	add_child(account)
+	profile = Profile.load_profile()
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.main = self
@@ -79,7 +78,7 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
 	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(match_settings.primary)
-	player.camo = Settings.camo if account.profile.has_unlock("camo", Settings.camo) else "woodland"
+	player.camo = profile.worn_camo()
 	add_child(player)
 	player.weapon.infinite_reserve = mode == "range"
 
@@ -107,7 +106,7 @@ func play(new_mode: String, new_difficulty: String) -> void:
 func play_match(settings: Dictionary) -> void:
 	match_settings = MatchSettings.sanitize(settings)
 	# Weapons not unlocked yet fall back to the rifle.
-	if not account.profile.has_unlock("weapon", match_settings.primary):
+	if not profile.has_unlock("weapon", match_settings.primary):
 		match_settings.primary = "rifle"
 	var remembered := match_settings.duplicate()
 	remembered.erase("player_plays")  # a bots-only match is for tests; the menu always plays
@@ -121,8 +120,19 @@ func _on_match_over(_result: Dictionary) -> void:
 	last_match_progress = {}
 	_set_state("ended")
 	if skirmish.settings.player_plays:
-		last_match_progress = await account.report_match(skirmish.player_match_report())
+		last_match_progress = record_match(skirmish.player_match_report())
 		hud.show_progress(last_match_progress)
+
+
+## Counts a finished match in this computer's profile and saves it.
+## Returns {xp_gained, level_up, new_unlocks, saved, note}.
+func record_match(report: Dictionary) -> Dictionary:
+	var res: Dictionary = profile.apply_match(report)
+	res.saved = profile.save()
+	res.note = "" if res.saved else (
+			"Progress isn't saved: this profile belongs to a newer version of Iron Line." if profile.read_only
+			else "Your progress couldn't be saved.")
+	return res
 
 
 func back_to_menu() -> void:
@@ -166,7 +176,6 @@ func _build_environment() -> void:
 func start_playing() -> void:
 	Settings.save_settings()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	account.push_settings()
 	started = true
 	_had_capture = false
 	_capture_wait = 2.0

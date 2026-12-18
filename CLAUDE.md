@@ -14,9 +14,11 @@ status: `docs/ROADMAP.md`.
 | `game/tools/weapons_test.gd` | headless test of weapons, explosives, pickups and stairs (CI) |
 | `game/tools/bot_aim_bench.gd` | bot danger per difficulty, for tuning `bot_skill.gd` |
 | `game/tools/screenshot.gd` | renders screenshots under xvfb |
-| `.github/workflows/ci.yml` | CI: server tests, game tests (one against a local Worker), web and Windows exports, screenshots |
-| `server/` | the API Worker `iron-line-api` (accounts, cloud saves, progression) on Cloudflare D1; see `server/README.md` |
-| `game/data/progression.json` | XP, levels and unlocks: shared by the game and the server; change them only here |
+| `.github/workflows/ci.yml` | CI: game tests, server tests, web and Windows exports, screenshots |
+| `server/` | the old accounts Worker `iron-line-api`. **Kept but unused**: the game is offline-first and never contacts it. Don't build on it or delete it without the owner's decision. |
+| `game/data/progression.json` | XP, levels and unlocks; change them only here |
+| `game/scripts/profile_store.gd`, `safe_file.gd` | local profile saving: versions, migration, validation, safe writes, backups |
+| `docs/OFFLINE_FIRST_ARCHITECTURE.md`, `docs/LAN_MULTIPLAYER_PLAN.md` | the architecture and the LAN plan; follow them |
 
 ## Development
 
@@ -26,10 +28,10 @@ status: `docs/ROADMAP.md`.
     must print `smoke test passed` with no `FAIL`, `SCRIPT ERROR` or `Parse Error` lines;
   - the same for `bot_test.gd` (`bot test passed`), `match_test.gd` (`match test passed`)
     and `weapons_test.gd` (`weapons test passed`);
-  - the same for `progress_test.gd` (`progress test passed`);
+  - the same for `progress_test.gd` (`progress test passed`) and
+    `profile_store_test.gd` (`profile store test passed`);
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
-  - for server changes, `npm test` in `server/`, and `online_test.gd` against a local
-    Worker (`server/README.md`);
+  - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
 - **Add tests:** each new feature gets checks in `smoke_test.gd`, `bot_test.gd`,
   `match_test.gd` or `weapons_test.gd`. Tests and tools set `Settings.file` to their own file first, so they
@@ -40,10 +42,15 @@ status: `docs/ROADMAP.md`.
 - **Check visuals** with `tools/screenshot.gd` (see its header) when changing what the
   game looks like.
 - **Browser:** keep it working. LAN play is Windows only.
-- **Save data:** `user://settings.cfg`, `user://profile.json` and `user://account.cfg`
-  (Windows: `%APPDATA%\IronLine`; browser: IndexedDB), and the server's D1 tables. Don't
-  change save formats, locations or the database schema without discussing migration
-  first; schema changes go in a new file in `server/migrations/`.
+- **Offline-first:** single player and LAN must work with no internet. No accounts,
+  cloud saves or required servers.
+- **Save data:** `user://profile.json` (format version 2, written by
+  `profile_store.gd`), its `.bak`, `backups/` and `profile.v1.json`, and
+  `user://settings.cfg` (Windows: `%APPDATA%\IronLine`; browser: IndexedDB). Always
+  write through `safe_file.gd`. Never read, change or delete the legacy
+  `user://account.cfg`. Don't change save formats or locations without discussing
+  migration first; a format change bumps `ProfileStore.VERSION`, adds a migration and
+  fixture tests in `profile_store_test.gd`.
 - **Original content only:** names, maps and designs are Iron Line's own; no copies of
   existing games. Third-party assets are CC0 or clearly licensed, and listed in
   `CREDITS.md`.
