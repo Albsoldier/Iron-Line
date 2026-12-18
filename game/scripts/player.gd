@@ -8,6 +8,7 @@ extends CharacterBody3D
 const Settings := preload("res://scripts/settings.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
 const Stairs := preload("res://scripts/stairs.gd")
+const Sfx := preload("res://scripts/sfx.gd")
 
 signal damaged(amount: int, from: Vector3, attacker: Node)
 signal died(victim: Node, killer: Node, headshot: bool)
@@ -66,6 +67,7 @@ var _recoil_debt := 0.0
 var _body_box: Area3D
 var _head_box: Area3D
 var _shake := 0.0
+var _step_distance := 0.0
 var _since_damage := 99.0
 var _dead_time := 0.0
 var _regen_carry := 0.0
@@ -182,6 +184,21 @@ func look(delta: Vector2) -> void:
 		_recoil_debt = maxf(_recoil_debt - dy, 0.0)
 
 
+## A footstep every stride: further apart when sprinting, quieter when crouching.
+func _footsteps(delta: float) -> void:
+	if not is_on_floor() or not alive:
+		return
+	var hspeed := horizontal_speed()
+	if hspeed < 0.5:
+		_step_distance = 0.0
+		return
+	_step_distance += hspeed * delta
+	var stride := 2.3 if sprinting else 1.8
+	if _step_distance >= stride:
+		_step_distance -= stride
+		Sfx.play(self, "step", lerpf(-12.0, -22.0, _crouch), 0.08)
+
+
 ## A nearby explosion shakes the view (0 to 1).
 func add_shake(amount: float) -> void:
 	_shake = clampf(maxf(_shake, amount), 0.0, 1.0)
@@ -252,6 +269,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and not on_floor and fall_speed < -2.0:
 		_land_dip = clampf(-fall_speed * 0.012, 0.0, 0.12)
+		Sfx.play(self, "land", -8.0)
+	_footsteps(delta)
 
 	_update_recoil(delta)
 	_update_camera(delta, height)

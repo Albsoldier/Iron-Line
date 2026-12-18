@@ -1,5 +1,6 @@
-## Shared building blocks for greybox levels: solid boxes with collision, materials,
-## the 1 m grid floor and painted signs. Static helpers.
+## Shared building blocks for levels: solid boxes with collision, textured materials
+## (Poly Haven, CC0: textures/*.jpg), props (Quaternius, CC0: models/props/*.glb)
+## with collision boxes, the 1 m grid floor and painted signs. Static helpers.
 extends RefCounted
 
 const COLORS := {
@@ -16,6 +17,24 @@ const COLORS := {
 	"container_red": Color(0.5, 0.22, 0.16),
 	"container_blue": Color(0.2, 0.3, 0.42),
 	"container_tan": Color(0.55, 0.45, 0.3),
+	"ground": Color(0.6, 0.58, 0.54),
+}
+
+## Material kind -> texture (textures/*.jpg) and how many metres one copy covers.
+## The texture is tinted by the kind's colour, so one texture serves several kinds.
+const TEXTURES := {
+	"concrete": ["concrete_wall", 3.0],
+	"concrete_dark": ["perimeter_wall", 4.0],
+	"barrier": ["concrete_wall", 2.0],
+	"earth": ["ground", 4.0],
+	"ground": ["ground", 6.0],
+	"metal": ["metal", 2.0],
+	"crate": ["wood", 1.5],
+	"wood": ["wood", 1.5],
+	"container_green": ["container", 2.6],
+	"container_red": ["container", 2.6],
+	"container_blue": ["container", 2.6],
+	"container_tan": ["container", 2.6],
 }
 
 static var _mats := {}
@@ -68,11 +87,86 @@ static func mat(kind: String) -> StandardMaterial3D:
 	m.resource_name = kind
 	m.albedo_color = COLORS.get(kind, Color.MAGENTA)
 	var shiny := kind == "metal" or kind.begins_with("container")
-	m.roughness = 0.5 if shiny else 0.9
-	m.metallic = 0.4 if shiny else 0.0
+	m.roughness = 0.6 if shiny else 0.92
+	m.metallic = 0.3 if shiny else 0.0
 	m.uv1_triplanar = true
+	if TEXTURES.has(kind):
+		var tex_name: String = TEXTURES[kind][0]
+		var metres: float = TEXTURES[kind][1]
+		var path := "res://textures/%s.jpg" % tex_name
+		if ResourceLoader.exists(path):
+			m.albedo_texture = load(path)
+			m.uv1_world_triplanar = true  # the same scale on every box, whatever its size
+			m.uv1_scale = Vector3.ONE / metres
+			# The texture is multiplied by the kind's colour, pulled towards white so
+			# the texture's own colour still shows (less for the pale ground).
+			var keep := 0.9 if kind == "ground" else (0.6 if kind.begins_with("container") or kind == "metal" else 0.3)
+			m.albedo_color = Color(1, 1, 1).lerp(m.albedo_color, keep)
+			var normal_path := "res://textures/%s_normal.jpg" % tex_name
+			if ResourceLoader.exists(normal_path):
+				m.normal_enabled = true
+				m.normal_texture = load(normal_path)
+				m.normal_scale = 1.0
 	_mats[kind] = m
 	return m
+
+
+## A prop from models/props: scaled, turned, with one box collider around it (the
+## world layer, so it blocks shots and soldiers and counts for the navigation mesh).
+## Returns the StaticBody3D; its meta "size" is the collider's size.
+static func prop(parent: Node, name: String, pos: Vector3, scale := 1.0, yaw := 0.0, tint := Color(0, 0, 0, 0)) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation.y = yaw
+	body.set_meta("surface", "metal" if name in ["barrel", "barrels", "generator", "truck_flat", "suv", "satellite_dish", "tank"] else "concrete")
+	parent.add_child(body)
+	var model: Node3D = load("res://models/props/%s.glb" % name).instantiate()
+	model.scale = Vector3.ONE * scale
+	body.add_child(model)
+	if tint.a > 0.0:
+		_tint_model(model, tint)
+	var aabb := _local_aabb(model)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = aabb.size
+	shape.shape = box
+	shape.position = aabb.get_center()
+	body.add_child(shape)
+	body.set_meta("size", aabb.size)
+	return body
+
+
+## Repaints a model's materials towards `tint`, keeping their light and dark.
+static func _tint_model(model: Node3D, tint: Color) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat == null:
+				continue
+			var m := mat.duplicate() as BaseMaterial3D
+			var v := mat.albedo_color.get_luminance()
+			m.albedo_color = tint * (0.6 + v * 0.8)
+			m.albedo_color.a = 1.0
+			mi.set_surface_override_material(i, m)
+
+
+## The bounds of every mesh under `node`, in `node`'s parent's space.
+static func _local_aabb(node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var xf := node.transform
+		var n: Node = mi
+		var chain := Transform3D.IDENTITY
+		while n != node:
+			chain = (n as Node3D).transform * chain
+			n = n.get_parent()
+		var b: AABB = (xf * chain) * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
 
 
 static func make_sign(parent: Node, text: String, pos: Vector3, flat: bool) -> Label3D:

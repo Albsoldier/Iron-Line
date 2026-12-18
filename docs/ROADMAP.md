@@ -12,6 +12,7 @@
 | Weapons | Hitscan guns, plus projectiles for grenades and launchers |
 | Progression | Unlocks and cloud saves |
 | Repository | `Albsoldier/Iron-Line`, separate from Last Light |
+| Art (phase 4B) | Quaternius's animated toon soldier for bots, the Ultimate Gun Pack for first-person guns, Poly Haven textures. The realistic Universal Base Characters were considered, but their CC0 animation library has no rifle animations and they come without uniforms. |
 
 ## What these choices mean
 
@@ -37,8 +38,8 @@ Each phase ends tested and playable.
 | 2. Bots | Greybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. The player can die and respawn. Difficulty chosen on the main menu. | **done** |
 | 3. Match loop | Team deathmatch (allied bots with nameplates) and free-for-all, score limit, timer, scoreboard, end screen, match settings remembered. Hard+ bots call out enemies to teammates. A whole bots-only 4v4 match runs in CI. | **done** |
 | 4A. Weapons | SMG, shotgun, sniper rifle (scope), frag grenades, rocket launcher (arena pickup), weapon choice on the menu, bots with mixed weapons and (Hard+) grenades, stairs for players and bots | **done** |
-| 4B. Art and sound | Real CC0 models, textures and sounds in place of the greybox shapes and synthesised sounds | next |
-| 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | |
+| 4B. Art and sound | CC0 art: animated toon soldiers (team uniforms, their own guns), the Ultimate Gun Pack for first-person guns held by first-person arms and gloved hands, Poly Haven textures, arena props as cover, Kenney footsteps and impacts | **done** |
+| 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | next |
 | 6. LAN | Host and join on Windows, with bots filling empty slots | |
 
 ## Bot difficulty
@@ -111,6 +112,9 @@ Still to come: pre-aiming corners.
   the launcher.
 - Mouse look in a real browser still needs a check by hand (automated browsers can't
   simulate a locked mouse).
-- Weapons and the level are made of simple shapes, and sounds are synthesised, until
-  phase 4B.
+- Gunshots and explosions are still synthesised: no CC0 gun recordings were reachable.
+  A recorded file at `game/sounds/<name>.ogg` (for example `rifle.ogg`) replaces a
+  synthesised sound with no code change.
+- The launcher, the range targets and some cover are still simple shapes.
+- The bots are toon soldiers with big helmeted heads; their hitboxes match that shape.
 - The Windows build doesn't yet stamp its version into `IronLine.exe`.

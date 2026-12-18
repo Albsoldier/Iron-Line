@@ -57,6 +57,11 @@ func _guns() -> void:
 	w.scripted = true
 	_check(w.weapon_ids() == WeaponData.RANGE_LOADOUT, "the training ground hands out all six weapons (%s)" % [w.weapon_ids()])
 	_check(w.grenades == int(WeaponData.GRENADE.count), "and two grenades")
+	var with_hands := 0
+	for m in w._models:
+		if m.get_node_or_null("Arms") != null and m.get_node("Arms").get_child_count() >= 6:
+			with_hands += 1
+	_check(with_hands == w._models.size(), "every weapon is held by both hands (%d of %d)" % [with_hands, w._models.size()])
 	var target = _target_at(level, Vector3(0, 0, -10))
 	w.spread_scale = 0.0
 

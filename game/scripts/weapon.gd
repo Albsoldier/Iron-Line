@@ -100,7 +100,7 @@ func set_loadout(ids: Array) -> void:
 func _add_slot(id: String) -> void:
 	var stats: Dictionary = WeaponData.WEAPONS[id]
 	slots.append({"id": id, "stats": stats, "mag": int(stats.magazine), "reserve": int(stats.reserve)})
-	var model := WeaponModels.build(id)
+	var model := WeaponModels.build(id, true)
 	model.visible = false
 	add_child(model)
 	_models.append(model)
@@ -473,7 +473,11 @@ func _process(delta: float) -> void:
 	var model := _models[current]
 	model.visible = not is_scoped()
 	var aim_e := ease(_aim, -2.0)
-	var pos: Vector3 = (s.hip_pos as Vector3).lerp(s.aim_pos as Vector3, aim_e)
+	var aim_pos: Vector3 = s.aim_pos
+	if model.has_meta("sight_height"):
+		# Imported models: line the sights up with the centre of the screen.
+		aim_pos = Vector3(0.0, -float(model.get_meta("sight_height")), aim_pos.z)
+	var pos: Vector3 = (s.hip_pos as Vector3).lerp(aim_pos, aim_e)
 	var rot := Vector3.ZERO
 
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if player.sprinting else 0.0, delta * 6.0)

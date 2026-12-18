@@ -52,7 +52,6 @@ const WEAPONS := {
 		"hip_pos": Vector3(0.15, -0.18, -0.48),
 		"aim_pos": Vector3(0.0, -0.1, -0.3),
 		"sound": "rifle",
-		"optic": true,              # red-dot sight: the HUD draws the dot when aimed
 	},
 	"pistol": {
 		"name": "P9 Sidearm",
@@ -117,9 +116,8 @@ const WEAPONS := {
 		"aim_fov_mult": 0.82,
 		"aim_look_mult": 0.8,
 		"hip_pos": Vector3(0.14, -0.16, -0.4),
-		"aim_pos": Vector3(0.0, -0.08, -0.3),
+		"aim_pos": Vector3(0.0, -0.08, -0.42),
 		"sound": "smg",
-		"optic": true,
 		"move_mult": 1.06,
 	},
 	"shotgun": {
