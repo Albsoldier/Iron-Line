@@ -4,7 +4,7 @@
 extends RefCounted
 
 const RATE := 22050
-const NAMES := ["rifle", "pistol", "dry", "reload", "equip", "hit", "kill", "headshot"]
+const NAMES := ["rifle", "pistol", "dry", "reload", "equip", "hit", "kill", "headshot", "hurt"]
 
 static var _cache := {}
 
@@ -27,6 +27,22 @@ static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation :=
 	p.play()
 
 
+## A sound at a place in the world: quieter with distance, and from its direction.
+static func play_3d(parent: Node, sound: String, pos: Vector3, volume_db := 0.0, pitch_variation := 0.04) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream(sound)
+	p.volume_db = volume_db
+	p.unit_size = 8.0
+	p.max_distance = 150.0
+	p.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	parent.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
 static func _make(sound: String) -> AudioStreamWAV:
 	match sound:
 		"rifle":
@@ -45,6 +61,8 @@ static func _make(sound: String) -> AudioStreamWAV:
 			return _tone([0.0, 0.07], 1500.0, 0.16)
 		"headshot":
 			return _tone([0.0], 2600.0, 0.09)
+		"hurt":
+			return _gunshot(0.18, 55.0, 0.8, -0.2)
 	return _tone([0.0], 440.0, 0.1)
 
 

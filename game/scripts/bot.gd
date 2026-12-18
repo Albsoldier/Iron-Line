@@ -1,0 +1,395 @@
+## A bot soldier: the body, movement along the navigation mesh, aiming at its
+## real turn speed, the rifle, and perception (sight with line of sight and a field
+## of view; hearing comes through the skirmish). Decisions are in bot_brain.gd.
+extends CharacterBody3D
+
+const WeaponData := preload("res://scripts/weapon_data.gd")
+const Effects := preload("res://scripts/effects.gd")
+const Sfx := preload("res://scripts/sfx.gd")
+const BotModel := preload("res://scripts/bot_model.gd")
+const BotBrain := preload("res://scripts/bot_brain.gd")
+
+signal died(victim: Node, killer: Node, headshot: bool)
+signal damaged(amount: int, from: Vector3, attacker: Node)
+
+const RUN_SPEED := 4.6
+const WALK_SPEED := 2.2
+const CROUCH_SPEED := 1.8
+const ACCEL := 30.0
+const HEIGHT := 1.8
+const RADIUS := 0.35
+const EYE_STAND := 1.62
+const EYE_CROUCH := 1.05
+const REGEN_DELAY := 5.0
+const REGEN_RATE := 15.0
+const MAGAZINE := 30
+const RELOAD_TIME := 2.4
+
+var team := 1
+var bot_name := "Bot"
+var skill: Dictionary = {}
+var skirmish  # skirmish.gd
+var brain: BotBrain
+var rng := RandomNumberGenerator.new()
+
+var max_health := 100
+var health := 100
+var alive := true
+
+## Movement, set by the brain.
+var move_speed := RUN_SPEED
+var crouching := false
+## World-space point the bot is trying to aim at; aim swings towards it.
+var aim_target := Vector3.ZERO
+## World yaw and pitch the gun is pointing at right now.
+var aim_yaw := 0.0
+var aim_pitch := 0.0
+## Held by the brain; fires as fast as the rifle allows while true.
+var trigger := false
+
+var mag := MAGAZINE
+var shots_fired := 0
+var gun_stats: Dictionary = WeaponData.WEAPONS.rifle
+
+var model: BotModel
+var nav: NavigationAgent3D
+var _collider: CollisionShape3D
+var _hitboxes := {}  # zone -> Area3D
+var _has_move_target := false
+var _crouch := 0.0
+var _cooldown := 0.0
+var _reload_left := 0.0
+var _since_damage := 99.0
+var _regen_carry := 0.0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 2
+	floor_snap_length = 0.3
+	floor_max_angle = deg_to_rad(46.0)
+	var shape := CapsuleShape3D.new()
+	shape.radius = RADIUS
+	shape.height = HEIGHT
+	_collider = CollisionShape3D.new()
+	_collider.shape = shape
+	_collider.position.y = HEIGHT * 0.5
+	add_child(_collider)
+
+	model = BotModel.new()
+	model.build(team)
+	add_child(model)
+
+	_hitboxes["limb"] = _hitbox("limb", Vector3(0.4, 0.9, 0.4))
+	_hitboxes["body"] = _hitbox("body", Vector3(0.44, 0.62, 0.44))
+	_hitboxes["head"] = _hitbox("head", Vector3(0.26, 0.28, 0.28))
+	_place_hitboxes()
+
+	nav = NavigationAgent3D.new()
+	nav.path_desired_distance = 0.7
+	nav.target_desired_distance = 0.9
+	nav.radius = RADIUS
+	nav.height = HEIGHT
+	nav.avoidance_enabled = false
+	add_child(nav)
+
+	aim_yaw = rotation.y
+	aim_target = eye_position() + Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD * 10.0
+	brain = BotBrain.new(self)
+
+
+func _hitbox(zone: String, size: Vector3) -> Area3D:
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.monitoring = false
+	area.set_meta("zone", zone)
+	area.set_meta("surface", "flesh")
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	area.add_child(cs)
+	add_child(area)
+	return area
+
+
+func _place_hitboxes() -> void:
+	var drop := _crouch * 0.42
+	_hitboxes.limb.position.y = 0.45 - _crouch * 0.12
+	(_hitboxes.limb.get_child(0).shape as BoxShape3D).size.y = 0.9 - _crouch * 0.3
+	_hitboxes.body.position.y = 1.28 - drop
+	_hitboxes.head.position.y = 1.68 - drop
+
+
+# --- What other code asks of any soldier (the player answers the same) -----------
+
+func display_name() -> String:
+	return bot_name
+
+
+func is_alive() -> bool:
+	return alive
+
+
+func eye_position() -> Vector3:
+	return global_position + Vector3(0, lerpf(EYE_STAND, EYE_CROUCH, _crouch), 0)
+
+
+func chest_position() -> Vector3:
+	return global_position + Vector3(0, 1.28 - _crouch * 0.42, 0)
+
+
+func head_position() -> Vector3:
+	return global_position + Vector3(0, 1.68 - _crouch * 0.42, 0)
+
+
+func crouch_amount() -> float:
+	return _crouch
+
+
+func hitbox_rids() -> Array[RID]:
+	var rids: Array[RID] = [get_rid()]
+	for area in _hitboxes.values():
+		rids.append(area.get_rid())
+	return rids
+
+
+func take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
+	if not alive:
+		return false
+	health = maxi(health - amount, 0)
+	_since_damage = 0.0
+	damaged.emit(amount, from, attacker)
+	brain.on_damaged(from, attacker)
+	if health == 0:
+		_die(attacker, zone == "head")
+		return true
+	return false
+
+
+func _die(killer: Node, headshot: bool) -> void:
+	alive = false
+	trigger = false
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	for area in _hitboxes.values():
+		area.collision_layer = 0
+	died.emit(self, killer, headshot)
+
+
+func respawn_at(xform: Transform3D) -> void:
+	global_transform = xform
+	velocity = Vector3.ZERO
+	health = max_health
+	alive = true
+	mag = MAGAZINE
+	_reload_left = 0.0
+	crouching = false
+	_crouch = 0.0
+	collision_layer = 2
+	for area in _hitboxes.values():
+		area.collision_layer = 4
+	model.reset()
+	aim_yaw = rotation.y
+	aim_pitch = 0.0
+	aim_target = eye_position() + Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD * 10.0
+	_has_move_target = false
+	brain.reset()
+
+
+# --- Perception ------------------------------------------------------------------
+
+## True if `target` is alive, in range, inside the field of view (or very close),
+## and its head or chest can be seen past the walls.
+func can_see(target) -> bool:
+	if not target.is_alive():
+		return false
+	var eye := eye_position()
+	var to: Vector3 = target.chest_position() - eye
+	var dist := to.length()
+	if dist > float(skill.sight_range):
+		return false
+	if dist > 3.0:
+		var look := Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD
+		var flat := Vector3(to.x, 0, to.z)
+		if flat.length() > 0.01 and rad_to_deg(look.angle_to(flat.normalized())) > float(skill.fov) * 0.5:
+			return false
+	return line_clear(eye, target.head_position()) or line_clear(eye, target.chest_position())
+
+
+## True if nothing solid (the world layer) is between the two points.
+func line_clear(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+# --- Movement --------------------------------------------------------------------
+
+func go_to(point: Vector3, speed: float = RUN_SPEED) -> void:
+	nav.target_position = point
+	move_speed = speed
+	_has_move_target = true
+
+
+func stop_moving() -> void:
+	_has_move_target = false
+
+
+func is_moving_to_target() -> bool:
+	return _has_move_target and not nav.is_navigation_finished()
+
+
+func arrived() -> bool:
+	return not _has_move_target or nav.is_navigation_finished()
+
+
+func horizontal_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+
+func _physics_process(delta: float) -> void:
+	if not alive:
+		if not is_on_floor():
+			velocity.y -= _gravity * delta
+			move_and_slide()
+		model.fall(delta)
+		return
+
+	brain.think(delta)
+
+	var desired := Vector3.ZERO
+	if _has_move_target and not nav.is_navigation_finished():
+		var next := nav.get_next_path_position()
+		var to := next - global_position
+		to.y = 0.0
+		if to.length() > 0.05:
+			var speed := CROUCH_SPEED if crouching else move_speed
+			desired = to.normalized() * speed
+	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(desired.x, desired.z), ACCEL * delta)
+	velocity.x = hv.x
+	velocity.z = hv.y
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	move_and_slide()
+
+	_crouch = move_toward(_crouch, 1.0 if crouching else 0.0, delta * 5.0)
+	(_collider.shape as CapsuleShape3D).height = lerpf(HEIGHT, 1.2, _crouch)
+	_collider.position.y = lerpf(HEIGHT, 1.2, _crouch) * 0.5
+	_place_hitboxes()
+
+	_update_aim(delta)
+	# The body faces where it walks, or where it aims when it isn't walking.
+	var face := aim_yaw
+	if hv.length() > 0.5 and not brain.is_fighting():
+		face = atan2(-hv.x, -hv.y)
+	rotation.y = lerp_angle(rotation.y, face, 1.0 - exp(-delta * 8.0))
+	model.pose(delta, wrapf(aim_yaw - rotation.y, -PI, PI), aim_pitch, _crouch, hv.length())
+
+	_update_gun(delta)
+	_regen(delta)
+
+
+## Swings the aim towards aim_target, no faster than this bot's turn speed.
+func _update_aim(delta: float) -> void:
+	var d := aim_target - eye_position()
+	if d.length() < 0.01:
+		return
+	d = d.normalized()
+	var want_yaw := atan2(-d.x, -d.z)
+	var want_pitch := asin(clampf(d.y, -1.0, 1.0))
+	var step := deg_to_rad(float(skill.turn_speed)) * delta
+	var dy := wrapf(want_yaw - aim_yaw, -PI, PI)
+	var dp := want_pitch - aim_pitch
+	var total := sqrt(dy * dy + dp * dp)
+	if total <= step:
+		aim_yaw = want_yaw
+		aim_pitch = want_pitch
+	else:
+		aim_yaw = wrapf(aim_yaw + dy / total * step, -PI, PI)
+		aim_pitch += dp / total * step
+
+
+## How far, in degrees, the gun points from aim_target.
+func aim_offset_degrees() -> float:
+	var d := (aim_target - eye_position()).normalized()
+	return rad_to_deg(aim_direction().angle_to(d))
+
+
+func aim_direction() -> Vector3:
+	return Basis.from_euler(Vector3(aim_pitch, aim_yaw, 0)) * Vector3.FORWARD
+
+
+func is_reloading() -> bool:
+	return _reload_left > 0.0
+
+
+func _update_gun(delta: float) -> void:
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _reload_left > 0.0:
+		_reload_left -= delta
+		if _reload_left <= 0.0:
+			mag = MAGAZINE
+		return
+	if mag <= 0:
+		_reload_left = RELOAD_TIME
+		return
+	if trigger and _cooldown <= 0.0:
+		_fire()
+
+
+func _fire() -> void:
+	mag -= 1
+	shots_fired += 1
+	_cooldown += 1.0 / (float(gun_stats.fire_rate) * 0.85)
+	var eye := eye_position()
+	var dir := aim_direction()
+	# The rifle's own small spread on top of the bot's aim.
+	var cone := deg_to_rad(float(gun_stats.spread_aim) + (0.6 if horizontal_speed() > 0.5 else 0.2))
+	var basis := Basis.looking_at(dir)
+	var r := tan(cone) * sqrt(rng.randf())
+	var a := rng.randf() * TAU
+	dir = (dir + basis.x * r * cos(a) + basis.y * r * sin(a)).normalized()
+	var to := eye + dir * float(gun_stats.range)
+	var q := PhysicsRayQueryParameters3D.create(eye, to, 1 | 4, hitbox_rids())
+	q.collide_with_areas = true
+	var res := get_world_3d().direct_space_state.intersect_ray(q)
+	var fx_parent := get_parent()
+	if not res.is_empty():
+		to = res.position
+		var collider: Object = res.collider
+		var receiver := _find_receiver(collider)
+		if receiver != null:
+			if not ("team" in receiver) or receiver.team != team:
+				var zone := String(collider.get_meta("zone", "body"))
+				var dmg := int(round(WeaponData.damage_at(gun_stats, eye.distance_to(to)) * WeaponData.zone_mult(gun_stats, zone)))
+				receiver.take_damage(dmg, zone, eye, self)
+			Effects.impact(fx_parent, to, res.normal, "flesh")
+		else:
+			Effects.impact(fx_parent, to, res.normal, String(collider.get_meta("surface", "concrete")))
+	var muzzle_pos: Vector3 = model.muzzle.global_position
+	Effects.tracer(fx_parent, muzzle_pos, to)
+	Effects.flash(fx_parent, muzzle_pos)
+	Sfx.play_3d(fx_parent, "rifle", muzzle_pos, -1.0)
+	if skirmish != null:
+		skirmish.noise(global_position, 70.0, self)
+
+
+func _find_receiver(collider: Object) -> Node:
+	var node := collider as Node
+	while node != null:
+		if node.has_method("take_damage"):
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _regen(delta: float) -> void:
+	_since_damage += delta
+	if _since_damage < REGEN_DELAY or health >= max_health:
+		return
+	_regen_carry += REGEN_RATE * delta
+	var whole := int(_regen_carry)
+	_regen_carry -= whole
+	health = mini(health + whole, max_health)

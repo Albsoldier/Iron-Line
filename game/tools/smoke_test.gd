@@ -55,8 +55,10 @@ func _run() -> void:
 	var w = p.weapon
 	p.scripted = true
 	w.scripted = true
+	_check(paused and main.hud.is_menu_open(), "the game waits on the main menu")
 	main.start_playing()
 	_check(main.playing and not paused, "game starts playing after the click")
+	await _frames(10)
 	_check(p.is_on_floor(), "player stands on the ground at spawn")
 	_check(level.targets.size() >= 10, "range has %d targets" % level.targets.size())
 
