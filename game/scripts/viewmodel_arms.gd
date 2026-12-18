@@ -24,6 +24,13 @@ const LEFT_ELBOW := Vector3(-0.2, -0.2, 0.22)
 const UPPER_ARM := Vector3(0.05, -0.14, 0.26)
 
 const SLEEVE := Color(0.27, 0.31, 0.21)
+## Sleeve colours, unlocked by level (data/progression.json): id -> [sleeve, cuff].
+const CAMOS := {
+	"woodland": [Color(0.27, 0.31, 0.21), Color(0.21, 0.24, 0.17)],
+	"desert": [Color(0.56, 0.48, 0.34), Color(0.44, 0.37, 0.26)],
+	"urban": [Color(0.42, 0.43, 0.45), Color(0.3, 0.31, 0.33)],
+	"night": [Color(0.12, 0.13, 0.15), Color(0.07, 0.08, 0.09)],
+}
 const CUFF := Color(0.21, 0.24, 0.17)
 const GLOVE := Color(0.13, 0.12, 0.11)
 
@@ -31,18 +38,21 @@ static var _mats := {}
 
 
 ## Adds arms holding weapon `id` to its first-person `model`.
-static func add_to(model: Node3D, id: String) -> void:
+static func add_to(model: Node3D, id: String, camo := "woodland") -> void:
 	if not HANDS.has(id):
 		return
+	var colours: Array = CAMOS.get(camo, CAMOS.woodland)
+	var sleeve := _mat("sleeve_" + camo, colours[0])
+	var cuff := _mat("cuff_" + camo, colours[1])
 	var info: Dictionary = HANDS[id]
 	var arms := Node3D.new()
 	arms.name = "Arms"
 	model.add_child(arms)
 	var right: Vector3 = info.right
 	var left: Vector3 = info.left
-	_arm(arms, right, right + RIGHT_ELBOW)
+	_arm(arms, right, right + RIGHT_ELBOW, sleeve, cuff)
 	_fist(arms, right, 1.0)
-	_arm(arms, left, left + LEFT_ELBOW)
+	_arm(arms, left, left + LEFT_ELBOW, sleeve, cuff)
 	if String(info.left_style) == "wrap":
 		_fist(arms, left, -1.0)
 	else:
@@ -50,13 +60,13 @@ static func add_to(model: Node3D, id: String) -> void:
 
 
 ## A forearm from the wrist to the elbow, then the upper arm going off screen.
-static func _arm(parent: Node3D, hand: Vector3, elbow: Vector3) -> void:
+static func _arm(parent: Node3D, hand: Vector3, elbow: Vector3, sleeve: Material, cuff: Material) -> void:
 	var wrist := hand + (elbow - hand).normalized() * 0.05
 	_limb(parent, hand, wrist, 0.024, 0.026, _mat("glove", GLOVE))                     # wrist
-	_limb(parent, wrist, wrist + (elbow - wrist).normalized() * 0.045, 0.03, 0.032, _mat("cuff", CUFF))
-	_limb(parent, wrist + (elbow - wrist).normalized() * 0.04, elbow, 0.032, 0.04, _mat("sleeve", SLEEVE))
-	_limb(parent, elbow, elbow + UPPER_ARM, 0.04, 0.048, _mat("sleeve", SLEEVE))
-	_sphere(parent, elbow, 0.04, _mat("sleeve", SLEEVE))
+	_limb(parent, wrist, wrist + (elbow - wrist).normalized() * 0.045, 0.03, 0.032, cuff)
+	_limb(parent, wrist + (elbow - wrist).normalized() * 0.04, elbow, 0.032, 0.04, sleeve)
+	_limb(parent, elbow, elbow + UPPER_ARM, 0.04, 0.048, sleeve)
+	_sphere(parent, elbow, 0.04, sleeve)
 
 
 ## A gloved fist around a pistol grip: the back of the hand, curled fingers in front

@@ -23,10 +23,10 @@ const IMPORTED := {
 
 
 ## The first-person model of weapon `id`; with_arms adds the player's hands holding it.
-static func build(id: String, with_arms := false) -> Node3D:
+static func build(id: String, with_arms := false, camo := "woodland") -> Node3D:
 	var m := _build(id)
 	if with_arms:
-		ViewmodelArms.add_to(m, id)
+		ViewmodelArms.add_to(m, id, camo)
 	return m
 
 

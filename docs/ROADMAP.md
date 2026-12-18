@@ -39,8 +39,8 @@ Each phase ends tested and playable.
 | 3. Match loop | Team deathmatch (allied bots with nameplates) and free-for-all, score limit, timer, scoreboard, end screen, match settings remembered. Hard+ bots call out enemies to teammates. A whole bots-only 4v4 match runs in CI. | **done** |
 | 4A. Weapons | SMG, shotgun, sniper rifle (scope), frag grenades, rocket launcher (arena pickup), weapon choice on the menu, bots with mixed weapons and (Hard+) grenades, stairs for players and bots | **done** |
 | 4B. Art and sound | CC0 art: animated toon soldiers (team uniforms, their own guns), the Ultimate Gun Pack for first-person guns held by first-person arms and gloved hands, Poly Haven textures, arena props as cover, Kenney footsteps and impacts | **done** |
-| 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | next |
-| 6. LAN | Host and join on Windows, with bots filling empty slots | |
+| 5. Accounts | Iron Line's own Worker (`server/`, Cloudflare D1): accounts, cloud save of settings, server-computed XP, levels 1 to 20 unlocking weapons and sleeve camos, offline progress imported on sign-up, unsent matches queued. Built and tested locally; **not deployed** | **done** (deploy pending) |
+| 6. LAN | Host and join on Windows, with bots filling empty slots | next |
 
 ## Bot difficulty
 

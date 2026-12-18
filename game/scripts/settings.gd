@@ -27,6 +27,10 @@ static var volume := 0.8
 static var difficulty := "normal"
 ## Last match settings (see match_settings.gd); checked again when used.
 static var match_settings := {}
+## The colour of the first-person sleeves (viewmodel_arms.gd CAMOS); unlocked by level.
+static var camo := "woodland"
+## When the settings last changed (Unix time, ms): the newer copy wins in the cloud.
+static var saved_at := 0
 
 
 static func load_settings(path := "") -> void:
@@ -45,12 +49,22 @@ static func load_settings(path := "") -> void:
 		var saved_match = cfg.get_value("game", "match", {})
 		if saved_match is Dictionary:
 			match_settings = saved_match
+		camo = String(cfg.get_value("game", "camo", camo))
+		saved_at = int(cfg.get_value("game", "saved_at", 0))
+	_last_written = to_dict()
 	apply_audio()
 
 
-static func save_settings(path := "") -> void:
+## Writes the settings. `touch`: mark them as changed now if they differ from the last
+## write (the cloud copy with the newer time wins).
+static func save_settings(path := "", touch := true) -> void:
 	if path == "":
 		path = file
+	if touch:
+		var now := to_dict()
+		if now != _last_written:
+			saved_at = int(Time.get_unix_time_from_system() * 1000.0)
+	_last_written = to_dict()
 	var cfg := ConfigFile.new()
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
@@ -59,10 +73,39 @@ static func save_settings(path := "") -> void:
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("game", "difficulty", difficulty)
 	cfg.set_value("game", "match", match_settings)
+	cfg.set_value("game", "camo", camo)
+	cfg.set_value("game", "saved_at", saved_at)
 	cfg.save(path)
 
 
 ## Godot's Camera3D takes a vertical angle; this converts the horizontal setting.
+static var _last_written := {}
+
+
+## The settings that follow the player between devices (cloud save).
+static func to_dict() -> Dictionary:
+	return {
+		"mouse_sensitivity": mouse_sensitivity, "gamepad_sensitivity": gamepad_sensitivity,
+		"fov": fov, "invert_y": invert_y, "volume": volume, "difficulty": difficulty,
+		"camo": camo, "match": match_settings,
+	}
+
+
+static func from_dict(d: Dictionary) -> void:
+	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
+	gamepad_sensitivity = clampf(float(d.get("gamepad_sensitivity", gamepad_sensitivity)), 0.5, 10.0)
+	fov = clampf(float(d.get("fov", fov)), FOV_MIN, FOV_MAX)
+	invert_y = bool(d.get("invert_y", invert_y))
+	volume = clampf(float(d.get("volume", volume)), 0.0, 1.0)
+	var level := String(d.get("difficulty", difficulty))
+	if level in ["easy", "normal", "hard", "nightmare"]:
+		difficulty = level
+	camo = String(d.get("camo", camo))
+	var m = d.get("match", match_settings)
+	if m is Dictionary:
+		match_settings = m
+
+
 static func vertical_fov(horizontal: float) -> float:
 	return rad_to_deg(2.0 * atan(tan(deg_to_rad(horizontal) * 0.5) * 9.0 / 16.0))
 

@@ -21,6 +21,11 @@ func _initialize() -> void:
 	# Use a separate settings file: never touch the player's own settings.
 	Settings.file = "user://test_weapons_settings.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
+	# ...and the same for progress and the account.
+	load("res://scripts/profile.gd").file = "user://test_weapons_profile.json"
+	load("res://scripts/account.gd").file = "user://test_weapons_account.cfg"
+	for f in [load("res://scripts/profile.gd").file, load("res://scripts/account.gd").file]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	create_timer(600.0).timeout.connect(func() -> void:
 		_fail("timed out: the test stopped part-way (see errors above)")
 		quit(1))
@@ -230,6 +235,7 @@ func _stairs_player() -> void:
 
 
 func _arena() -> void:
+	main.account.profile.xp = 50000  # everything unlocked
 	main.play_match({"mode": "tdm", "allies": 0, "enemies": 5, "difficulty": "hard", "score_limit": 1000, "time_limit": 0, "primary": "shotgun"})
 	await _frames(10)
 	var m = main.skirmish

@@ -1,0 +1,21 @@
+{
+  "_comment": "Progression rules, read by both the game (scripts/progression.gd) and the server (server/src/progression.js). Change them here only.",
+  "xp": {
+    "kill": 10,
+    "headshot": 5,
+    "result": { "win": 60, "draw": 25, "loss": 10 },
+    "difficulty_mult": { "easy": 0.5, "normal": 1.0, "hard": 1.5, "nightmare": 2.0 }
+  },
+  "levels": [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 4000, 5000, 6200, 7600, 9200, 11000, 13000, 15500, 18500, 22000],
+  "unlocks": [
+    { "id": "weapon_rifle", "kind": "weapon", "item": "rifle", "level": 1, "name": "AR-7 Carbine" },
+    { "id": "camo_woodland", "kind": "camo", "item": "woodland", "level": 1, "name": "Woodland sleeves" },
+    { "id": "weapon_smg", "kind": "weapon", "item": "smg", "level": 2, "name": "K5 Compact" },
+    { "id": "weapon_shotgun", "kind": "weapon", "item": "shotgun", "level": 3, "name": "M12 Breacher" },
+    { "id": "camo_desert", "kind": "camo", "item": "desert", "level": 4, "name": "Desert sleeves" },
+    { "id": "weapon_sniper", "kind": "weapon", "item": "sniper", "level": 5, "name": "SR-9 Longbow" },
+    { "id": "camo_urban", "kind": "camo", "item": "urban", "level": 7, "name": "Urban sleeves" },
+    { "id": "camo_night", "kind": "camo", "item": "night", "level": 10, "name": "Night sleeves" }
+  ],
+  "limits": { "max_kills": 150, "max_deaths": 150, "max_headshots": 150, "max_matches_per_hour": 30 }
+}

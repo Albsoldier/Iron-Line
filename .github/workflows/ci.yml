@@ -15,6 +15,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Check the Worker bundles
+        run: npx wrangler deploy --dry-run --outdir dist
+
+  online:
+    name: Game against a local server
+    # Runs the API Worker locally (Cloudflare's runtime, a local D1 database) and
+    # plays the game's account, progress and cloud-save flows against it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Start the API Worker locally
+        working-directory: server
+        run: |
+          npm ci
+          npx wrangler d1 migrations apply DB --local
+          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 > ../wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8787/api/health
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -sSfL --retry 3 --connect-timeout 20 --max-time 300 -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Import assets
+        run: timeout 300 godot --headless --path game --import
+
+      - name: Online test
+        env:
+          IRON_LINE_API_URL: http://127.0.0.1:8787
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path game --script res://tools/online_test.gd 2>&1 | tee online.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " online.log; then cat wrangler.log; exit 1; fi
+          grep -q "online test passed" online.log
+
   game:
     name: Smoke test and exports
     runs-on: ubuntu-latest
@@ -71,12 +148,25 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " weapons.log; then exit 1; fi
           grep -q "weapons test passed" weapons.log
 
+      - name: Progress test
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path game --fixed-fps 60 --script res://tools/progress_test.gd 2>&1 | tee progress.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " progress.log; then exit 1; fi
+          grep -q "progress test passed" progress.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail
           timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd 2>&1 | tee match.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " match.log; then exit 1; fi
           grep -q "match test passed" match.log
+
+      - name: Point the game at the API Worker
+        # Set the repository variable IRON_LINE_API_URL (https://<api worker host>) once
+        # the Worker is deployed. Without it the builds play offline.
+        if: vars.IRON_LINE_API_URL != ''
+        run: sed -i 's|^api_base_url=.*|api_base_url="${{ vars.IRON_LINE_API_URL }}"|' game/project.godot
 
       - name: Export web build
         run: |

@@ -6,3 +6,5 @@
 export_credentials.cfg
 node_modules/
 *.tmp
+# Wrangler's local state (the local D1 database used by `wrangler dev --local`)
+.wrangler/

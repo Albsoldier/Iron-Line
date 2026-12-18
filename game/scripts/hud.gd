@@ -8,6 +8,8 @@ const Settings := preload("res://scripts/settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Progression := preload("res://scripts/progression.gd")
+const ViewmodelArms := preload("res://scripts/viewmodel_arms.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
 const INK := Color(0.95, 0.94, 0.88)
@@ -50,6 +52,11 @@ var _end_panel: Control
 var _end_title: Label
 var _end_sub: Label
 var _end_grid: GridContainer
+var _end_progress: Label
+var _profile_panel: Control
+var _profile_box: VBoxContainer
+var _profile_status := ""
+var _profile_busy := false
 var _pause_panel: Control
 var _version := ""
 
@@ -124,6 +131,7 @@ func _ready() -> void:
 	_build_menu(root)
 	_build_pause_panel(root)
 	_build_end_panel(root)
+	_build_profile_panel(root)
 
 
 func _label(parent: Control, size: int, align: HorizontalAlignment) -> Label:
@@ -172,7 +180,13 @@ func _build_menu(root: Control) -> void:
 	sub.modulate = Color(0.8, 0.78, 0.68)
 
 	_continue_button = _menu_button(box, "Continue", func() -> void: main.start_playing())
-	_menu_button(box, "Training ground", func() -> void: main.play("range", main.difficulty))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	box.add_child(top)
+	var training := _menu_button(top, "Training ground", func() -> void: main.play("range", main.difficulty))
+	training.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var prof := _menu_button(top, "Profile & account", func() -> void: open_profile())
+	prof.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var match_title := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
 	match_title.text = "Arena match  ·  Compound"
@@ -225,6 +239,8 @@ func _build_end_panel(root: Control) -> void:
 	_end_title = _label(box, 52, HORIZONTAL_ALIGNMENT_CENTER)
 	_end_sub = _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
 	_end_sub.modulate = Color(0.85, 0.83, 0.75)
+	_end_progress = _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_progress.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
 	_end_grid = _score_grid(box)
 	_menu_button(box, "Play again", func() -> void: main.play_match(main.match_settings))
 	_menu_button(box, "Main menu", func() -> void: main.back_to_menu())
@@ -288,7 +304,7 @@ func _refresh_menu() -> void:
 		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n, int(s.score_limit) == n])],
 		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
 		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
-		"primary": ["Your weapon", WeaponData.PRIMARIES.map(func(w: String) -> Array: return [String(WeaponData.WEAPONS[w].name), w, s.primary == w])],
+		"primary": ["Your weapon", WeaponData.PRIMARIES.map(func(w: String) -> Array: return [String(WeaponData.WEAPONS[w].name), w, s.primary == w, Progression.unlock_level("weapon", w)])],
 	}
 	for key in options:
 		var row: HBoxContainer = _option_rows[key]
@@ -303,6 +319,11 @@ func _refresh_menu() -> void:
 			b.text = String(opt[0])
 			b.toggle_mode = true
 			b.button_pressed = bool(opt[2])
+			if opt.size() > 3 and main != null and main.account.profile.level() < int(opt[3]):
+				# Not unlocked yet: shown, with the level that unlocks it.
+				b.text = "%s  (Lv %d)" % [b.text, int(opt[3])]
+				b.disabled = true
+				b.button_pressed = false
 			b.custom_minimum_size = Vector2(118, 34)
 			b.focus_mode = Control.FOCUS_NONE
 			var value = opt[1]
@@ -427,6 +448,8 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, v
 
 ## state: "start" (main menu), "playing" or "paused".
 func show_state(state: String) -> void:
+	if state != "start":
+		_profile_panel.visible = false
 	_menu.visible = state == "start"
 	_pause_panel.visible = state == "paused"
 	_end_panel.visible = state == "ended"
@@ -438,6 +461,7 @@ func show_state(state: String) -> void:
 		_refresh_menu()
 	if state == "ended" and skirmish != null:
 		_show_result(skirmish.result)
+		_end_progress.text = "Saving your progress..." if skirmish.settings.player_plays else ""
 
 
 func is_end_screen_open() -> bool:
@@ -678,3 +702,194 @@ func _on_draw() -> void:
 	var bar := Rect2(Vector2(28, size.y - 36), Vector2(200, 8))
 	_draw.draw_rect(bar, Color(0, 0, 0, 0.5))
 	_draw.draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, bar.size.y)), Color(0.55, 0.85, 0.45) if hp > 0.35 else Color(0.95, 0.35, 0.25))
+
+
+# --- Progress and the profile screen ----------------------------------------------------
+
+## What a finished match earned, shown on the end screen.
+func show_progress(res: Dictionary) -> void:
+	if res.is_empty():
+		_end_progress.text = ""
+		return
+	var p = main.account.profile
+	var lines := ["+%d XP   ·   Level %d" % [int(res.xp_gained), p.level()]]
+	if res.level_up:
+		lines[0] += "   ·   LEVEL UP!"
+	var unlocked: Array = res.new_unlocks
+	if not unlocked.is_empty():
+		lines.append("Unlocked: " + ", ".join(unlocked.map(func(u: String) -> String: return Progression.unlock_name(u))))
+	if String(res.note) != "":
+		lines.append(String(res.note))
+	_end_progress.text = "\n".join(lines)
+
+
+func _build_profile_panel(root: Control) -> void:
+	_profile_panel = ColorRect.new()
+	(_profile_panel as ColorRect).color = Color(0.04, 0.05, 0.04, 0.92)
+	_profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_profile_panel.visible = false
+	root.add_child(_profile_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_profile_panel.add_child(scroll)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+	_profile_box = VBoxContainer.new()
+	_profile_box.custom_minimum_size = Vector2(620, 0)
+	_profile_box.add_theme_constant_override("separation", 8)
+	center.add_child(_profile_box)
+
+
+func open_profile() -> void:
+	_profile_status = ""
+	_profile_panel.visible = true
+	_menu.visible = false
+	if not main.account.changed.is_connected(_refresh_profile):
+		main.account.changed.connect(_refresh_profile)
+	_refresh_profile()
+
+
+func close_profile() -> void:
+	_profile_panel.visible = false
+	main.back_to_menu()
+
+
+func is_profile_open() -> bool:
+	return _profile_panel.visible
+
+
+func _refresh_profile() -> void:
+	if not _profile_panel.visible:
+		return
+	for c in _profile_box.get_children():
+		_profile_box.remove_child(c)
+		c.queue_free()
+	var acc = main.account
+	var p = acc.profile
+	var title := _label(_profile_box, 32, HORIZONTAL_ALIGNMENT_CENTER)
+	title.text = "Profile"
+
+	var lp := Progression.level_progress(p.xp)
+	var level_line := _label(_profile_box, 22, HORIZONTAL_ALIGNMENT_CENTER)
+	level_line.text = "Level %d   ·   %d XP" % [p.level(), p.xp] + ("" if int(lp.next_level_xp) < 0 else "   ·   next level at %d" % int(lp.next_level_xp))
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = float(lp.progress)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	_profile_box.add_child(bar)
+	var stats := _label(_profile_box, 16, HORIZONTAL_ALIGNMENT_CENTER)
+	stats.text = "Matches %d   ·   Wins %d   ·   Draws %d   ·   Losses %d\nKills %d   ·   Deaths %d   ·   Headshot kills %d" % [
+		p.matches, p.wins, p.draws, p.losses, p.kills, p.deaths, p.headshots]
+	stats.modulate = Color(0.85, 0.85, 0.8)
+
+	var unlock_title := _label(_profile_box, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	unlock_title.text = "Unlocks"
+	var grid := GridContainer.new()
+	grid.columns = 4  # two unlocks per row
+	grid.add_theme_constant_override("h_separation", 28)
+	_profile_box.add_child(grid)
+	for u in Progression.unlocks():
+		var name_label := _label(grid, 16, HORIZONTAL_ALIGNMENT_LEFT)
+		name_label.text = String(u.name)
+		var state := _label(grid, 16, HORIZONTAL_ALIGNMENT_LEFT)
+		var have: bool = p.level() >= int(u.level)
+		state.text = "unlocked" if have else "at level %d" % int(u.level)
+		state.add_theme_color_override("font_color", Color(0.6, 0.9, 0.5) if have else Color(0.75, 0.72, 0.65))
+
+	var camo_title := _label(_profile_box, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	camo_title.text = "Sleeves"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_profile_box.add_child(row)
+	for camo in ViewmodelArms.CAMOS:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		var need := Progression.unlock_level("camo", camo)
+		b.text = camo.capitalize() if p.level() >= need else "%s  (Lv %d)" % [camo.capitalize(), need]
+		b.disabled = p.level() < need
+		b.button_pressed = Settings.camo == camo and not b.disabled
+		b.custom_minimum_size = Vector2(140, 34)
+		var chosen: String = camo
+		b.pressed.connect(func() -> void:
+			Settings.camo = chosen
+			Settings.save_settings()
+			_refresh_profile.call_deferred())
+		row.add_child(b)
+
+	var acc_title := _label(_profile_box, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	acc_title.text = "Account"
+	if not acc.online_available():
+		var off := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		off.text = "Online accounts aren't available in this build. Your progress is saved on this device."
+		off.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif acc.signed_in:
+		var who := _label(_profile_box, 16, HORIZONTAL_ALIGNMENT_LEFT)
+		who.text = "Signed in as %s. Your progress and settings are saved online." % acc.username
+		_menu_button(_profile_box, "Sign out", func() -> void: acc.sign_out())
+	else:
+		var hint := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		hint.text = "Sign in to keep your progress and settings online, on any device. Progress made on this device comes with you when you create an account."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var user := LineEdit.new()
+		user.name = "Username"
+		user.placeholder_text = "Username (3 to 20 letters, digits, _ or -)"
+		user.max_length = 20
+		_profile_box.add_child(user)
+		var pass_edit := LineEdit.new()
+		pass_edit.name = "Password"
+		pass_edit.placeholder_text = "Password (at least 8 characters)"
+		pass_edit.secret = true
+		pass_edit.max_length = 128
+		_profile_box.add_child(pass_edit)
+		var buttons := HBoxContainer.new()
+		buttons.add_theme_constant_override("separation", 8)
+		_profile_box.add_child(buttons)
+		var sign_in := _menu_button(buttons, "Sign in", func() -> void: _account_action("sign_in", user.text, pass_edit.text))
+		sign_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var create := _menu_button(buttons, "Create account", func() -> void: _account_action("create", user.text, pass_edit.text))
+		create.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sign_in.disabled = _profile_busy
+		create.disabled = _profile_busy
+	if _profile_status != "":
+		var status := _label(_profile_box, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		status.text = _profile_status
+		status.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45))
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_button(_profile_box, "Back", func() -> void: close_profile())
+
+
+func _account_action(action: String, user: String, password: String) -> void:
+	_profile_busy = true
+	_profile_status = "Signing in..." if action == "sign_in" else "Creating your account..."
+	_refresh_profile()
+	var r: Dictionary
+	if action == "sign_in":
+		r = await main.account.sign_in(user.strip_edges(), password)
+	else:
+		r = await main.account.create_account(user.strip_edges(), password)
+	_profile_busy = false
+	_profile_status = "" if r.ok else friendly_error(String(r.error))
+	_refresh_profile()
+
+
+static func friendly_error(code: String) -> String:
+	match code:
+		"wrong_login":
+			return "Wrong username or password."
+		"username_taken":
+			return "That username is taken."
+		"bad_username":
+			return "Usernames are 3 to 20 letters, digits, _ or -."
+		"bad_password":
+			return "Passwords are 8 to 128 characters."
+		"too_many_attempts":
+			return "Too many attempts: try again in 15 minutes."
+		"offline":
+			return "Can't reach the server. Check your connection and try again."
+	return "Something went wrong (%s)." % code
