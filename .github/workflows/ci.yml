@@ -112,6 +112,20 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " authority.log; then exit 1; fi
           grep -q "authority test passed" authority.log
 
+      - name: LAN test (host, clients, lobby, discovery on 127.0.0.1)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --script res://tools/lan_test.gd 2>&1 | tee lan.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan.log; then exit 1; fi
+          grep -q "lan test passed" lan.log
+
+      - name: LAN test with two Godot processes
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path game --script res://tools/lan_process_test.gd 2>&1 | tee lan_process.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_process.log; then exit 1; fi
+          grep -q "lan process test passed" lan_process.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail

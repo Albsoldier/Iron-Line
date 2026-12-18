@@ -1,0 +1,480 @@
+## The LAN lobby: who is in the game, the host's match settings, and the start of a
+## match. The host (peer 1) owns all of it; clients only display what it sends.
+##
+## - A client that connects says hello (game, protocol, version, name). The host
+##   checks it and either adds the player or refuses with a reason and disconnects it.
+## - The host's state (players, settings, lobby or in a match) goes to every client
+##   through an "authority" RPC, which Godot only accepts from the host.
+## - Clients asking to change settings or start the match are refused: only the host
+##   can, and the host validates every setting before using it.
+## - Starting a match: the host checks the lobby and sends every client the same
+##   approved match configuration.
+extends Node
+
+const MatchSettings := preload("res://scripts/match_settings.gd")
+const BotSkill := preload("res://scripts/bot_skill.gd")
+
+## The lobby changed: players, settings, or lobby/in-match.
+signal changed
+## Something for the players to read: joins, leaves, refusals.
+signal notice(text: String)
+## The host started a match with this approved configuration (host and clients).
+signal match_starting(config: Dictionary)
+## The host's match finished and everyone is back in the lobby.
+signal match_finished
+
+const GAME_ID := "iron-line"
+## Bumped whenever lobby or game messages change in a way older builds can't read.
+const PROTOCOL := 1
+## The maps a match can be played on (arena_level.gd is the Compound).
+const MAPS := {"compound": "Compound"}
+const NAME_MAX := 16
+## A client that connects must say hello within this many seconds.
+const HELLO_TIMEOUT := 5.0
+## The lobby's settings: everything the host chooses for the match.
+const SETTING_KEYS := ["mode", "map", "team_size", "ffa_bots", "score_limit", "time_limit", "difficulty"]
+
+var network  # network_manager.gd
+
+## The lobby as the host sends it:
+## {host_name, state ("lobby" or "in_match"), settings, max_players, version,
+##  players: [{id, name, team, host}] in joining order}
+var lobby := {}
+## Client: true once the host has let us in.
+var joined := false
+## Client: why the host ended our session (refused, closing), for the message.
+var leave_reason := ""
+## The last match configuration received (host and clients).
+var last_match_config := {}
+## Host: requests from clients that only the host may make (tests count them).
+var refused_requests := 0
+
+var _my_name := ""
+var _pending := {}  # host: peer id -> seconds left to say hello
+
+
+func _init() -> void:
+	name = "Lobby"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+# --- Helpers ------------------------------------------------------------------------
+
+static func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
+
+
+## A name safe to show: printable, trimmed, at most `max_len` characters.
+static func clean_name(text: String, max_len := NAME_MAX) -> String:
+	var out := ""
+	for c in text.strip_edges():
+		var code := c.unicode_at(0)
+		if code >= 32 and code != 127:
+			out += c
+	return out.strip_edges().left(max_len).strip_edges()
+
+
+static func default_settings() -> Dictionary:
+	return {"mode": "tdm", "map": "compound", "team_size": 4, "ffa_bots": 5, "score_limit": 30,
+			"time_limit": 600, "difficulty": BotSkill.DEFAULT}
+
+
+## Lobby settings from the single-player menu's (match_settings.gd) ones.
+static func from_match_settings(m: Dictionary) -> Dictionary:
+	var s := default_settings()
+	var clean := MatchSettings.sanitize(m)
+	s.mode = clean.mode
+	s.team_size = int(clean.enemies) if int(clean.enemies) in MatchSettings.TEAM_SIZES else 4
+	s.ffa_bots = int(clean.ffa_bots) if int(clean.ffa_bots) in MatchSettings.FFA_BOTS else 5
+	s.score_limit = int(clean.score_limit)
+	s.time_limit = int(clean.time_limit)
+	s.difficulty = clean.difficulty
+	var v := validate_settings(s)
+	return v.settings if v.ok else default_settings()
+
+
+## Checks a full set of lobby settings. {ok, settings (cleaned), error (for people)}.
+## Every key must be present, known and one of the menu's choices.
+static func validate_settings(d) -> Dictionary:
+	var bad := func(why: String) -> Dictionary: return {"ok": false, "settings": {}, "error": why}
+	if not d is Dictionary:
+		return bad.call("Settings must be a dictionary.")
+	for key in d:
+		if not key in SETTING_KEYS:
+			return bad.call("Unknown setting: %s." % str(key))
+	for key in SETTING_KEYS:
+		if not d.has(key):
+			return bad.call("Missing setting: %s." % key)
+	for key in ["mode", "map", "difficulty"]:
+		if not d[key] is String:
+			return bad.call("Bad value for %s." % key)
+	for key in ["team_size", "ffa_bots", "score_limit", "time_limit"]:
+		var v = d[key]
+		if not (v is int or (v is float and v == floorf(v))):
+			return bad.call("Bad value for %s." % key)
+	var s := {"mode": String(d.mode), "map": String(d.map), "team_size": int(d.team_size),
+			"ffa_bots": int(d.ffa_bots), "score_limit": int(d.score_limit), "time_limit": int(d.time_limit),
+			"difficulty": String(d.difficulty)}
+	if s.mode not in MatchSettings.MODES:
+		return bad.call("Unknown game mode.")
+	if not MAPS.has(s.map):
+		return bad.call("Unknown map.")
+	if s.team_size not in MatchSettings.TEAM_SIZES:
+		return bad.call("Team size must be one of %s." % str(MatchSettings.TEAM_SIZES))
+	if s.ffa_bots not in MatchSettings.FFA_BOTS:
+		return bad.call("Bot count must be one of %s." % str(MatchSettings.FFA_BOTS))
+	if s.score_limit not in MatchSettings.SCORE_LIMITS[s.mode]:
+		return bad.call("That score limit isn't available for this mode.")
+	if s.time_limit not in MatchSettings.TIME_LIMITS:
+		return bad.call("That time limit isn't available.")
+	if s.difficulty not in BotSkill.LEVELS:
+		return bad.call("Unknown bot difficulty.")
+	return {"ok": true, "settings": s, "error": ""}
+
+
+## The single-player match settings (match_settings.gd) for a lobby's settings: the
+## host's match is built from these.
+static func to_match_settings(s: Dictionary) -> Dictionary:
+	return {"mode": s.mode, "allies": int(s.team_size) - 1, "enemies": int(s.team_size), "ffa_bots": int(s.ffa_bots),
+			"score_limit": int(s.score_limit), "time_limit": int(s.time_limit), "difficulty": s.difficulty,
+			"player_plays": true}
+
+
+func is_host() -> bool:
+	return network != null and network.is_host()
+
+
+func players() -> Array:
+	return lobby.get("players", [])
+
+
+func settings() -> Dictionary:
+	return lobby.get("settings", {})
+
+
+func in_match() -> bool:
+	return lobby.get("state", "") == "in_match"
+
+
+func max_players() -> int:
+	return int(lobby.get("max_players", 0))
+
+
+## How many people the chosen settings fit: a team deathmatch is two teams of
+## team_size; free-for-all fits up to max_players.
+func capacity() -> int:
+	var s := settings()
+	if s.is_empty():
+		return max_players()
+	if s.mode == "tdm":
+		return mini(int(s.team_size) * 2, max_players())
+	return max_players()
+
+
+## Bots that would fill the match with the current players.
+func bot_count() -> int:
+	var s := settings()
+	if s.is_empty():
+		return 0
+	if s.mode == "tdm":
+		return maxi(int(s.team_size) * 2 - players().size(), 0)
+	return int(s.ffa_bots)
+
+
+func reset() -> void:
+	lobby = {}
+	joined = false
+	_pending.clear()
+	changed.emit()
+
+
+# --- Host ---------------------------------------------------------------------------
+
+func open_as_host(player_name: String, start_settings: Dictionary) -> void:
+	_my_name = clean_name(player_name)
+	if _my_name.is_empty():
+		_my_name = "Host"
+	var v := validate_settings(start_settings)
+	leave_reason = ""
+	refused_requests = 0
+	lobby = {"host_name": _my_name, "state": "lobby", "settings": v.settings if v.ok else default_settings(),
+			"max_players": network.max_players, "version": game_version(),
+			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true}]}
+	joined = true
+	changed.emit()
+
+
+## What discovery tells people looking for games.
+func discovery_info() -> Dictionary:
+	var s := settings()
+	return {"name": String(lobby.get("host_name", "")), "port": network.game_port, "players": players().size(),
+			"max_players": max_players(), "mode": s.get("mode", "tdm"), "map": s.get("map", "compound"),
+			"state": lobby.get("state", "lobby"), "version": game_version()}
+
+
+func on_peer_connected(id: int) -> void:
+	_pending[id] = HELLO_TIMEOUT
+
+
+func on_peer_disconnected(id: int) -> void:
+	_pending.erase(id)
+	var who := _find(id)
+	if who.is_empty():
+		return
+	players().erase(who)
+	_assign_teams()
+	_broadcast()
+	_say("%s left the game." % who.name)
+
+
+## The host changes settings: `changes` are merged into the current ones, and the
+## whole set must be valid. Returns "" or why it was refused.
+func set_settings(changes: Dictionary) -> String:
+	if not is_host():
+		return "Only the host can change the match settings."
+	if in_match():
+		return "Wait for the match to end."
+	var merged := settings().duplicate()
+	merged.merge(changes, true)
+	var v := validate_settings(merged)
+	if not v.ok:
+		return v.error
+	if v.settings.mode == "tdm" and int(v.settings.team_size) * 2 < players().size():
+		return "Too many players for %dv%d." % [v.settings.team_size, v.settings.team_size]
+	lobby.settings = v.settings
+	_assign_teams()
+	_broadcast()
+	return ""
+
+
+## The host starts the match. Returns "" or why it can't start.
+func start_match() -> String:
+	if not is_host():
+		return "Only the host can start the match."
+	if in_match():
+		return "A match is already running."
+	if not _pending.is_empty():
+		return "Wait: someone is still joining."
+	var v := validate_settings(settings())
+	if not v.ok:
+		return v.error
+	var peers: Array = Array(multiplayer.get_peers())
+	for p in players():
+		if int(p.id) != 1 and int(p.id) not in peers:
+			return "%s isn't connected any more." % p.name
+	if players().is_empty() or players().size() > capacity():
+		return "There are more players than places in this match."
+	var config := {"match_id": "%08x" % randi(), "protocol": PROTOCOL, "map": v.settings.map,
+			"settings": v.settings, "match_settings": to_match_settings(v.settings),
+			"players": players().duplicate(true)}
+	lobby.state = "in_match"
+	_broadcast()
+	_match_start.rpc(config)
+	_receive_match(config)
+	return ""
+
+
+## The host's match ended (or it went back to the lobby): everyone returns to the lobby.
+func end_match() -> void:
+	if not is_host() or not in_match():
+		return
+	lobby.state = "lobby"
+	_broadcast()
+	_finish_match.rpc()
+	match_finished.emit()
+
+
+func announce_closing() -> void:
+	if is_host():
+		_closing.rpc("The host closed the game.")
+
+
+func _process(delta: float) -> void:
+	if _pending.is_empty() or not is_host():
+		return
+	for id in _pending.keys():
+		_pending[id] -= delta
+		if _pending[id] <= 0.0:
+			_pending.erase(id)
+			network.drop_peer(id)  # connected but never said hello: not Iron Line
+
+
+func _find(id: int) -> Dictionary:
+	for p in players():
+		if int(p.id) == id:
+			return p
+	return {}
+
+
+## Teams by joining order: alternate in a team deathmatch (the host on Iron); everyone
+## alone in free-for-all.
+func _assign_teams() -> void:
+	var tdm: bool = settings().get("mode", "tdm") == "tdm"
+	var list := players()
+	for i in list.size():
+		list[i].team = i % 2 if tdm else i
+
+
+func _unique_name(wanted: String) -> String:
+	var taken := players().map(func(p: Dictionary) -> String: return String(p.name).to_lower())
+	if wanted.to_lower() not in taken:
+		return wanted
+	for n in range(2, 99):
+		var candidate := "%s %d" % [wanted.left(NAME_MAX - 3), n]
+		if candidate.to_lower() not in taken:
+			return candidate
+	return wanted
+
+
+func _refuse(id: int, reason: String) -> void:
+	_pending.erase(id)
+	_refused.rpc_id(id, reason)
+	# Give the message a moment to arrive, then disconnect.
+	get_tree().create_timer(0.2, true, false, true).timeout.connect(func() -> void:
+		if network != null and network.is_host():
+			network.drop_peer(id))
+
+
+func _broadcast() -> void:
+	if is_host():
+		_state.rpc(lobby)
+		changed.emit()
+
+
+func _say(text: String) -> void:
+	if is_host():
+		_notice.rpc(text)
+	notice.emit(text)
+
+
+# --- Client -------------------------------------------------------------------------
+
+func prepare_as_client(player_name: String) -> void:
+	_my_name = clean_name(player_name)
+	if _my_name.is_empty():
+		_my_name = "Player"
+	lobby = {}
+	joined = false
+	leave_reason = ""
+
+
+func send_hello() -> void:
+	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name})
+
+
+## Asks the host to change settings: the host refuses (only it may), and says so.
+func request_settings(changes: Dictionary) -> void:
+	if is_host():
+		set_settings(changes)
+	else:
+		_request_settings.rpc_id(1, changes)
+
+
+## Asks the host to start: refused unless we are the host.
+func request_start() -> void:
+	if is_host():
+		start_match()
+	else:
+		_request_start.rpc_id(1)
+
+
+# --- Messages -------------------------------------------------------------------------
+
+@rpc("any_peer", "reliable")
+func _hello(info) -> void:
+	if not is_host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not _pending.has(id):
+		return  # already in, or unknown
+	if not info is Dictionary or info.get("game") != GAME_ID:
+		_refuse(id, "That isn't an Iron Line game.")
+		return
+	var protocol = info.get("protocol")
+	if not (protocol is int or protocol is float) or int(protocol) != PROTOCOL or info.get("version") != game_version():
+		_refuse(id, "Different game versions: the host has %s, you have %s. Update both to the same version." % [
+				game_version(), str(info.get("version", "?"))])
+		return
+	if in_match():
+		_refuse(id, "A match is in progress. Join again when it ends.")
+		return
+	if players().size() >= max_players():
+		_refuse(id, "The game is full.")
+		return
+	var player_name := clean_name(String(info.get("name", ""))) if info.get("name") is String else ""
+	if player_name.is_empty():
+		player_name = "Player"
+	player_name = _unique_name(player_name)
+	_pending.erase(id)
+	players().append({"id": id, "name": player_name, "team": 0, "host": false})
+	_assign_teams()
+	_broadcast()
+	_say("%s joined." % player_name)
+
+
+@rpc("any_peer", "reliable")
+func _request_settings(_changes) -> void:
+	if not is_host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	refused_requests += 1
+	_notice.rpc_id(id, "Only the host can change the match settings.")
+
+
+@rpc("any_peer", "reliable")
+func _request_start() -> void:
+	if not is_host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	refused_requests += 1
+	_notice.rpc_id(id, "Only the host can start the match.")
+
+
+@rpc("authority", "reliable")
+func _state(new_lobby) -> void:
+	if is_host() or not new_lobby is Dictionary:
+		return
+	if not (new_lobby.get("players") is Array and new_lobby.get("settings") is Dictionary):
+		return
+	var first := not joined
+	lobby = new_lobby
+	joined = true
+	changed.emit()
+	if first:
+		notice.emit("Joined %s's game." % String(lobby.get("host_name", "?")))
+
+
+@rpc("authority", "reliable")
+func _notice(text) -> void:
+	if text is String:
+		notice.emit(clean_name(text, 160))
+
+
+@rpc("authority", "reliable")
+func _refused(reason) -> void:
+	leave_reason = clean_name(String(reason), 200) if reason is String else "The host refused the connection."
+
+
+@rpc("authority", "reliable")
+func _closing(reason) -> void:
+	leave_reason = clean_name(String(reason), 200) if reason is String else "The host closed the game."
+
+
+@rpc("authority", "reliable")
+func _match_start(config) -> void:
+	if is_host() or not config is Dictionary:
+		return
+	if not validate_settings(config.get("settings")).ok:
+		return
+	_receive_match(config)
+
+
+@rpc("authority", "reliable")
+func _finish_match() -> void:
+	if not is_host():
+		match_finished.emit()
+
+
+func _receive_match(config: Dictionary) -> void:
+	last_match_config = config
+	match_starting.emit(config)
