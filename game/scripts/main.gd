@@ -11,6 +11,7 @@ const Skirmish := preload("res://scripts/skirmish.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const MODES := ["range", "arena"]
 
@@ -70,6 +71,7 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
+	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(match_settings.primary)
 	add_child(player)
 	player.weapon.infinite_reserve = mode == "range"
 

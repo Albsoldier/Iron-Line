@@ -38,6 +38,7 @@ var _cover_cooldown := 0.0
 var _cover_wait := 0.0
 var _lost_time := 0.0
 var _shots_at_burst := 0
+var _grenade_cooldown := 0.0
 
 
 func _init(owner_bot) -> void:
@@ -67,6 +68,7 @@ func is_fighting() -> bool:
 func think(delta: float) -> void:
 	_state_time += delta
 	_cover_cooldown = maxf(_cover_cooldown - delta, 0.0)
+	_grenade_cooldown = maxf(_grenade_cooldown - delta, 0.0)
 	_think_left -= delta
 	if _think_left <= 0.0:
 		_think_left += THINK_INTERVAL
@@ -195,6 +197,8 @@ func _patrol(_delta: float) -> void:
 
 
 func _search(delta: float) -> void:
+	if state == State.CHASE:
+		maybe_grenade()
 	if not bot.arrived():
 		if state == State.CHASE and has_last_known:
 			bot.aim_target = last_known + Vector3(0, 1.4, 0)
@@ -235,8 +239,16 @@ func _engage(delta: float) -> void:
 	var offset: Vector3 = (right * _error.x + up * _error.y) * dist * tan(deg_to_rad(err_deg))
 	bot.aim_target = aim_point + offset
 
-	# Movement while fighting
-	if bool(skill.strafes):
+	# Movement while fighting: short-range guns close in first.
+	var preferred := 12.0 if bot.weapon_id == "shotgun" else (20.0 if bot.weapon_id == "smg" else 999.0)
+	if dist > preferred:
+		bot.crouching = false
+		_strafe_timer -= delta
+		if _strafe_timer <= 0.0:
+			_strafe_timer = 0.6
+			var closer: Vector3 = aim_point.lerp(bot.global_position, (preferred * 0.7) / dist)
+			bot.go_to(_reachable(closer), RUN)
+	elif bool(skill.strafes):
 		_strafe_timer -= delta
 		if _strafe_timer <= 0.0:
 			_strafe_timer = bot.rng.randf_range(0.8, 1.8)
@@ -328,6 +340,22 @@ func _start_chase() -> void:
 			var side := from_dir.normalized().cross(Vector3.UP) * (8.0 if bot.rng.randf() < 0.5 else -8.0)
 			goal = last_known + side - from_dir.normalized() * 3.0
 	bot.go_to(_reachable(goal), RUN)
+
+
+## Hard and up: lob a grenade at where the enemy was last seen, if it's out of sight
+## behind something and at a sensible distance.
+func maybe_grenade() -> bool:
+	if not bool(bot.skill.get("grenades", false)) or not has_last_known or _grenade_cooldown > 0.0:
+		return false
+	if _state_time < 0.5 or _state_time > 5.0:
+		return false
+	var d: float = bot.global_position.distance_to(last_known)
+	if d < 8.0 or d > 28.0:
+		return false
+	if bot.line_clear(bot.eye_position(), last_known + Vector3(0, 1.0, 0)):
+		return false  # in plain sight: no point, it would be seen
+	_grenade_cooldown = 15.0
+	return bot.throw_grenade_at(last_known)
 
 
 # --- Helpers ------------------------------------------------------------------------

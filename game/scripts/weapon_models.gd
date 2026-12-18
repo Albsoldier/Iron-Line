@@ -12,6 +12,14 @@ static func build(id: String) -> Node3D:
 	match id:
 		"pistol":
 			return _pistol()
+		"smg":
+			return _smg()
+		"shotgun":
+			return _shotgun()
+		"sniper":
+			return _sniper()
+		"launcher":
+			return _launcher()
 	return _rifle()
 
 
@@ -57,6 +65,87 @@ static func _pistol() -> Node3D:
 	return m
 
 
+static func _smg() -> Node3D:
+	var m := Node3D.new()
+	m.name = "SMG"
+	var metal := _mat("metal")
+	var polymer := _mat("polymer")
+	_box(m, Vector3(0.055, 0.075, 0.28), Vector3(0, 0, -0.02), polymer)          # receiver
+	_box(m, Vector3(0.028, 0.012, 0.22), Vector3(0, 0.044, -0.02), metal)        # rail
+	_cyl(m, 0.012, 0.12, Vector3(0, 0.01, -0.22), metal)                         # barrel
+	_cyl(m, 0.02, 0.1, Vector3(0, 0.01, -0.3), polymer)                          # suppressor-style shroud
+	_box(m, Vector3(0.04, 0.17, 0.05), Vector3(0, -0.12, -0.08), metal, Vector3(0.1, 0, 0))  # magazine
+	_box(m, Vector3(0.04, 0.1, 0.05), Vector3(0, -0.08, 0.07), polymer, Vector3(-0.3, 0, 0))  # grip
+	_box(m, Vector3(0.03, 0.05, 0.16), Vector3(0, -0.01, 0.2), metal)            # folding stock
+	# Red dot: sight line 0.08 above the receiver
+	_box(m, Vector3(0.03, 0.012, 0.04), Vector3(0, 0.056, -0.02), metal)
+	_box(m, Vector3(0.044, 0.007, 0.06), Vector3(0, 0.0615, -0.02), polymer)
+	_box(m, Vector3(0.044, 0.007, 0.06), Vector3(0, 0.0985, -0.02), polymer)
+	_box(m, Vector3(0.007, 0.044, 0.06), Vector3(-0.0185, 0.08, -0.02), polymer)
+	_box(m, Vector3(0.007, 0.044, 0.06), Vector3(0.0185, 0.08, -0.02), polymer)
+	m.set_meta("muzzle", Vector3(0, 0.01, -0.36))
+	return m
+
+
+static func _shotgun() -> Node3D:
+	var m := Node3D.new()
+	m.name = "Shotgun"
+	var metal := _mat("metal")
+	var polymer := _mat("polymer")
+	var tan := _mat("tan")
+	_box(m, Vector3(0.06, 0.08, 0.26), Vector3(0, 0, 0), metal)                  # receiver
+	_cyl(m, 0.016, 0.5, Vector3(0, 0.02, -0.38), metal)                          # barrel
+	_cyl(m, 0.014, 0.42, Vector3(0, -0.02, -0.34), metal)                        # magazine tube
+	_box(m, Vector3(0.06, 0.06, 0.16), Vector3(0, -0.02, -0.3), tan)             # pump
+	_box(m, Vector3(0.045, 0.11, 0.05), Vector3(0, -0.08, 0.1), polymer, Vector3(-0.3, 0, 0))  # grip
+	_box(m, Vector3(0.05, 0.08, 0.22), Vector3(0, -0.02, 0.24), tan)             # stock
+	_box(m, Vector3(0.008, 0.016, 0.008), Vector3(0, 0.052, -0.6), metal)        # bead (top 0.06)
+	_box(m, Vector3(0.03, 0.012, 0.02), Vector3(0, 0.046, 0.08), metal)          # rear groove (top 0.052)
+	m.set_meta("muzzle", Vector3(0, 0.02, -0.66))
+	return m
+
+
+static func _sniper() -> Node3D:
+	var m := Node3D.new()
+	m.name = "Sniper"
+	var metal := _mat("metal")
+	var polymer := _mat("polymer")
+	var tan := _mat("tan")
+	_box(m, Vector3(0.06, 0.08, 0.34), Vector3(0, 0, 0), metal)                  # receiver
+	_cyl(m, 0.013, 0.6, Vector3(0, 0.01, -0.46), metal)                          # barrel
+	_cyl(m, 0.02, 0.07, Vector3(0, 0.01, -0.78), polymer)                        # muzzle brake
+	_box(m, Vector3(0.07, 0.08, 0.34), Vector3(0, -0.02, -0.28), tan)            # forestock
+	_box(m, Vector3(0.04, 0.1, 0.05), Vector3(0, -0.08, 0.12), polymer, Vector3(-0.3, 0, 0))  # grip
+	_box(m, Vector3(0.055, 0.1, 0.26), Vector3(0, -0.02, 0.3), tan)              # stock
+	_box(m, Vector3(0.04, 0.1, 0.06), Vector3(0, -0.09, -0.06), metal)           # magazine
+	_box(m, Vector3(0.012, 0.012, 0.05), Vector3(0.04, 0.03, 0.06), metal)       # bolt handle
+	# Scope: tube centred 0.1 above the receiver
+	_cyl(m, 0.022, 0.3, Vector3(0, 0.1, -0.02), polymer)
+	_cyl(m, 0.03, 0.05, Vector3(0, 0.1, -0.18), polymer)
+	_cyl(m, 0.028, 0.04, Vector3(0, 0.1, 0.13), polymer)
+	_box(m, Vector3(0.02, 0.06, 0.02), Vector3(0, 0.06, -0.08), metal)           # mounts
+	_box(m, Vector3(0.02, 0.06, 0.02), Vector3(0, 0.06, 0.06), metal)
+	m.set_meta("muzzle", Vector3(0, 0.01, -0.82))
+	return m
+
+
+static func _launcher() -> Node3D:
+	var m := Node3D.new()
+	m.name = "Launcher"
+	var metal := _mat("metal")
+	var polymer := _mat("polymer")
+	var tube := _mat("olive")
+	_cyl(m, 0.055, 0.95, Vector3(0, 0, -0.15), tube)                             # tube
+	_cyl(m, 0.065, 0.08, Vector3(0, 0, -0.62), polymer)                          # front ring
+	_cyl(m, 0.07, 0.1, Vector3(0, 0, 0.32), polymer)                             # rear flare
+	_box(m, Vector3(0.04, 0.12, 0.05), Vector3(0, -0.1, -0.05), polymer, Vector3(-0.2, 0, 0))  # grip
+	_box(m, Vector3(0.04, 0.1, 0.05), Vector3(0, -0.09, -0.3), polymer)          # front grip
+	_box(m, Vector3(0.03, 0.05, 0.08), Vector3(-0.06, 0.08, -0.1), metal)        # sight (centre 0.08 up, 0.06 left)
+	_box(m, Vector3(0.008, 0.02, 0.008), Vector3(-0.06, 0.1, -0.06), metal)
+	m.set_meta("muzzle", Vector3(0, 0, -0.66))
+	return m
+
+
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -98,5 +187,8 @@ static func _mat(kind: String) -> StandardMaterial3D:
 		"tan":  # "flat dark earth" furniture
 			m.albedo_color = Color(0.5, 0.42, 0.29)
 			m.roughness = 0.75
+		"olive":
+			m.albedo_color = Color(0.3, 0.33, 0.22)
+			m.roughness = 0.7
 	_materials[kind] = m
 	return m

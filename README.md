@@ -4,23 +4,42 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 3, matches.** From the main menu, pick:
+**Status: Phase 4A, weapons.** From the main menu, pick:
 
-- **Training ground:** a shooting range and a movement course, with unlimited ammo.
+- **Training ground:** a shooting range and a movement course (crates, a crawl
+  tunnel, a ramp, stairs), with every weapon and unlimited ammo.
 - **Arena match** in "Compound", a walled yard with a central building, containers,
   sandbags and raised platforms:
   - **Team deathmatch:** your team, Iron (you and allied bots, with green
     nameplates), against Red Cell. Teams of 2v2 to 5v5.
   - **Free-for-all:** you against 3, 5 or 7 bots, every soldier for themselves.
   - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Easy, Normal,
-    Hard, Nightmare). The menu remembers your last match.
+    Hard, Nightmare), and your weapon. The menu remembers your last match.
+  - A rocket launcher waits in the central building: walk over it to pick it up. It
+    comes back 30 seconds after someone takes it.
 
   Hold **Tab** for the scoreboard. When you die you respawn after 3 seconds; health
   regenerates after 5 seconds without damage. The match ends at the score limit or
   when time is up, with the final scoreboard.
 
-More weapons, real art, accounts and LAN play come next: see
+Real art and sound, accounts and LAN play come next: see
 [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Weapons
+
+| Weapon | Kind | Notes |
+|---|---|---|
+| AR-7 Carbine | assault rifle, full auto | red-dot sight; 28 a hit |
+| K5 Compact | SMG, full auto | fast, light (move faster), weak at range |
+| M12 Breacher | pump shotgun | 8 pellets, deadly up close |
+| SR-9 Longbow | bolt-action sniper rifle | 4x scope; a headshot kills, a body shot leaves 5 health |
+| P9 Sidearm | pistol | everyone carries one |
+| RL-4 Launcher | rocket launcher | pick it up in the arena; blast radius 5 m; hurts you too |
+| Frag grenade | thrown (G) | two each life; bounces; 2.6 s fuse; walls and cover block the blast |
+
+In a match you carry the weapon you chose, the pistol and two grenades. Bots carry a
+mix of rifles, SMGs, shotguns and sniper rifles; on Hard and Nightmare they also throw
+grenades at where they last saw you.
 
 ## Play the development build
 
@@ -39,7 +58,8 @@ More weapons, real art, accounts and LAN play come next: see
 | Fire | Left click | Right trigger |
 | Aim down sights | Right click | Left trigger |
 | Reload | R | X |
-| Switch weapon | 1 / 2, mouse wheel | Y |
+| Switch weapon | 1 to 6, mouse wheel | Y |
+| Throw grenade | G | Right shoulder |
 | Jump | Space | A |
 | Sprint | Shift | Left stick click |
 | Crouch | Ctrl or C | B |
@@ -65,6 +85,7 @@ are in the pause menu; the bot difficulty is on the main menu. They are saved to
 | `game/tools/smoke_test.gd` | headless test of the training ground (CI runs it) |
 | `game/tools/bot_test.gd` | headless test of the bots and the arena (CI runs it) |
 | `game/tools/match_test.gd` | headless test of matches, including a whole bots-only 4v4 (CI runs it) |
+| `game/tools/weapons_test.gd` | headless test of the weapons, explosives, pickups and stairs (CI runs it) |
 | `game/tools/bot_aim_bench.gd` | measures how dangerous bots are at each difficulty (for tuning; not in CI) |
 | `game/tools/screenshot.gd` | renders screenshots (CI uploads them) |
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
@@ -89,9 +110,14 @@ godot --headless --path game --fixed-fps 60 --script res://tools/bot_test.gd
 godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd
 ```
 
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/weapons_test.gd
+```
+
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes
 seconds); the tests also pass without it, in real time. They must end with
-`smoke test passed`, `bot test passed` and `match test passed`, and print no `FAIL`,
+`smoke test passed`, `bot test passed`, `match test passed` and `weapons test passed`,
+and print no `FAIL`,
 `SCRIPT ERROR` or `Parse Error` lines. The tests use their own settings files, so
 they never change your settings.
 

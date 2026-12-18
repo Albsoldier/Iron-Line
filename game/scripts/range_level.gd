@@ -17,6 +17,8 @@ var spawn_point := Vector3(0, 0, 6)
 var spawn_yaw := 0.0
 ## A clear stretch for tests: 12 m of open floor in front of it (towards -Z).
 var test_spot := Vector3(0, 0, 42)
+## The foot of the stairs to the lookout platform (2 m up), climbing towards +x.
+var stairs_bottom := Vector3(6.0, 0, 24)
 ## Inside the crawl tunnel (roof 1.3 m high).
 var tunnel_entry := Vector3(-8, 0, 18)
 var tunnel_inside_z := 13.0
@@ -105,6 +107,9 @@ func _course() -> void:
 	var ramp_len := sqrt(25.0 + 4.0)
 	_block(Vector3(3, 0.2, ramp_len), Vector3(12, 0.9, 29), concrete, Vector3(atan(2.0 / 5.0), 0, 0))
 	_block(Vector3(5, 1.0, 0.2), Vector3(12, 2.5, 21.6), _mat("metal"))
+	# ...and stairs up its other side.
+	LevelKit.stairs(self, Vector3(6.7, 0, 24), Vector3.RIGHT, 7, 0.25, 0.4, 3.0, concrete)
+	_sign("STAIRS", Vector3(5.6, 1.6, 24), false)
 
 	# Containers and sandbags for cover practice.
 	_block(Vector3(2.4, 2.6, 6.0), Vector3(-12, 1.3, 26), _mat("container_green"))

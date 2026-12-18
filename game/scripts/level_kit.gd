@@ -49,6 +49,18 @@ static func block(parent: Node, size: Vector3, pos: Vector3, material: Material,
 	return body
 
 
+## A flight of solid steps. `start` is the middle of the bottom edge on the floor,
+## `dir` the horizontal direction it climbs (along x or z), each step `rise` high and
+## `run` deep. The last step stops one rise short of the top, so it meets a platform
+## of height steps + 1 rises.
+static func stairs(parent: Node, start: Vector3, dir: Vector3, steps: int, rise: float, run: float, width: float, material: Material) -> void:
+	var along_x := absf(dir.x) > absf(dir.z)
+	for k in range(1, steps + 1):
+		var h := k * rise
+		var size := Vector3(run, h, width) if along_x else Vector3(width, h, run)
+		block(parent, size, start + dir * (run * (k - 0.5)) + Vector3(0, h * 0.5, 0), material)
+
+
 static func mat(kind: String) -> StandardMaterial3D:
 	if _mats.has(kind):
 		return _mats[kind]

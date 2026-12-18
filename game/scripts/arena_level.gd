@@ -8,6 +8,7 @@
 extends Node3D
 
 const LevelKit := preload("res://scripts/level_kit.gd")
+const Pickup := preload("res://scripts/pickup.gd")
 
 const HALF := 30.0
 
@@ -27,9 +28,13 @@ var test_points := {
 	"open_b": Vector3(-3, 0, 10),        # 12 m north of open_a, nothing between
 	"inside": Vector3(3, 0, 0),          # inside the central building
 	"outside_wall": Vector3(3, 0, -8),   # north of the building's north wall, not in line with the doorway
+	"stairs_bottom": Vector3(-24, 0, -5.6),  # the foot of the west platform's stairs
+	"stairs_top": Vector3(-24, 2, 3),        # on the west platform
 }
 
 var nav_region: NavigationRegion3D
+## The rocket launcher, in the middle of the central building.
+var launcher_pickup: Area3D
 var _obstacles: Array = []  # [center, size] of things to take cover behind
 
 
@@ -40,6 +45,11 @@ func _ready() -> void:
 	_build()
 	_bake()
 	_find_cover_points()
+	launcher_pickup = Pickup.new()
+	launcher_pickup.name = "LauncherPickup"
+	launcher_pickup.weapon_id = "launcher"
+	launcher_pickup.position = Vector3(0, 0, 0)
+	add_child(launcher_pickup)
 
 
 func _build() -> void:
@@ -73,7 +83,7 @@ func _build() -> void:
 	_cover(Vector3(4.0, 0.9, 0.7), Vector3(0, 0.45, 12), bags)
 	_cover(Vector3(0.7, 0.9, 4.0), Vector3(-12, 0.45, 0), bags)
 	_cover(Vector3(0.7, 0.9, 4.0), Vector3(12, 0.45, 0), bags)
-	_cover(Vector3(3.0, 0.9, 0.7), Vector3(-22, 0.45, -5), bags)
+	_cover(Vector3(3.0, 0.9, 0.7), Vector3(-19, 0.45, -5), bags)
 	_cover(Vector3(3.0, 0.9, 0.7), Vector3(22, 0.45, 5), bags)
 
 	# Concrete barriers
@@ -83,13 +93,13 @@ func _build() -> void:
 	_cover(Vector3(0.5, 1.2, 3.0), Vector3(-18, 0.6, 9), barrier)
 	_cover(Vector3(0.5, 1.2, 3.0), Vector3(18, 0.6, -9), barrier)
 
-	# Raised platforms (2 m) with ramps, east and west.
+	# Raised platforms (2 m): a ramp up to the east one, stairs up to the west one.
 	var ramp_len := sqrt(25.0 + 4.0)
 	var slope := atan(2.0 / 5.0)
 	_cover(Vector3(4, 2, 8), Vector3(24, 1, -2), concrete)
 	LevelKit.block(g, Vector3(3, 0.2, ramp_len), Vector3(24, 0.9, 4.5), concrete, Vector3(slope, 0, 0))
 	_cover(Vector3(4, 2, 8), Vector3(-24, 1, 2), concrete)
-	LevelKit.block(g, Vector3(3, 0.2, ramp_len), Vector3(-24, 0.9, -4.5), concrete, Vector3(-slope, 0, 0))
+	LevelKit.stairs(g, Vector3(-24, 0, -4.8), Vector3.BACK, 7, 0.25, 0.4, 3.0, concrete)  # west: stairs
 	# Low parapets on the platforms
 	LevelKit.block(g, Vector3(4, 0.8, 0.2), Vector3(24, 2.4, -5.9), LevelKit.mat("metal"))
 	LevelKit.block(g, Vector3(4, 0.8, 0.2), Vector3(-24, 2.4, 5.9), LevelKit.mat("metal"))
@@ -108,7 +118,7 @@ func _bake() -> void:
 	nm.cell_height = 0.25
 	nm.agent_height = 1.75
 	nm.agent_radius = 0.5
-	nm.agent_max_climb = 0.25
+	nm.agent_max_climb = 0.5  # stairs: 0.25 m steps
 	nm.agent_max_slope = 45.0
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)

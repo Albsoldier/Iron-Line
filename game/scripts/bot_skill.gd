@@ -23,7 +23,8 @@ const SKILLS := {
 		"uses_cover": false,
 		"strafes": false,
 		"flanks": false,
-		"callouts": false,         # tells nearby teammates where it saw you (team deathmatch)
+		"callouts": false,        # tells nearby teammates where it saw you (team deathmatch)
+		"grenades": false,        # throws grenades where it last saw you
 	},
 	"normal": {
 		"label": "Normal",
@@ -42,6 +43,7 @@ const SKILLS := {
 		"strafes": true,
 		"flanks": false,
 		"callouts": false,
+		"grenades": false,
 	},
 	"hard": {
 		"label": "Hard",
@@ -60,6 +62,7 @@ const SKILLS := {
 		"strafes": true,
 		"flanks": true,
 		"callouts": true,
+		"grenades": true,
 	},
 	"nightmare": {
 		"label": "Nightmare",
@@ -78,6 +81,7 @@ const SKILLS := {
 		"strafes": true,
 		"flanks": true,
 		"callouts": true,
+		"grenades": true,
 	},
 }
 

@@ -7,10 +7,12 @@
 ##   ffa_bots      FFA: how many bots
 ##   score_limit   kills that win (a team's in TDM, a soldier's in FFA)
 ##   time_limit    seconds; 0 means no limit
+##   primary       the player's main weapon (weapon_data.gd PRIMARIES)
 ##   player_plays  false: bots only, the player watches (used by the CI match test)
 extends RefCounted
 
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const MODES := ["tdm", "ffa"]
 const MODE_LABELS := {"tdm": "Team deathmatch", "ffa": "Free-for-all"}
@@ -30,6 +32,7 @@ static func defaults() -> Dictionary:
 		"ffa_bots": 5,
 		"score_limit": 30,
 		"time_limit": 600,
+		"primary": "rifle",
 		"player_plays": true,
 	}
 
@@ -44,6 +47,8 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			out[key] = int(d[key])
 	if out.mode not in MODES:
 		out.mode = "tdm"
+	if out.primary not in WeaponData.PRIMARIES:
+		out.primary = "rifle"
 	if out.difficulty not in BotSkill.LEVELS:
 		out.difficulty = BotSkill.DEFAULT
 	out.allies = clampi(out.allies, 0, MAX_BOTS - 1)
