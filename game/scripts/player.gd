@@ -42,6 +42,8 @@ var alive := true
 var input_enabled := true
 ## Weapons to start with (weapon_data.gd ids); set before the node enters the tree.
 var loadout: Array = []
+## Sleeve camo for the first-person arms.
+var camo := "woodland"
 
 ## Tests (and later the bots' shared movement code) set these instead of the keyboard.
 var scripted := false
@@ -110,6 +112,7 @@ func _ready() -> void:
 	weapon.name = "Weapon"
 	weapon.player = self
 	weapon.loadout = loadout
+	weapon.camo = camo
 	camera.add_child(weapon)
 	spawn_transform = global_transform
 

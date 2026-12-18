@@ -14,7 +14,9 @@ status: `docs/ROADMAP.md`.
 | `game/tools/weapons_test.gd` | headless test of weapons, explosives, pickups and stairs (CI) |
 | `game/tools/bot_aim_bench.gd` | bot danger per difficulty, for tuning `bot_skill.gd` |
 | `game/tools/screenshot.gd` | renders screenshots under xvfb |
-| `.github/workflows/ci.yml` | CI: smoke test, web and Windows exports, screenshots |
+| `.github/workflows/ci.yml` | CI: server tests, game tests (one against a local Worker), web and Windows exports, screenshots |
+| `server/` | the API Worker `iron-line-api` (accounts, cloud saves, progression) on Cloudflare D1; see `server/README.md` |
+| `game/data/progression.json` | XP, levels and unlocks: shared by the game and the server; change them only here |
 
 ## Development
 
@@ -24,7 +26,10 @@ status: `docs/ROADMAP.md`.
     must print `smoke test passed` with no `FAIL`, `SCRIPT ERROR` or `Parse Error` lines;
   - the same for `bot_test.gd` (`bot test passed`), `match_test.gd` (`match test passed`)
     and `weapons_test.gd` (`weapons test passed`);
+  - the same for `progress_test.gd` (`progress test passed`);
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
+  - for server changes, `npm test` in `server/`, and `online_test.gd` against a local
+    Worker (`server/README.md`);
   - a successful web export.
 - **Add tests:** each new feature gets checks in `smoke_test.gd`, `bot_test.gd`,
   `match_test.gd` or `weapons_test.gd`. Tests and tools set `Settings.file` to their own file first, so they
@@ -35,9 +40,10 @@ status: `docs/ROADMAP.md`.
 - **Check visuals** with `tools/screenshot.gd` (see its header) when changing what the
   game looks like.
 - **Browser:** keep it working. LAN play is Windows only.
-- **Save data:** settings are in `user://settings.cfg` (Windows: `%APPDATA%\IronLine`;
-  browser: IndexedDB). Don't change save formats or locations without discussing
-  migration first.
+- **Save data:** `user://settings.cfg`, `user://profile.json` and `user://account.cfg`
+  (Windows: `%APPDATA%\IronLine`; browser: IndexedDB), and the server's D1 tables. Don't
+  change save formats, locations or the database schema without discussing migration
+  first; schema changes go in a new file in `server/migrations/`.
 - **Original content only:** names, maps and designs are Iron Line's own; no copies of
   existing games. Third-party assets are CC0 or clearly licensed, and listed in
   `CREDITS.md`.
@@ -51,7 +57,10 @@ status: `docs/ROADMAP.md`.
   owner merges.
 - Never commit build output (`build/`), `.godot/`, `node_modules/`, credentials, keys or
   `export_credentials.cfg`.
-- Never deploy anything to Cloudflare without the owner's explicit approval.
+- Never deploy anything to Cloudflare without the owner's explicit approval: no
+  `wrangler deploy`, no `--remote` database commands.
+- Never commit the deployed Worker's address (it contains the Cloudflare account name),
+  `server/.wrangler/` or any Cloudflare token. Write `<api worker host>` instead.
 
 ## Versioning
 

@@ -13,6 +13,11 @@ func _initialize() -> void:
 	# Use a separate settings file: never touch the player's own settings.
 	Settings.file = "user://test_screenshot_settings.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
+	# ...and the same for progress and the account.
+	load("res://scripts/profile.gd").file = "user://test_screenshot_profile.json"
+	load("res://scripts/account.gd").file = "user://test_screenshot_account.cfg"
+	for f in [load("res://scripts/profile.gd").file, load("res://scripts/account.gd").file]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	_dir = OS.get_environment("SHOT_DIR")
 	if _dir == "":
 		_dir = ProjectSettings.globalize_path("user://shots")

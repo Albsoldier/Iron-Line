@@ -38,6 +38,8 @@ var kills := 0
 ## The weapons carried from the start (and after every respawn), by id. Set before
 ## the node enters the tree; weapon_data.gd's loadout() by default.
 var loadout: Array = []
+## The sleeves' camo (viewmodel_arms.gd CAMOS); set before the node enters the tree.
+var camo := "woodland"
 var slots: Array[Dictionary] = []  # {id, stats, mag, reserve}
 var current := 0
 var grenades := 0
@@ -100,7 +102,7 @@ func set_loadout(ids: Array) -> void:
 func _add_slot(id: String) -> void:
 	var stats: Dictionary = WeaponData.WEAPONS[id]
 	slots.append({"id": id, "stats": stats, "mag": int(stats.magazine), "reserve": int(stats.reserve)})
-	var model := WeaponModels.build(id, true)
+	var model := WeaponModels.build(id, true, camo)
 	model.visible = false
 	add_child(model)
 	_models.append(model)

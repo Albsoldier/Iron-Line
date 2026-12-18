@@ -4,9 +4,11 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 4B, art and sound.** Bots are animated toon soldiers, the guns are
-real models held in your gloved hands, and the arena has textures and props: all CC0, listed in
-[CREDITS.md](CREDITS.md). From the main menu, pick:
+**Status: Phase 5, accounts and progression.** Matches earn XP; levels unlock the SMG,
+shotgun, sniper rifle and sleeve camos. Progress is kept on your device, and online
+with an account once the API server is deployed (`server/`). Bots are animated toon
+soldiers, the guns are real models held in your gloved hands, and the arena has
+textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). From the main menu, pick:
 
 - **Training ground:** a shooting range and a movement course (crates, a crawl
   tunnel, a ramp, stairs), with every weapon and unlimited ammo.
@@ -24,7 +26,7 @@ real models held in your gloved hands, and the arena has textures and props: all
   regenerates after 5 seconds without damage. The match ends at the score limit or
   when time is up, with the final scoreboard.
 
-Accounts, cloud saves and LAN play come next: see
+LAN play comes next: see
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Weapons
@@ -70,13 +72,31 @@ grenades at where they last saw you.
 
 Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 
-## Settings and saves
+## Progress, accounts and saves
+
+- **XP** for every match you finish: 10 a kill, 5 more for a headshot kill, and 60 for
+  a win, 25 for a draw, 10 for a loss. Then ×0.5 on Easy, ×1 Normal, ×1.5 Hard,
+  ×2 Nightmare.
+- **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
+  Longbow (5), and desert, urban and night sleeves (4, 7, 10). The training ground
+  always has every weapon.
+- **Profile & account** on the main menu: your level, stats, unlocks, sleeves, and
+  signing in or creating an account. Progress made before you have an account comes
+  with you when you create one. A match finished while the server can't be reached
+  waits on your device and is sent next time.
 
 Settings (mouse sensitivity, gamepad look speed, field of view, volume, invert look)
-are in the pause menu; the bot difficulty is on the main menu. They are saved to `settings.cfg` in:
+are in the pause menu; the match options are on the main menu. Signed in, settings
+are also saved online, and the newest copy wins. On your device:
 
-- Windows: `%APPDATA%\IronLine`
-- Browser: the site's local storage (IndexedDB)
+| File | Holds |
+|---|---|
+| `settings.cfg` | settings, last match options, sleeves |
+| `profile.json` | XP, match totals, matches waiting to be sent |
+| `account.cfg` | your session (never your password) |
+
+in `%APPDATA%\IronLine` on Windows, and the site's local storage (IndexedDB) in a
+browser.
 
 ## Development
 
@@ -93,6 +113,10 @@ are in the pause menu; the bot difficulty is on the main menu. They are saved to
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
 | `.github/workflows/ci.yml` | CI: smoke test, web and Windows exports, screenshots |
 | `docs/ROADMAP.md` | the plan and the choices made for it |
+| `game/data/progression.json` | XP, level and unlock rules, shared by the game and the server |
+| `server/` | the API Worker: accounts, cloud saves, progression (see `server/README.md`) |
+| `game/tools/progress_test.gd` | headless test of progression and unlocks, offline (CI) |
+| `game/tools/online_test.gd` | the game against a running API Worker (CI starts one locally) |
 
 Run the tests the way CI does:
 
@@ -116,9 +140,16 @@ godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd
 godot --headless --path game --fixed-fps 60 --script res://tools/weapons_test.gd
 ```
 
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/progress_test.gd
+```
+
+The server and the online test are described in [server/README.md](server/README.md).
+
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes
 seconds); the tests also pass without it, in real time. They must end with
-`smoke test passed`, `bot test passed`, `match test passed` and `weapons test passed`,
+`smoke test passed`, `bot test passed`, `match test passed`, `weapons test passed` and
+`progress test passed`,
 and print no `FAIL`,
 `SCRIPT ERROR` or `Parse Error` lines. The tests use their own settings files, so
 they never change your settings.

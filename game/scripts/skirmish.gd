@@ -41,6 +41,7 @@ var result := {}
 
 var player_kills := 0
 var player_deaths := 0
+var player_headshots := 0  # kills by headshot
 var player_respawn_left := 0.0
 var last_killer_name := ""
 
@@ -229,6 +230,8 @@ func _on_died(victim, killer, headshot: bool) -> void:
 		_bot_respawns[victim] = BOT_RESPAWN
 		if killer == player:
 			player_kills += 1
+			if headshot:
+				player_headshots += 1
 	kill.emit(killer, victim, headshot)
 	if killer != null and team_score(killer.team) >= int(settings.score_limit):
 		_end("score")
@@ -307,3 +310,14 @@ func _end(reason: String) -> void:
 		"scoreboard": scoreboard(),
 	}
 	match_over.emit(result)
+
+
+## The player's match, for progression: {mode, difficulty, result, kills, deaths, headshots}.
+func player_match_report() -> Dictionary:
+	var outcome := "loss"
+	if result.get("draw", false):
+		outcome = "draw"
+	elif result.get("player_won", false):
+		outcome = "win"
+	return {"mode": mode, "difficulty": difficulty, "result": outcome,
+			"kills": player_kills, "deaths": player_deaths, "headshots": player_headshots}

@@ -1,0 +1,16 @@
+# Iron Line's API Worker: accounts, cloud saves and progression.
+# Deploying needs the owner's approval and Cloudflare account; see server/README.md.
+name = "iron-line-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Set to the game's web address once it is hosted, to accept requests only from there.
+ALLOWED_ORIGIN = "*"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "iron-line"
+# Placeholder: `wrangler d1 create iron-line` prints the real id to put here.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

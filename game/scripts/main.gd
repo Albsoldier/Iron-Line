@@ -12,6 +12,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Account := preload("res://scripts/account.gd")
 
 const MODES := ["range", "arena"]
 
@@ -23,6 +24,9 @@ var level: Node3D
 var player: PlayerScript
 var skirmish: Skirmish  # only in the arena
 var hud: Hud
+var account: Account
+## What the last match earned: {xp_gained, level_up, new_unlocks, online, note}.
+var last_match_progress := {}
 var playing := false
 ## True once a game has been started (the menu then offers "Continue").
 var started := false
@@ -42,6 +46,9 @@ func _ready() -> void:
 		match_settings.difficulty = Settings.difficulty
 	difficulty = match_settings.difficulty
 	_build_environment()
+	account = Account.new()
+	account.name = "Account"
+	add_child(account)
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.main = self
@@ -72,6 +79,7 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
 	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(match_settings.primary)
+	player.camo = Settings.camo if account.profile.has_unlock("camo", Settings.camo) else "woodland"
 	add_child(player)
 	player.weapon.infinite_reserve = mode == "range"
 
@@ -98,6 +106,9 @@ func play(new_mode: String, new_difficulty: String) -> void:
 ## Starts a new arena match with these settings (match_settings.gd), and remembers them.
 func play_match(settings: Dictionary) -> void:
 	match_settings = MatchSettings.sanitize(settings)
+	# Weapons not unlocked yet fall back to the rifle.
+	if not account.profile.has_unlock("weapon", match_settings.primary):
+		match_settings.primary = "rifle"
 	var remembered := match_settings.duplicate()
 	remembered.erase("player_plays")  # a bots-only match is for tests; the menu always plays
 	Settings.match_settings = remembered
@@ -107,7 +118,11 @@ func play_match(settings: Dictionary) -> void:
 
 func _on_match_over(_result: Dictionary) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	last_match_progress = {}
 	_set_state("ended")
+	if skirmish.settings.player_plays:
+		last_match_progress = await account.report_match(skirmish.player_match_report())
+		hud.show_progress(last_match_progress)
 
 
 func back_to_menu() -> void:
@@ -151,6 +166,7 @@ func _build_environment() -> void:
 func start_playing() -> void:
 	Settings.save_settings()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	account.push_settings()
 	started = true
 	_had_capture = false
 	_capture_wait = 2.0
@@ -180,6 +196,11 @@ func _set_state(state: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.is_end_screen_open():
+		return
+	if hud.is_profile_open():
+		if event.is_action_pressed("pause"):
+			hud.close_profile()
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause"):
 		if playing:
