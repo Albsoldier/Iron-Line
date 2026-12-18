@@ -1,48 +1,356 @@
 # Iron Line roadmap
 
-## Choices made (2026-12-18)
+Updated 2026-12-18 by the Phase 0 audit. The project has moved to an **offline-first**
+plan: single-player and LAN play with no internet, no accounts and no cloud saves.
+See [OFFLINE_FIRST_ARCHITECTURE.md](OFFLINE_FIRST_ARCHITECTURE.md) and
+[LAN_MULTIPLAYER_PLAN.md](LAN_MULTIPLAYER_PLAN.md).
 
-| Decision | Choice |
-|---|---|
-| Setting | Modern military, original names and designs |
-| First game mode | Team deathmatch and free-for-all against bots |
-| Bot difficulty | Easy, Normal, Hard, Nightmare. Difficulty is bot skill only: no bonus health or damage. |
-| Multiplayer | LAN, with one PC hosting. Windows only: browsers can't host or join LAN games. |
-| Platforms | Windows and browser, with the GL Compatibility renderer |
-| Weapons | Hitscan guns, plus projectiles for grenades and launchers |
-| Progression | Unlocks and cloud saves |
-| Repository | `Albsoldier/Iron-Line`, separate from Last Light |
-| Art (phase 4B) | Quaternius's animated toon soldier for bots, the Ultimate Gun Pack for first-person guns, Poly Haven textures. The realistic Universal Base Characters were considered, but their CC0 animation library has no rifle animations and they come without uniforms. |
+## Architecture decisions (owner, 2026-12-18)
 
-## What these choices mean
+1. The game is completely offline-first.
+2. Single-player works without an internet connection.
+3. LAN multiplayer works without external servers or internet.
+4. Any player can host a LAN match from inside the game.
+5. Godot's multiplayer architecture, with the host as the authority.
+6. Each computer stores its own local player profile and progression.
+7. Single-player and LAN share gameplay systems.
+8. No mandatory online accounts, Cloudflare Workers, D1 database or cloud saves.
+9. Browser single-player compatibility is kept where possible.
+10. LAN multiplayer is primarily a Windows feature.
 
-- **LAN on Windows, bots in the browser.** The browser build is single player.
-- **One place decides hits and scores.** In single player that's the local game; in
-  LAN games it's the host. LAN then adds networking without rewriting the rules.
-- **Cloud saves need a server.** Last Light's API Worker stays untouched. Iron Line gets
-  its own small Worker, built on Last Light's design. Deploying it needs the owner's
-  approval and Cloudflare account.
-- **Releases come later.** Last Light's launcher only handles Last Light. Shipping
-  Iron Line through a launcher needs its own decision (a copy of the launcher, or
-  changing the existing one). Until then, the browser build and unsigned Windows
-  test builds from CI are enough.
+Still in force from the earlier choices: modern military setting with original names;
+team deathmatch and free-for-all; bot difficulty Easy to Nightmare as skill only;
+hitscan guns plus projectile grenades and launchers; Windows plus browser builds with
+the GL Compatibility renderer; CC0 art (toon soldiers, Ultimate Gun Pack, Poly Haven).
 
-## Phases
+## Already built (the earlier roadmap)
 
-Each phase ends tested and playable.
+These were the earlier phase numbers. They're listed here so the new numbering below
+doesn't get confused with them.
 
-| Phase | What gets built | Status |
+| Earlier phase | What was built | Status at `420ecfe` |
 |---|---|---|
-| 0. Setup | Godot project, CI (smoke test, web and Windows exports, screenshots) | **done** |
-| 1. Feel | Movement (walk, sprint, crouch, jump), mouse and gamepad look, rifle and pistol (spread, recoil, aiming, reloads), hit markers, a shooting range and movement course, settings | **done** |
-| 2. Bots | Greybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. The player can die and respawn. Difficulty chosen on the main menu. | **done** |
-| 3. Match loop | Team deathmatch (allied bots with nameplates) and free-for-all, score limit, timer, scoreboard, end screen, match settings remembered. Hard+ bots call out enemies to teammates. A whole bots-only 4v4 match runs in CI. | **done** |
-| 4A. Weapons | SMG, shotgun, sniper rifle (scope), frag grenades, rocket launcher (arena pickup), weapon choice on the menu, bots with mixed weapons and (Hard+) grenades, stairs for players and bots | **done** |
-| 4B. Art and sound | CC0 art: animated toon soldiers (team uniforms, their own guns), the Ultimate Gun Pack for first-person guns held by first-person arms and gloved hands, Poly Haven textures, arena props as cover, Kenney footsteps and impacts | **done** |
-| 5. Accounts | Iron Line's own Worker (`server/`, Cloudflare D1): accounts, cloud save of settings, server-computed XP, levels 1 to 20 unlocking weapons and sleeve camos, offline progress imported on sign-up, unsent matches queued. Built and tested locally; **not deployed** | **done** (deploy pending) |
-| 6. LAN | Host and join on Windows, with bots filling empty slots | next |
+| Setup | Godot project, CI, smoke test, web and Windows exports | done |
+| Feel | movement, look, rifle and pistol, training ground, settings | done |
+| Bots | arena with navigation mesh, bot AI, death and respawn | done |
+| Match loop | team deathmatch, free-for-all, score limit, timer, scoreboard, end screen | done |
+| Weapons (4A) | SMG, shotgun, sniper, grenades, launcher pickup, stairs | done |
+| Art and sound (4B) | toon soldiers, gun models, first-person hands, textures, props, CC0 sounds | done |
+| Accounts (5) | `server/` Worker and D1, accounts, cloud saves, server-side XP | built and tested; **superseded** by decision 8; deployment status unknown |
 
-## Bot difficulty
+## Phases (offline-first plan)
+
+Every phase keeps single-player playable and the existing tests green (smoke, bot,
+match, weapons, progress), and adds its own tests. A test change that removes a check
+must say why in the pull request.
+
+### Phase 0 — Architecture audit
+
+Status: **done** (this document set)
+
+**Objectives**
+
+- Document the current architecture, every online dependency, the save formats and the risks.
+- Design the local progression system and the LAN architecture.
+- Update this roadmap.
+
+**Expected code areas**
+
+- `docs/OFFLINE_FIRST_ARCHITECTURE.md`, `docs/LAN_MULTIPLAYER_PLAN.md`, `docs/ROADMAP.md` only.
+
+**Dependencies**
+
+- None.
+
+**Risks**
+
+- Designs based on Godot behaviour not yet tested here (marked as assumptions in the documents).
+
+**Testing**
+
+- The baseline tests were run on `420ecfe`: smoke 83, bot 39, match 44, weapons 41, progress 32, server 12, all passing. `online_test.gd` wasn't run (it needs a running Worker).
+
+**Completion criteria**
+
+- The three documents exist; no other file changed; the owner approves the plan.
+
+### Phase 1 — Offline local profiles and progression
+
+Status: **built, awaiting review** (branch `claude/phase-1-local-profiles`). Owner decisions,
+2026-12-18: `server/` is kept but unused (its CI test job stays); `user://account.cfg` is
+left untouched and never read; profile export and import come later.
+
+**Objectives**
+
+- Remove online accounts from the game: no sign-in, no uploads, no cloud settings.
+- Make `profile.json` versioned (v2), validated, written atomically, with `.bak`, daily backups and corruption recovery.
+- Migrate v1 profiles safely: drop `pending`, which is already counted; keep a permanent copy of the original.
+- Move the sleeve camo into the profile; keep every XP, level and unlock rule unchanged.
+- Give settings the same safe writing and a version.
+
+**Expected code areas**
+
+- New `game/scripts/profile_store.gd`; `profile.gd`, `settings.gd`, `main.gd` (calls to `account`), `hud.gd` (profile screen without the account section).
+- Removing `account.gd` and `api.gd` from the game (the files stay in an archive branch, or are deleted, as the owner chooses).
+- `progress_test.gd` updated; new `profile_store_test.gd` with saved fixtures.
+- `ci.yml`: drop the `online` job and the API-address step. The `server` job stays until the owner decides about `server/`.
+- `project.godot`: remove `[iron_line] api_base_url` (a project-setting change, approved with this phase).
+
+**Dependencies**
+
+- Phase 0 approval.
+- Owner decisions: what happens to `server/` and any deployed Worker; `account.cfg` handling; profile export and import.
+
+**Risks**
+
+- Losing progress during migration: mitigated by the permanent `profile.v1.json` copy and fixture tests.
+- Rename behaviour on Windows, and IndexedDB persistence in the browser: tested in this phase.
+- Breaking the browser build: CI web export plus a manual browser check.
+
+**Testing**
+
+- Fixture tests: v1 with and without `pending`, truncated, garbage, newer version, missing file.
+- A crash between writes leaves the last good profile.
+- Every existing test passes; a manual Windows check that `%APPDATA%\IronLine` holds `profile.json`, `.bak` and `backups/`.
+- Browser: progress survives a page reload.
+
+**Completion criteria**
+
+- No code path in the game opens a network connection.
+- Progression rules are unchanged (the `progress_test.gd` XP and level checks still pass).
+- Corruption and migration tests pass; the docs (README, CLAUDE.md) describe offline profiles.
+
+### Phase 2 — Shared gameplay authority
+
+Status: next (needs approval)
+
+**Objectives**
+
+- Put every gameplay change behind one authority API: fire, reload, switch, grenade, damage, death, respawn, pickups, scores.
+- Merge the duplicated hit code (`weapon.gd` `_trace()`, `bot.gd` `_fire()`) into one function.
+- Put input behind an input source per soldier (local, bot, test; network later).
+- Generalise `skirmish.gd` from one `player` to any number of human soldiers (per-soldier reports and respawns).
+- Still no networking: single-player runs entirely through the authority.
+
+**Expected code areas**
+
+- New `match_authority.gd` (or a refactored `skirmish.gd`) and `soldier_input.gd`; `player.gd`, `weapon.gd`, `bot.gd`, `explosives.gd`, `pickup.gd`, `hud.gd` (bind to a soldier and to match state).
+
+**Dependencies**
+
+- Phase 1 (clean local persistence to report results into).
+
+**Risks**
+
+- Regressions in feel (input latency, recoil) or bot behaviour: guarded by the existing tests and the aim benchmark.
+- A large refactor: done in small pull requests, each with every test green.
+
+**Testing**
+
+- The existing suites unchanged and passing.
+- New unit tests on the authority API with two human soldiers in one process.
+- `bot_aim_bench.gd` results within ±15% of the previous ones.
+- A spike test confirming `OfflineMultiplayerPeer` behaviour (`is_server()`, `call_local`).
+
+**Completion criteria**
+
+- Single-player behaves as before.
+- No gameplay state is changed outside the authority.
+- Two local human soldiers can fight in a test.
+
+### Phase 3 — LAN hosting and lobby
+
+Status: planned
+
+**Objectives**
+
+- Host and join with `ENetMultiplayerPeer`.
+- LAN discovery (UDP query and reply) with a manual-address fallback.
+- Version and protocol check; a lobby with the player list, teams, kick, ready, and the host's match settings.
+- Disconnect handling in the lobby; LAN menus hidden in the browser.
+
+**Expected code areas**
+
+- New `net_session.gd`, `lan_discovery.gd`; menu and lobby screens in `hud.gd` (or a new `lobby_ui.gd`); settings for ports and player name.
+
+**Dependencies**
+
+- Phase 2 (the authority API that clients will call).
+
+**Risks**
+
+- Windows firewall prompts; broadcast blocked on some networks; several network cards.
+- Browser build accidentally starting networking.
+
+**Testing**
+
+- Loopback tests: host plus two clients in separate headless processes; discovery on one machine; a version mismatch refused; a client leaving the lobby; the host closing.
+- Manual: two Windows PCs on one router, firewall prompt accepted.
+
+**Completion criteria**
+
+- Two Windows PCs can find each other, join, see the same lobby, and leave cleanly.
+- A different game version is refused with a clear message.
+- The browser build is unchanged.
+
+### Phase 4 — Player synchronization
+
+Status: planned
+
+**Objectives**
+
+- Spawn every soldier on every machine (`MultiplayerSpawner` with a custom spawn function).
+- Replicate movement (owner-written, host-validated) with interpolation.
+- Replicate aim, crouch, weapon and animation state; show remote humans with the toon soldier body.
+
+**Expected code areas**
+
+- `player.gd` (a remote-view mode), `bot_model.gd` (driven by replicated state), the spawner and synchronizer setup, `arena_level.gd` spawn points.
+
+**Dependencies**
+
+- Phase 3.
+
+**Risks**
+
+- Jitter or rubber-banding; the host's movement validation rejecting valid moves (stairs, slopes).
+
+**Testing**
+
+- Loopback test: a scripted client walks a route (stairs included); the host's copy stays within 0.3 m; teleport attempts are refused.
+- Interpolation smoothness checked in screenshots or recordings.
+
+**Completion criteria**
+
+- Players see each other move, crouch, aim and switch weapons smoothly on a real LAN.
+
+### Phase 5 — Multiplayer combat
+
+Status: planned
+
+**Objectives**
+
+- Host-authoritative hitscan from client fire requests, with client-side prediction of effects and ammo.
+- Grenades and rockets simulated on the host; explosions as events; ammo, reload and pickup authority.
+- Health, death, respawn, kill feed and hit markers from host events.
+
+**Expected code areas**
+
+- `match_authority.gd`, `weapon.gd` (prediction and requests), `explosives.gd`, `grenade.gd`, `rocket.gd`, `pickup.gd`, `hud.gd`.
+
+**Dependencies**
+
+- Phase 4.
+
+**Risks**
+
+- Shots that look like hits but don't count (no lag compensation at first).
+- Duplicated or missing effects; double-counted kills.
+
+**Testing**
+
+- Loopback tests: client shoots host and host shoots client (exact damage, head and limb zones); a grenade over a wall; an empty magazine refused; the launcher pickup taken by one player only; a kill counted once on every machine.
+
+**Completion criteria**
+
+- Two players can fight a full match on a LAN with correct damage, kills and scores on both machines.
+
+### Phase 6 — Multiplayer bot integration
+
+Status: planned
+
+**Objectives**
+
+- Host-run bots fight humans from every peer.
+- 'Bots fill empty slots', and bots replace leaving players when enabled.
+- Bot shots through the shared host trace.
+
+**Expected code areas**
+
+- `skirmish.gd` / `match_authority.gd` (seats, teams), `bot.gd`, `bot_brain.gd` (targets on every peer).
+
+**Dependencies**
+
+- Phase 5.
+
+**Risks**
+
+- Host CPU with 8 humans plus bots; bots seeing and aiming at replicated positions correctly.
+
+**Testing**
+
+- Loopback 2v2 humans plus 3v3 bots to the score limit; the bots-only CI match still passes; host frame time measured.
+
+**Completion criteria**
+
+- A mixed human and bot LAN match plays to the end with sensible bot behaviour.
+
+### Phase 7 — Match results and local persistence
+
+Status: planned
+
+**Objectives**
+
+- The host sends each peer its own end-of-match line; each machine records it in its own profile.
+- LAN and abandoned-match statistics; the end screen with LAN results and XP.
+- What a host leaving counts for (owner decision).
+
+**Expected code areas**
+
+- `match_authority.gd` (reports), `profile_store.gd` / `profile.gd` (`lan_matches`, `abandoned`), `hud.gd` (end screen).
+
+**Dependencies**
+
+- Phases 1 and 5.
+
+**Risks**
+
+- Results applied twice, or lost when the host leaves at the end.
+
+**Testing**
+
+- Loopback: a finished match, XP equal to `Progression.xp_for_match()` on each peer; the host quitting mid-match; a client quitting; a profile write failure recovered.
+
+**Completion criteria**
+
+- Every human's local profile is updated exactly once, correctly, after every LAN match outcome.
+
+### Phase 8 — LAN stability and Windows release
+
+Status: planned
+
+**Objectives**
+
+- Soak and stress testing; timeout and bandwidth tuning; error messages.
+- Windows build with the version stamp, firewall guidance, a release checklist.
+- Decide the release channel (itch.io, a zip, or a launcher).
+
+**Expected code areas**
+
+- `ci.yml` (Windows export, the version stamp), `README.md`, a release guide; any fixes found.
+
+**Dependencies**
+
+- Phases 1 to 7.
+
+**Risks**
+
+- Problems only seen on real networks (Wi-Fi loss, sleep, firewalls); antivirus false positives on an unsigned exe.
+
+**Testing**
+
+- A 20-minute soak with bots and scripted clients; a manual 4 to 8 PC LAN session checklist; clean install on a fresh Windows PC; the browser single-player check.
+
+**Completion criteria**
+
+- A Windows release that strangers on one LAN can install, host, find, join and finish matches with, with no internet.
+
+## Reference: current game systems
+
+These describe the game as built at `420ecfe` and stay valid until the phases above
+change them.
+
+### Bot difficulty
 
 Bots differ only in skill (`game/scripts/bot_skill.gd`), never in health or damage.
 
@@ -72,7 +380,7 @@ life, at most one every 15 s). Short-range guns close in first: shotgun bots to 
 
 Still to come: pre-aiming corners.
 
-## Matches
+### Matches
 
 | Setting | Choices |
 |---|---|
@@ -88,7 +396,7 @@ Still to come: pre-aiming corners.
 - In CI, a bots-only 4v4 at Hard plays to the end. To 15 kills it takes about a
   minute of game time, and every bot gets around the arena.
 
-## How the bots work
+### How the bots work
 
 - **Navigation:** the arena bakes a navigation mesh from its collision when it loads;
   bots follow paths on it.
@@ -106,7 +414,7 @@ Still to come: pre-aiming corners.
 - **Respawns:** at its team's spawn point that is out of enemies' sight and furthest
   from them.
 
-## Known limits of the current build
+### Known limits of the current build
 
 - Bots don't use the raised platforms on purpose yet, don't jump, and don't pick up
   the launcher.
@@ -118,3 +426,6 @@ Still to come: pre-aiming corners.
 - The launcher, the range targets and some cover are still simple shapes.
 - The bots are toon soldiers with big helmeted heads; their hitboxes match that shape.
 - The Windows build doesn't yet stamp its version into `IronLine.exe`.
+- No multiplayer yet: LAN play is Phases 3 to 8.
+- When signed in, progression comes from the server (`account.gd`); Phase 1 removes
+  that.

@@ -23,13 +23,6 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/size/resizable=true
 
-[iron_line]
-
-; The API Worker's address, e.g. https://<api worker host>. Empty: offline (progress
-; stays on this device). Set at build time (CI variable IRON_LINE_API_URL); never
-; commit a real address.
-api_base_url=""
-
 [layer_names]
 
 3d_physics/layer_1="world"

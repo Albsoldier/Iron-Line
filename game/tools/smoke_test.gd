@@ -18,11 +18,10 @@ func _initialize() -> void:
 	# Use a separate settings file: never touch the player's own settings.
 	Settings.file = "user://test_smoke_settings.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))
-	# ...and the same for progress and the account.
+	# ...and the same for the profile (and its .tmp / .bak).
 	load("res://scripts/profile.gd").file = "user://test_smoke_profile.json"
-	load("res://scripts/account.gd").file = "user://test_smoke_account.cfg"
-	for f in [load("res://scripts/profile.gd").file, load("res://scripts/account.gd").file]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	for ext in ["", ".tmp", ".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(load("res://scripts/profile.gd").file + ext))
 	for file in DirAccess.get_files_at("res://scripts"):
 		if not file.ends_with(".gd"):
 			continue
