@@ -2,6 +2,8 @@
 ## CC0). Shows only the gun the soldier carries, colours the uniform by team, and
 ## picks the animation from what the soldier is doing: idle, aiming, running,
 ## crouching (Duck, held), or dying. The muzzle follows the visible gun.
+## Human players seen from outside (LAN) use pose_net(), which adds jumping, landing,
+## weapon changes, reloads and looking up and down.
 extends Node3D
 
 const SOLDIER := preload("res://models/characters/soldier.glb")
@@ -31,6 +33,11 @@ var _gun: MeshInstance3D
 var _playing := ""
 var _dead := false
 var _hit_left := 0.0
+var _skeleton: Skeleton3D
+var _look: Node  # LookBend: bends the torso and neck to show looking up or down
+var _weapon_id := ""
+var _land_left := 0.0
+var _was_on_floor := true
 
 static var _mats := {}
 
@@ -41,20 +48,16 @@ func build(team: int, weapon_id := "rifle") -> void:
 	_root.scale = Vector3.ONE * SCALE
 	add_child(_root)
 	_anim = _root.find_child("AnimationPlayer", true, false)
-	for loop_name in ["Idle", "Idle_Shoot", "Run", "Run_Gun"]:
+	for loop_name in ["Idle", "Idle_Shoot", "Run", "Run_Gun", "Jump_Idle"]:
 		var a := _anim.get_animation(ANIM + loop_name)
 		if a != null:
 			a.loop_mode = Animation.LOOP_LINEAR
 
-	var gun_name: String = GUN_MESHES.get(weapon_id, "AK")
 	var uniform: Dictionary = UNIFORMS.get(team, UNIFORMS[1])
 	for mi: MeshInstance3D in _root.find_children("*", "MeshInstance3D", true, false):
-		if String(mi.name) in ALL_GUNS:
-			mi.visible = String(mi.name) == gun_name
-			if mi.visible:
-				_gun = mi
-			continue
-		_tint(mi, uniform)
+		if String(mi.name) not in ALL_GUNS:
+			_tint(mi, uniform)
+	set_weapon(weapon_id)
 	for mi: MeshInstance3D in _root.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -63,6 +66,19 @@ func build(team: int, weapon_id := "rifle") -> void:
 	add_child(muzzle)
 	muzzle.position = Vector3(0.1, 1.25, -0.8)
 	_play("Idle")
+
+
+## Shows the gun for weapon `id` (weapon_data.gd) and hides the others.
+func set_weapon(id: String) -> void:
+	if id == _weapon_id:
+		return
+	_weapon_id = id
+	var gun_name: String = GUN_MESHES.get(id, "AK")
+	for mi: MeshInstance3D in _root.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name) in ALL_GUNS:
+			mi.visible = String(mi.name) == gun_name
+			if mi.visible:
+				_gun = mi
 
 
 ## Recolours the uniform (the "Character_Main" and "Pants" materials) for the team.
@@ -117,6 +133,68 @@ func pose(delta: float, aim_yaw: float, _aim_pitch: float, crouch: float, speed:
 	# Turn towards the aim (the animations hold the gun forward).
 	_root.rotation.y = PI + aim_yaw
 	_update_muzzle()
+
+
+## Poses a human player's body (LAN), from its replicated or simulated state:
+## {aim_yaw (relative to the body), pitch, crouch, speed, on_floor, aiming,
+##  weapon_id, reloading, switching}. Adds jumping and landing to pose(), shows the
+## current gun (hidden while switching, lowered while reloading) and bends the
+## torso and neck with the look pitch.
+func pose_net(delta: float, st: Dictionary) -> void:
+	if _dead:
+		return
+	set_weapon(String(st.get("weapon_id", "rifle")))
+	var on_floor: bool = st.get("on_floor", true)
+	if on_floor and not _was_on_floor:
+		_land_left = 0.25
+	_was_on_floor = on_floor
+	_land_left = maxf(_land_left - delta, 0.0)
+	var speed: float = st.get("speed", 0.0)
+	var aiming: bool = st.get("aiming", false) and not st.get("reloading", false)
+	if not on_floor:
+		_play("Jump_Idle", 0.12)
+		_anim.speed_scale = 1.0
+	elif _land_left > 0.0 and speed < 3.0:
+		_play("Jump_Land", 0.08)
+		_anim.speed_scale = 1.0
+	else:
+		pose(delta, float(st.get("aim_yaw", 0.0)), 0.0, float(st.get("crouch", 0.0)), speed, aiming)
+	_root.rotation.y = PI + float(st.get("aim_yaw", 0.0))
+	if _gun != null:
+		_gun.visible = not st.get("switching", false)
+	_bend(float(st.get("pitch", 0.0)) + (-0.35 if st.get("reloading", false) else 0.0))
+	_update_muzzle()
+
+
+## The current animation's name (tests).
+func playing() -> String:
+	return _playing
+
+
+func _bend(pitch: float) -> void:
+	if _look == null:
+		_skeleton = _root.find_children("*", "Skeleton3D", true, false)[0] if not _root.find_children("*", "Skeleton3D", true, false).is_empty() else null
+		if _skeleton == null:
+			return
+		_look = LookBend.new()
+		_skeleton.add_child(_look)
+	_look.pitch = clampf(pitch, -1.2, 1.2)
+
+
+## Bends the torso and neck after the animation has posed them, to show where the
+## soldier looks (up is positive).
+class LookBend extends SkeletonModifier3D:
+	var pitch := 0.0
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or absf(pitch) < 0.001:
+			return
+		for bone in [["Torso", 0.55], ["Neck", 0.45]]:
+			var i := sk.find_bone(bone[0])
+			if i >= 0:
+				var q := sk.get_bone_pose_rotation(i)
+				sk.set_bone_pose_rotation(i, q * Quaternion(Vector3.RIGHT, -pitch * float(bone[1])))
 
 
 ## The gun's tip: the corner of its bounds furthest along the aim.

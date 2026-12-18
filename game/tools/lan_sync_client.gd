@@ -1,0 +1,202 @@
+## A client process for lan_sync_test.gd: the real game, joined to the test's host by
+## address. It does what the host's test tells it (move, jump, turn, send bad
+## messages...) and reports what it sees. When the session ends it checks the match
+## was cleaned up and writes a result file.
+## Arguments (after --): --iron-line-port=N --name=A --result=path
+extends SceneTree
+
+const Settings := preload("res://scripts/settings.gd")
+const Profile := preload("res://scripts/profile.gd")
+const Ctl := preload("res://tools/lan_sync_ctl.gd")
+const NetMatch := preload("res://scripts/net_match.gd")
+
+var main
+var ctl
+var _name := "?"
+var _result_path := ""
+var _watch := {}  # id -> {until, max_y, min_y, airborne, anims, reloading, switching, weapons, max_step, last}
+var _done := false
+
+
+func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--name="):
+			_name = arg.get_slice("=", 1)
+		elif arg.begins_with("--result="):
+			_result_path = arg.get_slice("=", 1)
+	Settings.file = "user://test_sync_%s_settings.cfg" % _name
+	Profile.file = "user://test_sync_%s_profile.json" % _name
+	create_timer(170.0).timeout.connect(func() -> void: _finish({"error": "timed out"}))
+	_run.call_deferred()
+
+
+func _run() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	ctl = Ctl.new()
+	main.add_child(ctl)
+	ctl.handler = _act
+	for i in 10:
+		await process_frame
+	main.profile.name = _name
+	main.open_lan()
+	main.network.session_ended.connect(func(reason: String) -> void: _ended.call_deferred(reason))
+	main.lan_menu.join_address("127.0.0.1")
+	physics_frame.connect(_on_physics)
+
+
+func _player():
+	return main.player
+
+
+func _act(action: String, args: Array) -> void:
+	var p = _player()
+	var nm = main.net_match
+	match action:
+		"move":
+			p.scripted = true
+			p.move_input = Vector2(args[0], args[1])
+			p.sprint_held = args[2] if args.size() > 2 else false
+		"stop":
+			p.move_input = Vector2.ZERO
+			p.sprint_held = false
+		"jump":
+			p.scripted = true
+			p.jump_pressed = true
+		"crouch":
+			p.scripted = true
+			p.crouch_held = bool(args[0])
+		"turn":
+			p.rotation.y = float(args[0])
+			p.head.rotation.x = float(args[1])
+		"switch":
+			p.weapon.scripted = true
+			p.weapon.switch_to(int(args[0]))
+		"reload":
+			p.weapon.reload()
+		"nudge":
+			p.global_position += Vector3(float(args[0]), 0, 0)  # a wrong prediction
+		"watch":
+			_watch[int(args[0])] = {"until": Time.get_ticks_msec() + int(float(args[1]) * 1000.0), "max_y": -INF, "min_y": INF,
+					"airborne": false, "anims": [], "reloading": false, "switching": false, "weapons": [], "max_step": 0.0,
+					"last": null, "frames": 0}
+		"bad_commands":
+			# Wrong size, not numbers, out of range, a sequence far ahead, then a flood.
+			nm.send_commands(PackedFloat32Array([1, 2, 3]))
+			nm.send_commands(PackedFloat32Array([999999, NAN, 0, 0, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([999999, 50, -50, 0, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([999999, 0, -1, 99, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([nm._seq + 5000, 0, -1, 2, 0, 0, 0, 0]))
+			for i in 120:
+				var s: int = nm._seq + 1 + i
+				nm.send_commands(PackedFloat32Array([s, 0, -1, 2, 0, 0, 0, 0]))
+			nm._seq += 121
+			main.multiplayer.send_bytes(PackedByteArray([1, 2, 3]))  # raw junk
+		"impersonate":
+			# Pretend to be the host: move another player, remove the host's player.
+			var victim := int(args[0])
+			var far := Transform3D(Basis.IDENTITY, Vector3(0, 40, 0))
+			nm._teleport.rpc_id(1, victim, far)
+			nm._teleport.rpc_id(victim, victim, far)
+			nm._despawn.rpc_id(victim, 1)
+			nm._spawn_all.rpc_id(victim, [{"id": 4242, "name": "Fake", "team": 1, "xform": far, "weapon_id": "rifle"}])
+			nm._snap.rpc_id(victim, 1.0e9, PackedInt32Array([victim]), PackedInt32Array([1]),
+					PackedFloat32Array([0, 40, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0]))
+		"quit":
+			main.network.leave()
+			return
+	ctl.report.rpc_id(1, "state", _report())
+
+
+func _report() -> Dictionary:
+	var p = _player()
+	var nm = main.net_match
+	var out := {"name": _name, "id": main.multiplayer.get_unique_id(), "client_match": main.lan_client_match,
+			"authority": main.authority.is_authority, "skirmish": main.skirmish != null}
+	if nm == null:
+		return out
+	out.spawned = nm.spawned
+	out.pos = p.global_position
+	out.yaw = p.rotation.y
+	out.team = p.team
+	out.slot = p.arsenal.current
+	out.stats = nm.stats()
+	out.duplicates = nm.duplicate_spawns_ignored
+	var puppets := {}
+	for id in nm.puppets:
+		var pp = nm.puppets[id]
+		if not is_instance_valid(pp):
+			continue
+		var st: Dictionary = pp.shown
+		puppets[id] = {"name": pp.player_name, "team": pp.team, "pos": pp.global_position, "yaw": pp.rotation.y,
+				"pitch": st.get("pitch", 0.0), "crouch": st.get("crouch", 0.0), "weapon": st.get("weapon_id", ""),
+				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size()}
+	out.puppets = puppets
+	out.watch = {}
+	for id in _watch:
+		var w: Dictionary = _watch[id].duplicate()
+		w.erase("last")
+		var speeds: Array = w.get("speeds", []).duplicate()
+		speeds.sort()
+		w.p95 = speeds[int(speeds.size() * 0.95)] if not speeds.is_empty() else 0.0
+		w.erase("speeds")
+		out.watch[id] = w
+	return out
+
+
+func _on_physics() -> void:
+	var nm = main.net_match if main != null else null
+	if nm == null:
+		return
+	var t := Time.get_ticks_msec()
+	for id in _watch:
+		var w: Dictionary = _watch[id]
+		if t > int(w.until) or not nm.puppets.has(id):
+			continue
+		var pp = nm.puppets[id]
+		var st: Dictionary = pp.shown
+		var pos: Vector3 = pp.global_position
+		w.frames = int(w.frames) + 1
+		w.max_y = maxf(float(w.max_y), pos.y)
+		w.min_y = minf(float(w.min_y), pos.y)
+		if not st.get("on_floor", true):
+			w.airborne = true
+		if st.get("reloading", false):
+			w.reloading = true
+		if st.get("switching", false):
+			w.switching = true
+		var anim: String = pp.body.playing()
+		if anim not in w.anims:
+			w.anims.append(anim)
+		var wid := String(st.get("weapon_id", ""))
+		if wid != "" and wid not in w.weapons:
+			w.weapons.append(wid)
+		var dt := maxf(float(t - int(w.get("last_t", t))) / 1000.0, 1.0 / 60.0)
+		if w.last != null:
+			# Shown speed: distance over the real time between frames (a slow frame isn't a jump).
+			var v := Vector2(pos.x - w.last.x, pos.z - w.last.z).length() / dt
+			w.max_step = maxf(float(w.max_step), v)
+			if not w.has("speeds"):
+				w.speeds = []
+			w.speeds.append(v)
+		w.last = pos
+		w.last_t = t
+
+
+func _ended(reason: String) -> void:
+	for i in 5:
+		await process_frame
+	_finish({"name": _name, "ended_reason": reason, "client_match": main.lan_client_match, "net_match": main.net_match != null,
+			"mode": main.mode, "lan_open": main.lan_open, "authority": main.authority.is_authority,
+			"browse": main.lan_menu.view == "browse"})
+
+
+func _finish(result: Dictionary) -> void:
+	if _done:
+		return
+	_done = true
+	if _result_path != "":
+		var f := FileAccess.open(_result_path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(result))
+		f.close()
+	quit(0)

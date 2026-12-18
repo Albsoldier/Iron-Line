@@ -61,7 +61,9 @@ func _ready() -> void:
 	network.lobby.changed.connect(_on_lobby_changed)
 	network.lobby.notice.connect(_add_notice)
 	network.lobby.match_starting.connect(_on_match_starting)
-	network.lobby.match_finished.connect(func() -> void: _show("lobby"))
+	network.lobby.match_finished.connect(func() -> void:
+		if visible:
+			_show("lobby"))
 	network.discovery.games_changed.connect(func() -> void:
 		if view == "browse" and visible:
 			_fill_games())
@@ -117,7 +119,13 @@ func _on_match_starting(config: Dictionary) -> void:
 	if network.is_host():
 		main.start_lan_match(config)
 	else:
-		_show("match")
+		main.start_lan_client_match(config)
+
+
+## Shows the games list with a message (the session ended during a match).
+func show_reason(reason: String) -> void:
+	_show("browse")
+	_set_status(reason, true)
 
 
 func _add_notice(text: String) -> void:
@@ -328,7 +336,7 @@ func _build_lobby() -> void:
 	_text("Match settings" + ("" if host else " (chosen by the host)"), 20, INK)
 	_settings_rows(host)
 	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 15, DIM)
-	_text("For now a LAN match is played on the host's computer only: other players don't join the fight yet (that comes next).", 14, WARN)
+	_text("LAN matches: everyone moves together; shooting each other and bots arrive in the next updates.", 14, WARN)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	_box.add_child(bottom)

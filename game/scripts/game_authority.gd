@@ -42,6 +42,13 @@ const GRENADE_COOLDOWN := 0.9
 
 ## True on the machine that runs the simulation: always in single player.
 var is_authority := true
+## Shots and grenades allowed. Off in LAN matches until shooting is synchronised
+## (Phase 5); moving, switching weapons and reloading still work.
+var combat_enabled := true
+## Where a LAN client's requests go instead (switching weapons, reloading): a
+## callable (kind: String, soldier: Node, value) set by net_match.gd. The host
+## carries them out; the client never does.
+var request_sink := Callable()
 ## Registered soldiers (player.gd and bot.gd): their arsenals and health are run here.
 var soldiers: Array = []
 
@@ -91,6 +98,8 @@ func _physics_process(delta: float) -> void:
 ## report (a kill first, then a headshot), with `damage` totalled over the pellets.
 func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pellet_cone: float) -> Dictionary:
 	var refused := _check_shooter(shooter)
+	if refused == "" and not combat_enabled:
+		refused = "combat off"
 	if refused == "":
 		refused = shooter.arsenal.fire_blocker()
 	if refused == "" and origin.distance_to(shooter.eye_position()) > MAX_ORIGIN_ERROR:
@@ -132,12 +141,16 @@ func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pel
 
 
 func request_reload(soldier: Node) -> bool:
+	if _forward("reload", soldier, null):
+		return false
 	if _check_shooter(soldier) != "":
 		return false
 	return soldier.arsenal.start_reload()
 
 
 func request_switch(soldier: Node, index: int) -> bool:
+	if _forward("switch", soldier, index):
+		return false
 	if _check_shooter(soldier) != "":
 		return false
 	var arsenal = soldier.arsenal
@@ -149,7 +162,7 @@ func request_switch(soldier: Node, index: int) -> bool:
 
 ## A soldier throws a grenade from `from` at `velocity` (it aimed the throw itself).
 func request_grenade(thrower: Node, from: Vector3, velocity: Vector3) -> bool:
-	if _check_shooter(thrower) != "":
+	if _check_shooter(thrower) != "" or not combat_enabled:
 		return false
 	var arsenal = thrower.arsenal
 	if arsenal.grenades <= 0 or arsenal.throw_cooldown > 0.0:
@@ -170,6 +183,14 @@ func give_weapon(soldier: Node, id: String) -> bool:
 	if not is_authority or not soldier.is_alive() or not WeaponData.WEAPONS.has(id):
 		return false
 	soldier.arsenal.give(id)
+	return true
+
+
+## Not the authority but a request sink is set (a LAN client): pass the request on.
+func _forward(kind: String, soldier: Node, value) -> bool:
+	if is_authority or not request_sink.is_valid():
+		return false
+	request_sink.call(kind, soldier, value)
 	return true
 
 
