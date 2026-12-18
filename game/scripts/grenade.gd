@@ -31,28 +31,11 @@ func _ready() -> void:
 	shape.shape = sphere
 	add_child(shape)
 
-	var body := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.055
-	mesh.height = 0.12
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	body.mesh = mesh
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.26, 0.3, 0.2)
-	m.roughness = 0.7
-	body.material_override = m
-	add_child(body)
-	var lever := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.015, 0.05, 0.03)
-	lever.mesh = box
-	lever.position = Vector3(0.03, 0.05, 0)
-	var lm := StandardMaterial3D.new()
-	lm.albedo_color = Color(0.5, 0.5, 0.5)
-	lm.metallic = 0.6
-	lever.material_override = lm
-	add_child(lever)
+	# Quaternius's grenade (CC0), 12 cm tall.
+	var model: Node3D = load("res://models/props/grenade.glb").instantiate()
+	model.scale = Vector3.ONE * 0.5
+	model.position.y = -0.06
+	add_child(model)
 
 
 func _physics_process(delta: float) -> void:

@@ -54,7 +54,7 @@ func _ready() -> void:
 
 func _build() -> void:
 	var g := nav_region
-	LevelKit.block(g, Vector3(70, 1, 70), Vector3(0, -0.5, 0), LevelKit.grid_mat())
+	LevelKit.block(g, Vector3(70, 1, 70), Vector3(0, -0.5, 0), LevelKit.mat("ground"))
 	var wall := LevelKit.mat("concrete_dark")
 	for side in [-1.0, 1.0]:
 		LevelKit.block(g, Vector3(0.6, 4.0, 61.2), Vector3(side * (HALF + 0.3), 2.0, 0), wall)
@@ -103,6 +103,27 @@ func _build() -> void:
 	# Low parapets on the platforms
 	LevelKit.block(g, Vector3(4, 0.8, 0.2), Vector3(24, 2.4, -5.9), LevelKit.mat("metal"))
 	LevelKit.block(g, Vector3(4, 0.8, 0.2), Vector3(-24, 2.4, 5.9), LevelKit.mat("metal"))
+
+	# Props (cover too). Kept clear of the spawn points, the corners and the open
+	# lanes the tests use.
+	_prop("crate", Vector3(10, 0, -22), 1.9, 0.3)
+	_prop("crate", Vector3(11.3, 0, -21.2), 1.9, -0.2)
+	_prop("crate", Vector3(10.5, 0.7, -21.6), 1.9, 1.4)
+	_prop("generator", Vector3(-10, 0, -21), 2.4, 0.5)
+	_prop("barrels", Vector3(17, 0, 3), 2.4, 0.0)
+	_prop("barrels", Vector3(-8.5, 0, 26.5), 2.4, 1.2)
+	_prop("barrel", Vector3(3.5, 0, 27.5), 3.6, 0.0)
+	_prop("tent", Vector3(23.5, 0, 23.5), 4.0, -0.6, Color(0.42, 0.45, 0.3))
+	_prop("suv", Vector3(-20, 0, -18.5), 1.0, 1.2)
+	_prop("truck_flat", Vector3(25.5, 0, -20.5), 1.0, 0.1)
+	_prop("satellite_dish", Vector3(-27.5, 0, 8), 3.0, 1.0)
+
+
+func _prop(name: String, pos: Vector3, scale: float, yaw: float, tint := Color(0, 0, 0, 0)) -> void:
+	var body := LevelKit.prop(nav_region, name, pos, scale, yaw, tint)
+	var size: Vector3 = body.get_meta("size")
+	if size.y > 0.6:
+		_obstacles.append([pos + Vector3(0, size.y * 0.5, 0), size])
 
 
 func _cover(size: Vector3, pos: Vector3, material: Material) -> void:

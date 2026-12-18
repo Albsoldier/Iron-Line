@@ -1,6 +1,9 @@
-## Shot effects: bullet holes, dust, spark or blood puffs, tracers, muzzle flashes.
+## Shot effects: bullet holes, dust, spark or blood puffs, tracers, muzzle flashes,
+## explosions.
 ## Static helpers; bullet holes are capped so long sessions don't pile them up.
 extends RefCounted
+
+const Sfx := preload("res://scripts/sfx.gd")
 
 const MAX_HOLES := 96
 
@@ -16,6 +19,8 @@ static func impact(parent: Node, pos: Vector3, normal: Vector3, surface: String)
 	if surface != "target" and surface != "flesh":
 		_bullet_hole(parent, pos, normal)
 	_puff(parent, pos, normal, surface)
+	if surface == "metal":
+		Sfx.play_3d(parent, "impact", pos, -14.0, 0.15)
 
 
 static func _bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:

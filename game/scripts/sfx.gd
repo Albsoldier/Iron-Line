@@ -1,18 +1,19 @@
-## Sound effects, synthesised at startup so the first build needs no audio files.
-## Real recorded sounds can replace these later without changing the callers:
-## Sfx.play(node, "rifle").
+## Sound effects. A recording in sounds/<name>.ogg is used when there is one (Kenney,
+## CC0: footsteps, landing, being hurt, impacts); everything else is synthesised at
+## startup. Callers don't care which: Sfx.play(node, "rifle").
 extends RefCounted
 
 const RATE := 22050
 const NAMES := ["rifle", "pistol", "smg", "shotgun", "sniper", "launcher", "explosion", "throw", "pump", "bolt",
-		"dry", "reload", "equip", "hit", "kill", "headshot", "hurt"]
+		"dry", "reload", "equip", "hit", "kill", "headshot", "hurt", "step", "land", "impact"]
 
 static var _cache := {}
 
 
-static func stream(sound: String) -> AudioStreamWAV:
+static func stream(sound: String) -> AudioStream:
 	if not _cache.has(sound):
-		_cache[sound] = _make(sound)
+		var path := "res://sounds/%s.ogg" % sound
+		_cache[sound] = load(path) if ResourceLoader.exists(path) else _make(sound)
 	return _cache[sound]
 
 

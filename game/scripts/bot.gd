@@ -20,8 +20,8 @@ const CROUCH_SPEED := 1.8
 const ACCEL := 30.0
 const HEIGHT := 1.8
 const RADIUS := 0.35
-const EYE_STAND := 1.62
-const EYE_CROUCH := 1.05
+const EYE_STAND := 1.58
+const EYE_CROUCH := 1.2
 const REGEN_DELAY := 5.0
 const REGEN_RATE := 15.0
 const RELOAD_MULT := 1.15  # bots reload a little slower than the player
@@ -68,6 +68,7 @@ var _crouch := 0.0
 var _cooldown := 0.0
 var _reload_left := 0.0
 var _since_damage := 99.0
+var _step_distance := 0.0
 var _regen_carry := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
@@ -88,12 +89,13 @@ func _ready() -> void:
 	gun_stats = WeaponData.WEAPONS.get(weapon_id, WeaponData.WEAPONS.rifle)
 	mag = int(gun_stats.magazine)
 	model = BotModel.new()
-	model.build(team)
+	model.build(team, weapon_id)
 	add_child(model)
 
-	_hitboxes["limb"] = _hitbox("limb", Vector3(0.4, 0.9, 0.4))
-	_hitboxes["body"] = _hitbox("body", Vector3(0.44, 0.62, 0.44))
-	_hitboxes["head"] = _hitbox("head", Vector3(0.26, 0.28, 0.28))
+	# Sized to the toon soldier: short legs, a stocky body and a big helmeted head.
+	_hitboxes["limb"] = _hitbox("limb", Vector3(0.42, 0.66, 0.42))
+	_hitboxes["body"] = _hitbox("body", Vector3(0.5, 0.62, 0.46))
+	_hitboxes["head"] = _hitbox("head", Vector3(0.42, 0.42, 0.42))
 	_place_hitboxes()
 
 	nav = NavigationAgent3D.new()
@@ -139,11 +141,11 @@ func _hitbox(zone: String, size: Vector3) -> Area3D:
 
 
 func _place_hitboxes() -> void:
-	var drop := _crouch * 0.42
-	_hitboxes.limb.position.y = 0.45 - _crouch * 0.12
-	(_hitboxes.limb.get_child(0).shape as BoxShape3D).size.y = 0.9 - _crouch * 0.3
-	_hitboxes.body.position.y = 1.28 - drop
-	_hitboxes.head.position.y = 1.68 - drop
+	var drop := _crouch * 0.35
+	_hitboxes.limb.position.y = 0.33 - _crouch * 0.08
+	(_hitboxes.limb.get_child(0).shape as BoxShape3D).size.y = 0.66 - _crouch * 0.2
+	_hitboxes.body.position.y = 0.97 - drop
+	_hitboxes.head.position.y = 1.57 - drop
 
 
 # --- What other code asks of any soldier (the player answers the same) -----------
@@ -161,11 +163,11 @@ func eye_position() -> Vector3:
 
 
 func chest_position() -> Vector3:
-	return global_position + Vector3(0, 1.28 - _crouch * 0.42, 0)
+	return global_position + Vector3(0, 1.02 - _crouch * 0.35, 0)
 
 
 func head_position() -> Vector3:
-	return global_position + Vector3(0, 1.68 - _crouch * 0.42, 0)
+	return global_position + Vector3(0, 1.57 - _crouch * 0.35, 0)
 
 
 func crouch_amount() -> float:
@@ -186,6 +188,7 @@ func take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bo
 	_since_damage = 0.0
 	damaged.emit(amount, from, attacker)
 	brain.on_damaged(from, attacker)
+	model.hit_react()
 	if health == 0:
 		_die(attacker, zone == "head")
 		return true
@@ -310,10 +313,16 @@ func _physics_process(delta: float) -> void:
 	if hv.length() > 0.5 and not brain.is_fighting():
 		face = atan2(-hv.x, -hv.y)
 	rotation.y = lerp_angle(rotation.y, face, 1.0 - exp(-delta * 8.0))
-	model.pose(delta, wrapf(aim_yaw - rotation.y, -PI, PI), aim_pitch, _crouch, hv.length())
+	model.pose(delta, wrapf(aim_yaw - rotation.y, -PI, PI), aim_pitch, _crouch, hv.length(), brain.is_fighting())
 
 	_update_gun(delta)
 	_regen(delta)
+	# Footsteps you can hear: louder running, silent crouching.
+	if is_on_floor() and hv.length() > 0.8 and not crouching:
+		_step_distance += hv.length() * delta
+		if _step_distance > 2.0:
+			_step_distance = 0.0
+			Sfx.play_3d(get_parent(), "step", global_position, -6.0 if hv.length() > 3.0 else -14.0, 0.1)
 
 
 ## Swings the aim towards aim_target, no faster than this bot's turn speed.

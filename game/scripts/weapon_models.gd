@@ -1,14 +1,38 @@
-## First-person weapon models, built from simple shapes until real models arrive.
+## First-person weapon models. The rifle, SMG, shotgun, sniper rifle and pistol are
+## Quaternius's Ultimate Gun Pack (CC0, models/weapons/*.obj); the launcher is still
+## built from simple shapes.
 ## Each model's origin is the receiver; its sight line (the rifle's optic centre, the
 ## pistol's sight tops) sits at the height that weapon_data.gd's `aim_pos` puts at
 ## the centre of the screen.
 ## The muzzle position is stored as the "muzzle" meta.
 extends RefCounted
 
+const ViewmodelArms := preload("res://scripts/viewmodel_arms.gd")
+
 static var _materials := {}
 
+## Imported models (model units, barrel along +X): file scale, the grip point placed
+## at the model's origin, the height of the sight line, and the muzzle.
+const IMPORTED := {
+	"rifle": {"scale": 0.165, "grip": Vector2(0.2, 0.45), "sight_y": 0.98, "muzzle": Vector2(3.6, 0.7)},
+	"smg": {"scale": 0.165, "grip": Vector2(0.5, 0.2), "sight_y": 1.02, "muzzle": Vector2(2.27, 0.45)},
+	"shotgun": {"scale": 0.165, "grip": Vector2(0.4, 0.05), "sight_y": 0.42, "muzzle": Vector2(3.8, 0.2)},
+	"sniper": {"scale": 0.165, "grip": Vector2(0.6, 0.2), "sight_y": 0.6, "muzzle": Vector2(5.25, 0.3)},
+	"pistol": {"scale": 0.13, "grip": Vector2(0.3, 0.35), "sight_y": 0.75, "muzzle": Vector2(1.48, 0.6)},
+}
 
-static func build(id: String) -> Node3D:
+
+## The first-person model of weapon `id`; with_arms adds the player's hands holding it.
+static func build(id: String, with_arms := false) -> Node3D:
+	var m := _build(id)
+	if with_arms:
+		ViewmodelArms.add_to(m, id)
+	return m
+
+
+static func _build(id: String) -> Node3D:
+	if IMPORTED.has(id) and ResourceLoader.exists("res://models/weapons/%s.obj" % id):
+		return _imported(id)
 	match id:
 		"pistol":
 			return _pistol()
@@ -21,6 +45,45 @@ static func build(id: String) -> Node3D:
 		"launcher":
 			return _launcher()
 	return _rifle()
+
+
+## A model from the gun pack, turned to point along -Z with its grip at the origin.
+## Meta: "muzzle" (Vector3) and "sight_height" (the sight line above the origin).
+static func _imported(id: String) -> Node3D:
+	var info: Dictionary = IMPORTED[id]
+	var s: float = info.scale
+	var grip: Vector2 = info.grip
+	var m := Node3D.new()
+	m.name = id.capitalize()
+	var mi := MeshInstance3D.new()
+	mi.mesh = load("res://models/weapons/%s.obj" % id)
+	_fix_colours(mi)
+	var basis := Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * s)  # +X becomes -Z
+	mi.transform = Transform3D(basis, -(basis * Vector3(grip.x, grip.y, 0.0)))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_child(mi)
+	var muzzle: Vector2 = info.muzzle
+	m.set_meta("muzzle", basis * Vector3(muzzle.x - grip.x, muzzle.y - grip.y, 0.0))
+	m.set_meta("sight_height", (float(info.sight_y) - grip.y) * s)
+	return m
+
+
+## The pack's .mtl colours are linear values; Godot reads material colours as sRGB,
+## which made every gun nearly black. Convert them (cached per material).
+static var _fixed := {}
+
+static func _fix_colours(mi: MeshInstance3D) -> void:
+	for i in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+		if mat == null:
+			continue
+		if not _fixed.has(mat):
+			var m := mat.duplicate() as BaseMaterial3D
+			m.albedo_color = mat.albedo_color.linear_to_srgb()
+			m.roughness = 0.75
+			m.metallic = 0.0
+			_fixed[mat] = m
+		mi.set_surface_override_material(i, _fixed[mat])
 
 
 static func _rifle() -> Node3D:

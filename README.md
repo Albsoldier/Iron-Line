@@ -4,7 +4,9 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 4A, weapons.** From the main menu, pick:
+**Status: Phase 4B, art and sound.** Bots are animated toon soldiers, the guns are
+real models held in your gloved hands, and the arena has textures and props: all CC0, listed in
+[CREDITS.md](CREDITS.md). From the main menu, pick:
 
 - **Training ground:** a shooting range and a movement course (crates, a crawl
   tunnel, a ramp, stairs), with every weapon and unlimited ammo.
@@ -22,7 +24,7 @@ and in the browser.
   regenerates after 5 seconds without damage. The match ends at the score limit or
   when time is up, with the final scoreboard.
 
-Real art and sound, accounts and LAN play come next: see
+Accounts, cloud saves and LAN play come next: see
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Weapons

@@ -40,7 +40,8 @@ func _run() -> void:
 	_settings_round_trip()
 	_weapon_data()
 	for sound in Sfx.NAMES:
-		_check(Sfx.stream(sound).data.size() > 400, "sound '%s' is generated" % sound)
+		var st: AudioStream = Sfx.stream(sound)
+		_check(st != null and st.get_length() > 0.02, "sound '%s' loads (%.2f s)" % [sound, st.get_length() if st else 0.0])
 
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
