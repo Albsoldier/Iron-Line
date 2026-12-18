@@ -4,8 +4,12 @@
 ## lets a page lock the mouse pointer).
 ##
 ## Every mode runs through a gameplay authority (game_authority.gd), as a LAN host
-## will; combat_presenter.gd shows its effects, and local_input.gd drives this
+## does; combat_presenter.gd shows its effects, and local_input.gd drives this
 ## computer's player.
+##
+## LAN (desktop only): the LAN screen (lan_menu.gd) and session (network_manager.gd)
+## are created the first time they're opened. A LAN host builds its match from the
+## lobby's approved settings; a LAN client never builds a match of its own.
 extends Node3D
 
 const Settings := preload("res://scripts/settings.gd")
@@ -46,6 +50,13 @@ var started := false
 var _had_capture := false
 var _capture_wait := 0.0
 
+## LAN: the session and its screen (null until first opened), whether the LAN screen
+## is showing, and the settings of the LAN match being played (host).
+var network
+var lan_menu
+var lan_open := false
+var _lan_match := {}
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -68,6 +79,9 @@ func _ready() -> void:
 
 ## Builds a mode from scratch: "range" (training ground) or "arena" (bots).
 func load_mode(new_mode: String, new_difficulty := "") -> void:
+	if network != null and network.is_client():
+		push_error("A LAN client doesn't run matches: the host does.")
+		return
 	if new_difficulty != "":
 		difficulty = new_difficulty
 	mode = new_mode
@@ -79,6 +93,8 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 
 	authority = GameAuthority.new()
 	authority.name = "Authority"
+	# Single player and a LAN host run the simulation; a LAN client never does.
+	authority.is_authority = network == null or not network.is_client()
 	authority.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(authority)
 
@@ -97,7 +113,8 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
-	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(match_settings.primary)
+	var arena_settings: Dictionary = _lan_match if not _lan_match.is_empty() else match_settings
+	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(arena_settings.primary)
 	player.camo = profile.worn_camo()
 	add_child(player)
 	var input := LocalInput.new()
@@ -106,11 +123,11 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 	player.weapon.infinite_reserve = mode == "range"
 
 	if mode == "arena":
-		match_settings.difficulty = difficulty
+		arena_settings.difficulty = difficulty
 		skirmish = Skirmish.new()
 		skirmish.name = "Skirmish"
 		skirmish.process_mode = Node.PROCESS_MODE_PAUSABLE
-		skirmish.setup(level, player, match_settings)
+		skirmish.setup(level, player, arena_settings)
 		add_child(skirmish)
 		skirmish.match_over.connect(_on_match_over)
 	hud.bind(player, skirmish)
@@ -120,6 +137,7 @@ func load_mode(new_mode: String, new_difficulty := "") -> void:
 ## From the menu: play a mode (rebuilt fresh) at a difficulty. The arena uses the
 ## current match settings.
 func play(new_mode: String, new_difficulty: String) -> void:
+	_lan_match = {}
 	Settings.difficulty = new_difficulty
 	load_mode(new_mode, new_difficulty)
 	start_playing()
@@ -145,6 +163,8 @@ func _on_match_over(_result: Dictionary) -> void:
 	if skirmish.settings.player_plays:
 		last_match_progress = record_match(skirmish.player_match_report())
 		hud.show_progress(last_match_progress)
+	if lan_match_running():
+		network.lobby.end_match()  # everyone back to the lobby
 
 
 ## Counts a finished match in this computer's profile and saves it.
@@ -160,7 +180,85 @@ func record_match(report: Dictionary) -> Dictionary:
 
 func back_to_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if network != null and network.is_online():
+		# A LAN host leaving its match goes back to its lobby, with everyone else.
+		if lan_match_running():
+			network.lobby.end_match()
+		_lan_match = {}
+		open_lan()
+		return
 	_set_state("start")
+
+
+## "Play again" on the end screen: the same match, or a new LAN match from the lobby.
+func play_again() -> void:
+	if network != null and network.is_host():
+		var why: String = network.lobby.start_match()
+		if why != "":
+			open_lan()
+		return
+	play_match(match_settings)
+
+
+# --- LAN ------------------------------------------------------------------------------
+
+## LAN play needs the desktop build (the browser can't open UDP sockets).
+func lan_available() -> bool:
+	return load("res://scripts/network_manager.gd").is_supported()
+
+
+## Shows the LAN screen: find or host games, or the lobby if in one.
+func open_lan() -> void:
+	if not lan_available():
+		return
+	if network == null:
+		network = load("res://scripts/network_manager.gd").new()
+		add_child(network)
+		network.status_changed.connect(func(_s: int) -> void:
+			# A LAN client is never the gameplay authority, even for the paused
+			# training ground behind the menu.
+			if authority != null and is_instance_valid(authority):
+				authority.is_authority = not network.is_client())
+		lan_menu = load("res://scripts/lan_menu.gd").new()
+		lan_menu.name = "LanMenu"
+		lan_menu.main = self
+		lan_menu.network = network
+		add_child(lan_menu)
+	lan_open = true
+	_set_state("lan")
+	lan_menu.open()
+
+
+## Back to the main menu from the LAN screen (only when not in a lobby).
+func close_lan() -> void:
+	if network != null and network.is_online():
+		network.leave()
+	if lan_menu != null:
+		lan_menu.close()
+	lan_open = false
+	_lan_match = {}
+	_set_state("start")
+
+
+## True while this computer is hosting a running LAN match.
+func lan_match_running() -> bool:
+	return network != null and network.is_host() and network.lobby.in_match() and not _lan_match.is_empty()
+
+
+## The host starts the match the lobby approved: its own player plus bots (other
+## players don't join the fight yet). Clients never call this.
+func start_lan_match(config: Dictionary) -> void:
+	if network == null or not network.is_host():
+		return
+	var m := MatchSettings.sanitize(config.get("match_settings", {}))
+	m.player_plays = true
+	m.primary = match_settings.primary if profile.has_unlock("weapon", match_settings.primary) else "rifle"
+	_lan_match = m
+	if lan_menu != null:
+		lan_menu.close()
+	lan_open = false
+	load_mode("arena", m.difficulty)
+	start_playing()
 
 
 func _build_environment() -> void:
@@ -219,6 +317,9 @@ func quit_game() -> void:
 
 
 func _set_state(state: String) -> void:
+	if state != "lan" and lan_open and lan_menu != null:
+		lan_menu.close()
+		lan_open = false
 	playing = state == "playing"
 	if player != null:
 		player.input_enabled = playing
@@ -227,7 +328,7 @@ func _set_state(state: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hud.is_end_screen_open():
+	if hud.is_end_screen_open() or lan_open:
 		return
 	if hud.is_profile_open():
 		if event.is_action_pressed("pause"):

@@ -79,10 +79,12 @@ func _no_networking_in_gameplay() -> void:
 	var found := []
 	var re := RegEx.create_from_string("\\b(multiplayer|rpc|rpc_id|ENetMultiplayerPeer|MultiplayerPeer|MultiplayerSpawner|MultiplayerSynchronizer|PacketPeerUDP|StreamPeerTCP|HTTPRequest|HTTPClient|WebSocketPeer)\\b|@rpc")
 	var texts := _script_texts()
+	# Networking lives only in the LAN session, discovery, lobby and its screen.
+	var network_files := ["network_manager.gd", "lan_discovery.gd", "lan_lobby.gd", "lan_menu.gd"]
 	for f in texts:
-		if re.search(texts[f]) != null:
+		if f not in network_files and re.search(texts[f]) != null:
 			found.append(f)
-	_check(found.is_empty(), "no gameplay script uses networking (%s)" % ", ".join(found))
+	_check(found.is_empty(), "no gameplay script uses networking: only the LAN files do (%s)" % ", ".join(found))
 	var reads_input := []
 	for f in ["player.gd", "weapon.gd", "bot.gd", "bot_brain.gd", "game_authority.gd", "arsenal.gd", "skirmish.gd"]:
 		if texts[f].contains("Input.is_action") or texts[f].contains("Input.get_vector"):

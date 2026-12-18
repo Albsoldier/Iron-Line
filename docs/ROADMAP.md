@@ -167,7 +167,12 @@ fighting and the `OfflineMultiplayerPeer` check. The match authority stays in
 
 ### Phase 3 — LAN hosting and lobby
 
-Status: planned
+Status: **built, awaiting review** (branch `claude/phase-3-lan-lobby`). Built:
+`network_manager.gd`, `lan_discovery.gd`, `lan_lobby.gd`, `lan_menu.gd`; ports 7777 and
+7778 (owner's choice); host-only settings and match start; version check; tests
+`lan_test.gd` and `lan_process_test.gd`. Not built: kick and "ready". Not tested: two
+real Windows PCs. The host's match is still its own, with bots; remote players join the
+fight in Phases 4 and 5.
 
 **Objectives**
 
@@ -202,7 +207,7 @@ Status: planned
 
 ### Phase 4 — Player synchronization
 
-Status: planned
+Status: next (needs approval)
 
 **Objectives**
 

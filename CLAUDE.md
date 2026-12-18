@@ -32,6 +32,8 @@ status: `docs/ROADMAP.md`.
   - the same for `progress_test.gd` (`progress test passed`),
     `profile_store_test.gd` (`profile store test passed`) and `authority_test.gd`
     (`authority test passed`);
+  - `lan_test.gd` (`lan test passed`) and `lan_process_test.gd` (`lan process test
+    passed`), without `--fixed-fps`;
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -43,7 +45,16 @@ status: `docs/ROADMAP.md`.
   and keep each level more dangerous than the one below.
 - **Check visuals** with `tools/screenshot.gd` (see its header) when changing what the
   game looks like.
-- **Browser:** keep it working. LAN play is Windows only.
+- **Browser:** keep it working. LAN play is Windows only: the LAN button is hidden in the
+  browser and `network_manager.gd` refuses to start there. Never load the LAN scripts
+  from code that runs in the browser before checking `NetworkManager.is_supported()`.
+- **LAN:** networking code lives only in `network_manager.gd`, `lan_discovery.gd`,
+  `lan_lobby.gd` and `lan_menu.gd` (the authority test checks this). The host (peer 1)
+  owns the lobby and is the only gameplay authority; host-to-client messages are
+  `@rpc("authority")`; anything a client sends is validated on the host. Ports: 7777
+  (game) and 7778 (discovery). Bump `LanLobby.PROTOCOL` when lobby or game messages
+  change incompatibly. Run `lan_test.gd` and `lan_process_test.gd` after LAN changes
+  (no `--fixed-fps`: they use real time).
 - **Gameplay authority:** every change to gameplay state goes through
   `game_authority.gd`. Soldiers and weapons *request* actions (`request_fire`,
   `request_reload`, `request_switch`, `request_grenade`, `give_weapon`); damage goes

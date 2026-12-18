@@ -4,7 +4,7 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: offline-first, Phase 2 (shared gameplay authority) of [docs/ROADMAP.md](docs/ROADMAP.md).**
+**Status: offline-first, Phase 3 (LAN hosting and lobby) of [docs/ROADMAP.md](docs/ROADMAP.md).**
 Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
@@ -72,6 +72,36 @@ grenades at where they last saw you.
 
 Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 
+## LAN games (Windows)
+
+**LAN game** on the main menu (not in the browser) opens the LAN screen:
+
+- **Host a game:** opens your lobby. You choose the mode, map, team size or bot count,
+  bot skill, time limit and score limit; only the host can change them. Others see the
+  same lobby, with who is in it, who hosts, and how many places are left.
+- **Games on your network:** found automatically. Pick one and press **Join**.
+- **Join by address:** type the host's IP address (shown in the host's lobby), like
+  `192.168.1.20`, or `192.168.1.20:7777` for another port.
+- **Start match** (host only): for now the match runs on the host's computer only, with
+  bots in the other places. Other players see "match running" and come back to the
+  lobby when it ends. Playing together arrives in the next phases.
+
+| Port | Used for |
+|---|---|
+| 7777/udp | the game (ENet) |
+| 7778/udp | finding games on the network |
+
+Both can be changed when starting the game:
+`IronLine.exe -- --iron-line-port=7777 --iron-line-discovery-port=7778`.
+
+**Windows Firewall:** the first time you host, Windows asks whether Iron Line may use the
+network. Allow it on **private networks**, or others can't find or join your game. If a
+game doesn't appear in the list, check that, check that both PCs are on the same
+network (guest Wi-Fi often blocks this), or join by address. Both players need the same
+game version; a different version is refused with a message.
+
+No internet, account or server is needed. Each computer keeps its own profile.
+
 ## Progress and saves
 
 - **XP** for every match you finish: 10 a kill, 5 more for a headshot kill, and 60 for
@@ -119,6 +149,9 @@ game tells you when that happens.
 | `game/tools/progress_test.gd` | headless test of progression and unlocks (CI) |
 | `game/tools/profile_store_test.gd` | headless test of local saves: migration, damaged files, backups (CI) |
 | `game/tools/authority_test.gd` | headless test of the gameplay authority: validation, bots, two humans in one match (CI) |
+| `game/scripts/network_manager.gd`, `lan_discovery.gd`, `lan_lobby.gd`, `lan_menu.gd` | LAN: the ENet session, finding games, the lobby, and its screens |
+| `game/tools/lan_test.gd` | headless LAN test: host, clients, lobby, settings, discovery on 127.0.0.1 (CI) |
+| `game/tools/lan_process_test.gd` | LAN test with a second Godot process as the client (CI) |
 | `game/scripts/game_authority.gd` | decides all combat: shots, reloads, grenades, damage, deaths, respawns (single player now, the LAN host later) |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
 | `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
@@ -155,6 +188,14 @@ godot --headless --path game --fixed-fps 60 --script res://tools/profile_store_t
 
 ```bash
 godot --headless --path game --fixed-fps 60 --script res://tools/authority_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_process_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes

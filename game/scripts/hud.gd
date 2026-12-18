@@ -185,6 +185,11 @@ func _build_menu(root: Control) -> void:
 	training.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var prof := _menu_button(top, "Profile", func() -> void: open_profile())
 	prof.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# LAN play: desktop only (the browser can't open UDP sockets).
+	var lan := _menu_button(top, "LAN game", func() -> void: main.open_lan())
+	lan.name = "LanButton"
+	lan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lan.visible = main != null and main.lan_available()
 
 	var match_title := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
 	match_title.text = "Arena match  ·  Compound"
@@ -240,7 +245,7 @@ func _build_end_panel(root: Control) -> void:
 	_end_progress = _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
 	_end_progress.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
 	_end_grid = _score_grid(box)
-	_menu_button(box, "Play again", func() -> void: main.play_match(main.match_settings))
+	_menu_button(box, "Play again", func() -> void: main.play_again())
 	_menu_button(box, "Main menu", func() -> void: main.back_to_menu())
 
 

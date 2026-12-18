@@ -14,6 +14,36 @@ How to read this document:
 
 ---
 
+## Built in Phase 3 (connection and lobby)
+
+What exists now, and where it differs from the plan below:
+
+| Part | File | Notes |
+|---|---|---|
+| Session | `scripts/network_manager.gd` | `host()`, `join()`, `leave()`, `drop_peer()`; status OFFLINE / HOSTING / CONNECTING / CONNECTED; 6 s join timeout; ENet peer timeout 5 s; refuses to run in the browser (`is_supported()`) |
+| Discovery | `scripts/lan_discovery.gd` | query and reply as in section 5, on port 7778; queries go to `255.255.255.255`, each local /24 broadcast address and `127.0.0.1`; listings expire after 4 s |
+| Lobby | `scripts/lan_lobby.gd` | hello with game, protocol (1) and version; host-owned state sent by `@rpc("authority")`; settings validated on the host; clients' requests refused; host-only match start |
+| Screens | `scripts/lan_menu.gd` | games list, join by address, lobby, "match running" for clients; LAN button in the main menu (hidden in the browser) |
+
+- **Ports:** 7777 (game) and 7778 (discovery), not 27615/27616.
+- **Kick and "ready":** not built yet.
+- **Match start:** the host plays the match on its own computer, with bots in every other
+  place; clients get the approved configuration and wait in the lobby until it ends.
+  Remote players join the fight from Phase 4 (spawning and movement) and Phase 5 (combat).
+- **Clients never run a match:** `main.gd` refuses to build one on a client and turns
+  the gameplay authority off while connected as a client.
+- **Tests:** `tools/lan_test.gd` (one process, several multiplayer branches, real ENet
+  and UDP on 127.0.0.1) and `tools/lan_process_test.gd` (a second Godot process).
+  Two real Windows PCs: not tested yet.
+
+### Windows Firewall
+
+The first time a Windows PC hosts, Windows asks whether Iron Line may use the network.
+Allow it on **private networks**, or other computers can't find or join the game.
+Clients only need outgoing traffic, which Windows allows by default. If a game isn't
+found, check the firewall on the host and that both PCs are on the same network, or
+join by address. Guest Wi-Fi often blocks traffic between devices.
+
 ## 1. Goals and limits
 
 - Any player can host from inside the game. Others on the same local network find it
@@ -42,8 +72,8 @@ How to read this document:
 | Discovery | `PacketPeerUDP` | `set_broadcast_enabled(true)`, `set_dest_address("255.255.255.255", port)` |
 | Single-player | `OfflineMultiplayerPeer` | Godot's default peer; *assumption:* `multiplayer.is_server()` is true and `get_unique_id()` is 1 with it |
 
-Ports (recommendation): game `27615/udp`, discovery `27616/udp`. Both configurable in
-settings.
+Ports (owner's choice, Phase 3): game `7777/udp`, discovery `7778/udp`. Both can be
+changed with command-line arguments (`-- --iron-line-port=N --iron-line-discovery-port=N`).
 
 *Assumption:* Windows Defender Firewall prompts the first time the game listens. The
 player has to allow private networks, or neither host nor discovery works. Check it on
@@ -94,7 +124,7 @@ a clean Windows PC in Phase 3, and add a hint in the lobby when no host is found
 ### 4.2 Joining (client)
 
 1. **Join game** lists hosts found by discovery (section 5), plus an **address** field
-   (`192.168.1.20` or `192.168.1.20:27615`).
+   (`192.168.1.20` or `192.168.1.20:7777`).
 2. `NetSession.join(address, port)`: `create_client()`, with a 5 s timeout. The
    `connection_failed` signal or the timeout shows a clear message.
 3. On `connected_to_server`, the client sends `hello` through
@@ -124,9 +154,9 @@ lobby = { host_name, match_settings, started: bool,
 alone on computers with several network cards.
 
 - **Client:** every second while the Join screen is open, broadcasts
-  `IRONLINE_DISCOVER v1` to `255.255.255.255:27616`, and also to each interface's
+  `IRONLINE_DISCOVER v1` to `255.255.255.255:7778`, and also to each interface's
   subnet broadcast address (`IP.get_local_interfaces()`).
-- **Host:** a `PacketPeerUDP` bound to `27616` answers each query with a JSON packet,
+- **Host:** a `PacketPeerUDP` bound to `7778` answers each query with a JSON packet,
   sent to the sender's address: `{game, version, protocol, name, mode, map,
   players, max_players, port, started}`.
 - **Client:** lists replies by address. An entry disappears after 4 s without a
