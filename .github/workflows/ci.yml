@@ -64,6 +64,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " bots.log; then exit 1; fi
           grep -q "bot test passed" bots.log
 
+      - name: Weapons test
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/weapons_test.gd 2>&1 | tee weapons.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " weapons.log; then exit 1; fi
+          grep -q "weapons test passed" weapons.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail

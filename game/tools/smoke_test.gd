@@ -99,8 +99,8 @@ func _weapon_data() -> void:
 	_check(is_equal_approx(WeaponData.damage_at(rifle, 5.0), 28.0), "rifle does full damage up close")
 	_check(is_equal_approx(WeaponData.damage_at(rifle, 500.0), 28.0 * 0.7), "rifle damage falls off at long range")
 	_check(WeaponData.zone_mult(rifle, "head") == 2.0, "headshots do double damage")
-	for id in WeaponData.LOADOUT:
-		_check(WeaponData.WEAPONS.has(id), "loadout weapon '%s' has stats" % id)
+	for id in WeaponData.RANGE_LOADOUT:
+		_check(WeaponData.WEAPONS.has(id), "training-ground weapon '%s' has stats" % id)
 
 
 func _movement(p, level) -> void:
@@ -172,7 +172,7 @@ func _movement(p, level) -> void:
 
 func _shooting(p, w, level) -> void:
 	_place(p, level.spawn_point)
-	await _frames(10)
+	await _frames(40)  # the respawn above re-issued the weapons: let the rifle come up
 	w.spread_scale = 0.0
 	var target = _target_at(level, Vector3(0, 0, -10))
 	_check(target != null, "a target stands 10 m down the centre lane")
@@ -251,7 +251,7 @@ func _shooting(p, w, level) -> void:
 
 func _weapons(p, w, level) -> void:
 	_place(p, level.spawn_point)
-	w.switch_to(1)
+	w.switch_to(w.slot_index("pistol"))
 	_check(w.weapon_id() == "pistol" and w.is_switching(), "switches to the pistol")
 	await _frames(25)
 	_check(not w.is_switching(), "the pistol is ready after its equip time")

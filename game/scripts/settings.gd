@@ -92,6 +92,11 @@ static func ensure_input_map() -> void:
 	_bind("weapon_prev", [_mouse(MOUSE_BUTTON_WHEEL_UP)])
 	_bind("weapon_1", [_key(KEY_1)])
 	_bind("weapon_2", [_key(KEY_2)])
+	_bind("weapon_3", [_key(KEY_3)])
+	_bind("weapon_4", [_key(KEY_4)])
+	_bind("weapon_5", [_key(KEY_5)])
+	_bind("weapon_6", [_key(KEY_6)])
+	_bind("grenade", [_key(KEY_G), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _button(JOY_BUTTON_START)])
 	_bind("scoreboard", [_key(KEY_TAB), _button(JOY_BUTTON_BACK)])
 

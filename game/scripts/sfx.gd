@@ -4,7 +4,8 @@
 extends RefCounted
 
 const RATE := 22050
-const NAMES := ["rifle", "pistol", "dry", "reload", "equip", "hit", "kill", "headshot", "hurt"]
+const NAMES := ["rifle", "pistol", "smg", "shotgun", "sniper", "launcher", "explosion", "throw", "pump", "bolt",
+		"dry", "reload", "equip", "hit", "kill", "headshot", "hurt"]
 
 static var _cache := {}
 
@@ -49,6 +50,22 @@ static func _make(sound: String) -> AudioStreamWAV:
 			return _gunshot(0.42, 70.0, 0.55, 0.06)
 		"pistol":
 			return _gunshot(0.3, 110.0, 0.35, 0.12)
+		"smg":
+			return _gunshot(0.26, 95.0, 0.35, 0.18)
+		"shotgun":
+			return _gunshot(0.7, 52.0, 0.9, -0.1)
+		"sniper":
+			return _gunshot(0.95, 60.0, 0.8, 0.25)
+		"launcher":
+			return _whoosh(0.9, 0.35)
+		"explosion":
+			return _boom(1.6)
+		"throw":
+			return _whoosh(0.3, 0.9)
+		"pump":
+			return _clicks([0.0, 0.16], 900.0, 0.3)
+		"bolt":
+			return _clicks([0.0, 0.2, 0.32], 1300.0, 0.45)
 		"dry":
 			return _clicks([0.0], 2600.0, 0.05)
 		"reload":
@@ -86,6 +103,46 @@ static func _gunshot(length: float, thump_hz: float, thump_level: float, brightn
 		v += sin(phase) * exp(-t * 16.0) * thump_level
 		v += tail * exp(-t * 7.0) * 0.6
 		samples[i] = v
+	return _encode(samples)
+
+
+## Rushing air, rising then fading (a rocket leaving the tube, a throw).
+static func _whoosh(length: float, attack: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(length * 1000.0)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var k := t / length
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.08 + 0.25 * k)
+		var env := minf(k / attack, 1.0) * (1.0 - k)
+		samples[i] = lp * env * 2.2
+	return _encode(samples)
+
+
+## A deep blast with a long rumbling tail.
+static func _boom(length: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lp := 0.0
+	var rumble := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		lp += (noise - lp) * 0.3
+		rumble += (noise - rumble) * 0.02
+		phase += TAU * (45.0 * (1.0 + exp(-t * 8.0))) / RATE
+		var v := lp * exp(-t * 14.0)
+		v += sin(phase) * exp(-t * 4.0) * 0.8
+		v += rumble * exp(-t * 2.2) * 3.0
+		samples[i] = v * 0.8
 	return _encode(samples)
 
 

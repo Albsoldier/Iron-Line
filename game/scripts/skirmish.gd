@@ -18,6 +18,8 @@ const BOT_RESPAWN := 4.0
 const GUN_NOISE := 70.0
 const CALLOUT_RANGE := 35.0
 const NAMES := ["Viper", "Hawk", "Bishop", "Raven", "Saber", "Ghost", "Mako", "Atlas", "Kodiak", "Falcon"]
+## The bots' guns, by bot number: mostly rifles, with SMGs, shotguns and snipers.
+const BOT_WEAPONS := ["rifle", "smg", "rifle", "shotgun", "sniper", "rifle", "smg", "rifle", "shotgun", "sniper"]
 const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 
 var level  # arena_level.gd
@@ -57,6 +59,7 @@ func setup(arena, the_player, match_settings: Dictionary) -> void:
 func _ready() -> void:
 	time_left = float(settings.time_limit)
 	var skill := BotSkill.get_skill(difficulty)
+	add_to_group("skirmish")
 	if settings.player_plays:
 		player.team = 0
 		_join(player)
@@ -79,6 +82,7 @@ func _ready() -> void:
 		bot.bot_name = NAMES[i % NAMES.size()]
 		bot.name = "Bot_%s" % bot.bot_name
 		bot.team = teams[i]
+		bot.weapon_id = BOT_WEAPONS[i % BOT_WEAPONS.size()]
 		bot.skill = skill
 		bot.skirmish = self
 		bot.rng.seed = hash(bot.bot_name) + i

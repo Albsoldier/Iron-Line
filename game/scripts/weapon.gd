@@ -1,6 +1,7 @@
-## The player's weapons: hitscan shots with spread and bloom, recoil, aiming down
-## sights, magazines and reloads, switching, a first-person model with sway and kick,
-## muzzle flash, impacts and sounds. Stats come from weapon_data.gd.
+## The player's weapons: hitscan shots with spread and bloom (several pellets for the
+## shotgun), rockets, recoil, aiming down sights or through a scope, magazines and
+## reloads, switching, picking up weapons, frag grenades, a first-person model with
+## sway and kick, muzzle flash, impacts and sounds. Stats come from weapon_data.gd.
 ## Sits under the player's camera.
 extends Node3D
 
@@ -9,6 +10,7 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const Effects := preload("res://scripts/effects.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const Explosives := preload("res://scripts/explosives.gd")
 
 signal fired
 ## {target, zone, damage, killed, distance}
@@ -33,8 +35,15 @@ var shots_hit := 0
 var headshots := 0
 var kills := 0
 
+## The weapons carried from the start (and after every respawn), by id. Set before
+## the node enters the tree; weapon_data.gd's loadout() by default.
+var loadout: Array = []
 var slots: Array[Dictionary] = []  # {id, stats, mag, reserve}
 var current := 0
+var grenades := 0
+## Live grenades thrown, and rockets fired (tests count them).
+var grenades_thrown := 0
+var rockets_fired := 0
 
 var _cooldown := 0.0
 var _reload_left := 0.0
@@ -53,17 +62,12 @@ var _models: Array[Node3D] = []
 var _flash: MeshInstance3D
 var _flash_light: OmniLight3D
 var _rng := RandomNumberGenerator.new()
+var _throw_cooldown := 0.0
+var _cycle_sound_left := 0.0  # pump or bolt sound after a shot
 
 
 func _ready() -> void:
 	_rng.randomize()
-	for id in WeaponData.LOADOUT:
-		var stats: Dictionary = WeaponData.WEAPONS[id]
-		slots.append({"id": id, "stats": stats, "mag": int(stats.magazine), "reserve": int(stats.reserve)})
-		var model := WeaponModels.build(id)
-		model.visible = false
-		add_child(model)
-		_models.append(model)
 	_flash = Effects.muzzle_flash_mesh()
 	_flash.visible = false
 	_flash_light = OmniLight3D.new()
@@ -71,6 +75,75 @@ func _ready() -> void:
 	_flash_light.omni_range = 5.0
 	_flash_light.light_energy = 0.0
 	_flash_light.shadow_enabled = false
+	if loadout.is_empty():
+		loadout = WeaponData.loadout("rifle")
+	set_loadout(loadout)
+
+
+## Replaces the carried weapons with `ids` (full ammunition) and equips the first.
+func set_loadout(ids: Array) -> void:
+	loadout = ids.duplicate()
+	if _flash.get_parent():
+		_flash.get_parent().remove_child(_flash)
+		_flash_light.get_parent().remove_child(_flash_light)
+	for m in _models:
+		m.queue_free()
+	_models.clear()
+	slots.clear()
+	for id in ids:
+		_add_slot(String(id))
+	grenades = int(WeaponData.GRENADE.count)
+	current = 0
+	_equip(0)
+
+
+func _add_slot(id: String) -> void:
+	var stats: Dictionary = WeaponData.WEAPONS[id]
+	slots.append({"id": id, "stats": stats, "mag": int(stats.magazine), "reserve": int(stats.reserve)})
+	var model := WeaponModels.build(id)
+	model.visible = false
+	add_child(model)
+	_models.append(model)
+
+
+## The slot holding weapon `id`, or -1.
+func slot_index(id: String) -> int:
+	for i in slots.size():
+		if slots[i].id == id:
+			return i
+	return -1
+
+
+func weapon_ids() -> Array:
+	return slots.map(func(slot: Dictionary) -> String: return slot.id)
+
+
+## Picks up a weapon: adds it (or refills it if already carried) and switches to it.
+func give(id: String) -> void:
+	var i := slot_index(id)
+	if i < 0:
+		_add_slot(id)
+		i = slots.size() - 1
+	else:
+		var st: Dictionary = slots[i].stats
+		slots[i].mag = int(st.magazine)
+		slots[i].reserve = int(st.reserve)
+	if i == current:
+		return
+	_equip(i)
+
+
+func _drop_slot(i: int) -> void:
+	if slots.size() <= 1:
+		return
+	var model := _models[i]
+	if _flash.get_parent() == model:
+		model.remove_child(_flash)
+		model.remove_child(_flash_light)
+	model.queue_free()
+	_models.remove_at(i)
+	slots.remove_at(i)
+	current = mini(current, slots.size() - 1)
 	_equip(0)
 
 
@@ -118,6 +191,15 @@ func aim_amount() -> float:
 
 func aim_fov_mult() -> float:
 	return float(stats().aim_fov_mult)
+
+
+## Fully aimed through a scope: the HUD draws the scope and the gun is hidden.
+func is_scoped() -> bool:
+	return bool(stats().get("scope", false)) and _aim > 0.9
+
+
+func move_mult() -> float:
+	return float(stats().get("move_mult", 1.0))
 
 
 func look_scale() -> float:
@@ -168,13 +250,29 @@ func reload() -> void:
 	Sfx.play(self, "reload", -4.0)
 
 
-## Full magazines and spare ammunition again (on respawn).
+## Back to the starting loadout with full ammunition and grenades (on respawn):
+## picked-up weapons are lost.
 func refill() -> void:
-	for slot in slots:
-		slot.mag = int(slot.stats.magazine)
-		slot.reserve = int(slot.stats.reserve)
+	set_loadout(loadout)
 	_reload_left = 0.0
 	_bloom = 0.0
+
+
+## Throws a frag grenade where the player is looking. False if none left.
+func throw_grenade() -> bool:
+	if grenades <= 0 or _throw_cooldown > 0.0 or not player.alive:
+		return false
+	grenades -= 1
+	grenades_thrown += 1
+	_throw_cooldown = 0.9
+	_reload_left = 0.0
+	var cam: Camera3D = player.camera
+	var forward := -cam.global_basis.z
+	var from := cam.global_position + forward * 0.4 + cam.global_basis.x * 0.15
+	var v: Vector3 = forward * float(WeaponData.GRENADE.throw_speed) + Vector3.UP * 2.5 + player.velocity * 0.6
+	Explosives.throw_grenade(player.get_parent(), from, v, player, WeaponData.GRENADE)
+	_kick = 0.6
+	return true
 
 
 func switch_to(index: int) -> void:
@@ -209,10 +307,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		switch_to((current + 1) % slots.size())
 	elif event.is_action_pressed("weapon_prev"):
 		switch_to((current + slots.size() - 1) % slots.size())
-	elif event.is_action_pressed("weapon_1"):
-		switch_to(0)
-	elif event.is_action_pressed("weapon_2"):
-		switch_to(1)
+	else:
+		for n in 6:
+			if event.is_action_pressed("weapon_%d" % (n + 1)):
+				switch_to(n)
 
 
 func _physics_process(delta: float) -> void:
@@ -225,7 +323,14 @@ func _physics_process(delta: float) -> void:
 		aim_held = active and Input.is_action_pressed("aim")
 		if active and Input.is_action_just_pressed("reload"):
 			reload()
+		if active and Input.is_action_just_pressed("grenade"):
+			throw_grenade()
 	var s := stats()
+	_throw_cooldown = maxf(_throw_cooldown - delta, 0.0)
+	if _cycle_sound_left > 0.0:
+		_cycle_sound_left -= delta
+		if _cycle_sound_left <= 0.0:
+			Sfx.play(self, "bolt" if weapon_id() == "sniper" else "pump", -6.0)
 	_since_shot += delta
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_bloom = move_toward(_bloom, 0.0, float(s.spread_recover) * delta)
@@ -266,14 +371,32 @@ func _fire() -> void:
 	_cooldown += 1.0 / float(s.fire_rate)
 	_since_shot = 0.0
 	shots_fired += 1
-	var result := _trace(s)
-	if not result.is_empty() and result.has("target"):
-		shots_hit += 1
-		if result.zone == "head":
-			headshots += 1
-		if result.killed:
-			kills += 1
-		hit.emit(result)
+	if String(s.get("projectile", "")) == "rocket":
+		_fire_rocket(s)
+	else:
+		# One aim direction for the shot; the shotgun's pellets spread around it.
+		var cam: Camera3D = player.camera
+		var aim_dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
+		var aim_basis := Basis.looking_at(aim_dir, Vector3.UP if absf(aim_dir.y) < 0.99 else Vector3.RIGHT)
+		var best := {}
+		var total := 0
+		for i in int(s.get("pellets", 1)):
+			var dir := _spread_dir(aim_basis, deg_to_rad(float(s.get("pellet_spread", 0.0)) * spread_scale))
+			var r := _trace(s, dir)
+			if r.has("target"):
+				total += int(r.damage)
+				if best.is_empty() or (r.killed and not best.killed) or (r.zone == "head" and best.zone != "head"):
+					best = r
+		if not best.is_empty():
+			best.damage = total
+			shots_hit += 1
+			if best.zone == "head":
+				headshots += 1
+			if best.killed:
+				kills += 1
+			hit.emit(best)
+	if weapon_id() in ["shotgun", "sniper"]:
+		_cycle_sound_left = 0.35  # pump or work the bolt
 	_bloom = minf(_bloom + float(s.spread_per_shot), float(s.spread_max))
 	var kick := lerpf(1.0, 0.65, _aim)
 	player.add_recoil(deg_to_rad(float(s.recoil_pitch) * kick), deg_to_rad(_rng.randf_range(-1.0, 1.0) * float(s.recoil_yaw) * kick))
@@ -284,11 +407,21 @@ func _fire() -> void:
 	fired.emit()
 
 
-## Casts one shot from the centre of the screen. Returns what it hit.
-func _trace(s: Dictionary) -> Dictionary:
+func _fire_rocket(s: Dictionary) -> void:
+	rockets_fired += 1
+	var cam: Camera3D = player.camera
+	var dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
+	var from := cam.global_position + dir * 0.6
+	Explosives.fire_rocket(player.get_parent(), from, dir, player, s, player.hitbox_rids())
+	# Out of rockets: drop the launcher.
+	if mag() == 0 and reserve() == 0 and not infinite_reserve:
+		_drop_slot.call_deferred(current)
+
+
+## Casts one shot from the centre of the screen along `dir`. Returns what it hit.
+func _trace(s: Dictionary, dir: Vector3) -> Dictionary:
 	var cam: Camera3D = player.camera
 	var origin := cam.global_position
-	var dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * float(s.range), HIT_MASK, player.hitbox_rids())
 	query.collide_with_areas = true
 	var res: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
@@ -338,6 +471,7 @@ func _spread_dir(basis: Basis, cone: float) -> Vector3:
 func _process(delta: float) -> void:
 	var s := stats()
 	var model := _models[current]
+	model.visible = not is_scoped()
 	var aim_e := ease(_aim, -2.0)
 	var pos: Vector3 = (s.hip_pos as Vector3).lerp(s.aim_pos as Vector3, aim_e)
 	var rot := Vector3.ZERO

@@ -175,3 +175,90 @@ static func flash(parent: Node, pos: Vector3) -> void:
 	light.light_energy = 1.5
 	mi.add_child(light)
 	mi.get_tree().create_timer(0.05).timeout.connect(mi.queue_free)
+
+
+static var _fire_mat: StandardMaterial3D
+static var _smoke_mat: StandardMaterial3D
+
+
+## A fireball, a flash of light, smoke and flying debris.
+static func explosion(parent: Node, pos: Vector3, radius: float) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	if _fire_mat == null:
+		_fire_mat = StandardMaterial3D.new()
+		_fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_fire_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_fire_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_fire_mat.albedo_color = Color(1.0, 0.6, 0.25, 0.9)
+		_smoke_mat = StandardMaterial3D.new()
+		_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_smoke_mat.albedo_color = Color(0.3, 0.29, 0.27, 0.6)
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = pos
+
+	var ball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	ball.mesh = sphere
+	ball.material_override = _fire_mat.duplicate()
+	ball.scale = Vector3.ONE * 0.3
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ball)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.7, 0.35)
+	light.omni_range = radius * 2.5
+	light.light_energy = 6.0
+	root.add_child(light)
+
+	var smoke := CPUParticles3D.new()
+	smoke.one_shot = true
+	smoke.amount = 24
+	smoke.lifetime = 1.6
+	smoke.explosiveness = 0.9
+	smoke.direction = Vector3.UP
+	smoke.spread = 80.0
+	smoke.initial_velocity_min = 1.5
+	smoke.initial_velocity_max = 4.0
+	smoke.gravity = Vector3(0, 0.8, 0)
+	smoke.damping_min = 2.0
+	smoke.damping_max = 3.0
+	smoke.scale_amount_min = 4.0
+	smoke.scale_amount_max = 8.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.3, 0.3)
+	smoke.mesh = quad
+	smoke.material_override = _smoke_mat
+	root.add_child(smoke)
+	smoke.emitting = true
+
+	var debris := CPUParticles3D.new()
+	debris.one_shot = true
+	debris.amount = 20
+	debris.lifetime = 0.9
+	debris.explosiveness = 1.0
+	debris.direction = Vector3.UP
+	debris.spread = 70.0
+	debris.initial_velocity_min = 5.0
+	debris.initial_velocity_max = 11.0
+	debris.gravity = Vector3(0, -12, 0)
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.06, 0.06)
+	debris.mesh = dq
+	debris.material_override = _puff_material("metal")
+	root.add_child(debris)
+	debris.emitting = true
+
+	var tween := root.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(ball, "scale", Vector3.ONE * radius * 0.45, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	tween.tween_property(ball.material_override, "albedo_color:a", 0.0, 0.35)
+	tween.tween_property(light, "light_energy", 0.0, 0.4)
+	root.get_tree().create_timer(2.0).timeout.connect(root.queue_free)

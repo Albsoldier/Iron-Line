@@ -8,6 +8,8 @@ const Effects := preload("res://scripts/effects.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 const BotBrain := preload("res://scripts/bot_brain.gd")
+const Stairs := preload("res://scripts/stairs.gd")
+const Explosives := preload("res://scripts/explosives.gd")
 
 signal died(victim: Node, killer: Node, headshot: bool)
 signal damaged(amount: int, from: Vector3, attacker: Node)
@@ -22,8 +24,8 @@ const EYE_STAND := 1.62
 const EYE_CROUCH := 1.05
 const REGEN_DELAY := 5.0
 const REGEN_RATE := 15.0
-const MAGAZINE := 30
-const RELOAD_TIME := 2.4
+const RELOAD_MULT := 1.15  # bots reload a little slower than the player
+const GRENADES := 1
 
 var team := 1
 var bot_name := "Bot"
@@ -49,9 +51,13 @@ var aim_pitch := 0.0
 ## Held by the brain; fires as fast as the rifle allows while true.
 var trigger := false
 
-var mag := MAGAZINE
-var shots_fired := 0
+## The bot's gun (weapon_data.gd id); set before it enters the tree.
+var weapon_id := "rifle"
 var gun_stats: Dictionary = WeaponData.WEAPONS.rifle
+var mag := 30
+var shots_fired := 0
+var grenades := GRENADES
+var grenades_thrown := 0
 
 var model: BotModel
 var nav: NavigationAgent3D
@@ -79,6 +85,8 @@ func _ready() -> void:
 	_collider.position.y = HEIGHT * 0.5
 	add_child(_collider)
 
+	gun_stats = WeaponData.WEAPONS.get(weapon_id, WeaponData.WEAPONS.rifle)
+	mag = int(gun_stats.magazine)
 	model = BotModel.new()
 	model.build(team)
 	add_child(model)
@@ -199,7 +207,8 @@ func respawn_at(xform: Transform3D) -> void:
 	velocity = Vector3.ZERO
 	health = max_health
 	alive = true
-	mag = MAGAZINE
+	mag = int(gun_stats.magazine)
+	grenades = GRENADES
 	_reload_left = 0.0
 	crouching = false
 	_crouch = 0.0
@@ -287,6 +296,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = hv.y
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
+	Stairs.step_up(self, delta)
 	move_and_slide()
 
 	_crouch = move_toward(_crouch, 1.0 if crouching else 0.0, delta * 5.0)
@@ -345,10 +355,10 @@ func _update_gun(delta: float) -> void:
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
-			mag = MAGAZINE
+			mag = int(gun_stats.magazine)
 		return
 	if mag <= 0:
-		_reload_left = RELOAD_TIME
+		_reload_left = float(gun_stats.reload_time) * RELOAD_MULT
 		return
 	if trigger and _cooldown <= 0.0:
 		_fire()
@@ -359,36 +369,83 @@ func _fire() -> void:
 	shots_fired += 1
 	_cooldown += 1.0 / (float(gun_stats.fire_rate) * 0.85)
 	var eye := eye_position()
-	var dir := aim_direction()
-	# The rifle's own small spread on top of the bot's aim.
+	# The gun's own small spread on top of the bot's aim.
 	var cone := deg_to_rad(float(gun_stats.spread_aim) + (0.6 if horizontal_speed() > 0.5 else 0.2))
-	var basis := Basis.looking_at(dir)
-	var r := tan(cone) * sqrt(rng.randf())
-	var a := rng.randf() * TAU
-	dir = (dir + basis.x * r * cos(a) + basis.y * r * sin(a)).normalized()
-	var to := eye + dir * float(gun_stats.range)
-	var q := PhysicsRayQueryParameters3D.create(eye, to, 1 | 4, hitbox_rids())
-	q.collide_with_areas = true
-	var res := get_world_3d().direct_space_state.intersect_ray(q)
+	var aim := _spread(aim_direction(), cone)
 	var fx_parent := get_parent()
-	if not res.is_empty():
-		to = res.position
-		var collider: Object = res.collider
-		var receiver := _find_receiver(collider)
-		if receiver != null:
-			if not ("team" in receiver) or receiver.team != team:
-				var zone := String(collider.get_meta("zone", "body"))
-				var dmg := int(round(WeaponData.damage_at(gun_stats, eye.distance_to(to)) * WeaponData.zone_mult(gun_stats, zone)))
-				receiver.take_damage(dmg, zone, eye, self)
-			Effects.impact(fx_parent, to, res.normal, "flesh")
-		else:
-			Effects.impact(fx_parent, to, res.normal, String(collider.get_meta("surface", "concrete")))
 	var muzzle_pos: Vector3 = model.muzzle.global_position
-	Effects.tracer(fx_parent, muzzle_pos, to)
+	for i in int(gun_stats.get("pellets", 1)):
+		var dir := _spread(aim, deg_to_rad(float(gun_stats.get("pellet_spread", 0.0))))
+		var to := eye + dir * float(gun_stats.range)
+		var q := PhysicsRayQueryParameters3D.create(eye, to, 1 | 4, hitbox_rids())
+		q.collide_with_areas = true
+		var res := get_world_3d().direct_space_state.intersect_ray(q)
+		if not res.is_empty():
+			to = res.position
+			var collider: Object = res.collider
+			var receiver := _find_receiver(collider)
+			if receiver != null:
+				if not ("team" in receiver) or receiver.team != team:
+					var zone := String(collider.get_meta("zone", "body"))
+					var dmg := int(round(WeaponData.damage_at(gun_stats, eye.distance_to(to)) * WeaponData.zone_mult(gun_stats, zone)))
+					receiver.take_damage(dmg, zone, eye, self)
+				Effects.impact(fx_parent, to, res.normal, "flesh")
+			else:
+				Effects.impact(fx_parent, to, res.normal, String(collider.get_meta("surface", "concrete")))
+		if i == 0:
+			Effects.tracer(fx_parent, muzzle_pos, to)
 	Effects.flash(fx_parent, muzzle_pos)
-	Sfx.play_3d(fx_parent, "rifle", muzzle_pos, -1.0)
+	Sfx.play_3d(fx_parent, String(gun_stats.sound), muzzle_pos, -1.0)
 	if skirmish != null:
 		skirmish.noise(global_position, 70.0, self)
+
+
+func _spread(dir: Vector3, cone: float) -> Vector3:
+	if cone <= 0.0:
+		return dir
+	var basis := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+	var r := tan(cone) * sqrt(rng.randf())
+	var a := rng.randf() * TAU
+	return (dir + basis.x * r * cos(a) + basis.y * r * sin(a)).normalized()
+
+
+## Lobs a grenade to land at `point`, at the flattest angle whose arc clears walls
+## and cover on the way. False if it has none or no arc gets there.
+func throw_grenade_at(point: Vector3) -> bool:
+	if grenades <= 0 or not alive:
+		return false
+	var from := eye_position() + Vector3(0, 0.2, 0)
+	var v := Vector3.ZERO
+	for angle in [35.0, 48.0, 60.0, 70.0]:
+		var candidate := Explosives.lob_velocity(from, point, angle)
+		if candidate != Vector3.ZERO and candidate.length() <= 25.0 and _arc_clear(from, candidate, point):
+			v = candidate
+			break
+	if v == Vector3.ZERO:
+		return false
+	grenades -= 1
+	grenades_thrown += 1
+	Explosives.throw_grenade(get_parent(), from, v, self, WeaponData.GRENADE)
+	return true
+
+
+## True if a throw from `from` at velocity `v` gets within 1.5 m of `point` before
+## touching the world.
+func _arc_clear(from: Vector3, v: Vector3, point: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var prev := from
+	var step := 0.06
+	for i in 100:
+		var t := step * (i + 1)
+		var p := from + v * t + Vector3(0, -0.5 * _gravity * t * t, 0)
+		if p.distance_to(point) < 1.5:
+			return true
+		var q := PhysicsRayQueryParameters3D.create(prev, p, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return (hit.position as Vector3).distance_to(point) < 1.5
+		prev = p
+	return false
 
 
 func _find_receiver(collider: Object) -> Node:

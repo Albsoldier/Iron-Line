@@ -7,6 +7,7 @@ extends CanvasLayer
 const Settings := preload("res://scripts/settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
 const INK := Color(0.95, 0.94, 0.88)
@@ -28,6 +29,8 @@ var _ammo: Label
 var _reserve: Label
 var _weapon_name: Label
 var _health: Label
+var _slots_label: Label
+var _grenades_label: Label
 var _stats: Label
 var _feed_label: Label
 var _death_title: Label
@@ -85,6 +88,8 @@ func _ready() -> void:
 	_reserve = _placed(root, 24, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_BOTTOM_RIGHT, Rect2(-104, -80, 84, 34))
 	_weapon_name = _placed(root, 18, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_BOTTOM_RIGHT, Rect2(-360, -40, 336, 26))
 	_health = _placed(root, 44, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_BOTTOM_LEFT, Rect2(28, -96, 172, 56))
+	_slots_label = _placed(root, 15, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_BOTTOM_RIGHT, Rect2(-620, -124, 600, 24))
+	_grenades_label = _placed(root, 18, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_BOTTOM_RIGHT, Rect2(-400, -150, 380, 26))
 	_stats = _placed(root, 16, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_TOP_RIGHT, Rect2(-420, 16, 400, 104))
 	_feed_label = _placed(root, 16, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_TOP_LEFT, Rect2(20, 16, 460, 140))
 
@@ -160,9 +165,9 @@ func _build_menu(root: Control) -> void:
 	box.custom_minimum_size = Vector2(660, 0)
 	_menu.add_child(box)
 
-	var title := _label(box, 56, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := _label(box, 48, HORIZONTAL_ALIGNMENT_CENTER)
 	title.text = "IRON LINE"
-	var sub := _label(box, 16, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub := _label(box, 15, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.text = "v" + _version
 	sub.modulate = Color(0.8, 0.78, 0.68)
 
@@ -171,7 +176,7 @@ func _build_menu(root: Control) -> void:
 
 	var match_title := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
 	match_title.text = "Arena match  ·  Compound"
-	for key in ["mode", "size", "score", "time", "difficulty"]:
+	for key in ["mode", "size", "score", "time", "difficulty", "primary"]:
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 6)
@@ -182,8 +187,8 @@ func _build_menu(root: Control) -> void:
 	_menu_button(box, "Start match", func() -> void: main.play_match(_menu_settings))
 
 	var help := _label(box, 14, HORIZONTAL_ALIGNMENT_CENTER)
-	help.text = "WASD move  ·  Mouse look  ·  Left click fire  ·  Right click aim  ·  R reload  ·  1 / 2 or wheel weapons\n" \
-			+ "Space jump  ·  Shift sprint  ·  Ctrl or C crouch  ·  Tab scores  ·  Esc pause  ·  Gamepads work too"
+	help.text = "WASD move  ·  Mouse look  ·  Left click fire  ·  Right click aim  ·  R reload  ·  1–6 or wheel weapons\n" \
+			+ "Space jump  ·  Shift sprint  ·  Ctrl or C crouch  ·  G grenade  ·  Tab scores  ·  Esc pause  ·  Gamepads too"
 	help.modulate = Color(0.85, 0.85, 0.8)
 
 
@@ -283,6 +288,7 @@ func _refresh_menu() -> void:
 		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n, int(s.score_limit) == n])],
 		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
 		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
+		"primary": ["Your weapon", WeaponData.PRIMARIES.map(func(w: String) -> Array: return [String(WeaponData.WEAPONS[w].name), w, s.primary == w])],
 	}
 	for key in options:
 		var row: HBoxContainer = _option_rows[key]
@@ -325,6 +331,8 @@ func _choose(key: String, value) -> void:
 		"difficulty":
 			s.difficulty = value
 			main.difficulty = value
+		"primary":
+			s.primary = value
 	_refresh_menu.call_deferred()  # not while the pressed button is handling its signal
 
 
@@ -515,6 +523,14 @@ func _process(delta: float) -> void:
 	_reserve.text = "/ ∞" if weapon.infinite_reserve else "/ %d" % weapon.reserve()
 	_weapon_name.text = ("RELOADING   " if weapon.is_reloading() else "") + weapon.weapon_name().to_upper()
 	_health.text = "+ %d" % player.health
+	var names: Array = []
+	var ids: Array = weapon.weapon_ids()
+	for i in ids.size():
+		var short := String(WeaponData.WEAPONS[ids[i]].name).get_slice(" ", 0)
+		names.append(("[%d %s]" if i == weapon.current else "%d %s") % [i + 1, short])
+	_slots_label.text = "   ".join(names)
+	# Plain digits: the browser build's font has no bullet symbols.
+	_grenades_label.text = "Grenades %d   (G)" % weapon.grenades
 
 	_match_label.visible = skirmish != null
 	_timer_label.visible = skirmish != null and int(skirmish.settings.time_limit) > 0
@@ -588,6 +604,34 @@ func _on_draw() -> void:
 		_draw.draw_colored_polygon(PackedVector2Array([tip, center + dir * 100.0 + side * 22.0, center + dir * 100.0 - side * 22.0]),
 				Color(0.95, 0.15, 0.1, alpha))
 
+	# Sniper scope: black around a round view, with fine crosshairs.
+	if weapon.is_scoped():
+		var r := size.y * 0.46
+		var ring := PackedVector2Array()
+		for i in 65:
+			ring.append(center + Vector2.from_angle(TAU * i / 64.0) * r)
+		var black := Color(0.0, 0.0, 0.0, 1.0)
+		_draw.draw_rect(Rect2(0, 0, center.x - r, size.y), black)
+		_draw.draw_rect(Rect2(center.x + r, 0, size.x - center.x - r, size.y), black)
+		# The corners between the circle and the side bars
+		for side in [-1.0, 1.0]:
+			for vert in [-1.0, 1.0]:
+				var pts := PackedVector2Array()
+				pts.append(center + Vector2(side * r, vert * size.y))
+				for i in 17:
+					var a := (PI * 0.5) * i / 16.0
+					pts.append(center + Vector2(side * cos(a), vert * sin(a)) * r)
+				pts.append(center + Vector2(0, vert * size.y))
+				_draw.draw_colored_polygon(pts, black)
+		_draw.draw_polyline(ring, Color(0, 0, 0, 1), 6.0)
+		var line := Color(0.05, 0.05, 0.05, 0.9)
+		_draw.draw_line(center - Vector2(r, 0), center + Vector2(r, 0), line, 1.5)
+		_draw.draw_line(center - Vector2(0, r), center + Vector2(0, r), line, 1.5)
+		_draw.draw_line(center - Vector2(r, 0), center - Vector2(r * 0.12, 0), line, 4.0)
+		_draw.draw_line(center + Vector2(r * 0.12, 0), center + Vector2(r, 0), line, 4.0)
+		_draw.draw_line(center + Vector2(0, r * 0.12), center + Vector2(0, r), line, 4.0)
+		_draw.draw_circle(center, 1.6, Color(0.9, 0.15, 0.1, 0.9))
+
 	# Crosshair: the gap matches the weapon's current cone of fire on screen.
 	var alpha: float = 1.0 - weapon.aim_amount()
 	if player.sprinting:
@@ -604,7 +648,7 @@ func _on_draw() -> void:
 			_draw.draw_line(a, b, Color(0, 0, 0, 0.6 * alpha), 4.0)
 			_draw.draw_line(a, b, Color(INK, alpha), 2.0)
 		_draw.draw_circle(center, 1.5, Color(INK, alpha))
-	elif weapon.aim_amount() > 0.98 and bool(weapon.stats().get("optic", false)):
+	elif weapon.aim_amount() > 0.98 and bool(weapon.stats().get("optic", false)) and not weapon.is_scoped():
 		_draw.draw_circle(center, 4.0, Color(1.0, 0.2, 0.1, 0.25))  # red dot sight: glow...
 		_draw.draw_circle(center, 2.2, Color(1.0, 0.3, 0.2, 0.95))  # ...and dot
 

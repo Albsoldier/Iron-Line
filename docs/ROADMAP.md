@@ -36,7 +36,8 @@ Each phase ends tested and playable.
 | 1. Feel | Movement (walk, sprint, crouch, jump), mouse and gamepad look, rifle and pistol (spread, recoil, aiming, reloads), hit markers, a shooting range and movement course, settings | **done** |
 | 2. Bots | Greybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. The player can die and respawn. Difficulty chosen on the main menu. | **done** |
 | 3. Match loop | Team deathmatch (allied bots with nameplates) and free-for-all, score limit, timer, scoreboard, end screen, match settings remembered. Hard+ bots call out enemies to teammates. A whole bots-only 4v4 match runs in CI. | **done** |
-| 4. Content | SMG, shotgun, sniper rifle, grenades, a launcher; real art and sound for the arena (CC0 packs); stairs | next |
+| 4A. Weapons | SMG, shotgun, sniper rifle (scope), frag grenades, rocket launcher (arena pickup), weapon choice on the menu, bots with mixed weapons and (Hard+) grenades, stairs for players and bots | **done** |
+| 4B. Art and sound | Real CC0 models, textures and sounds in place of the greybox shapes and synthesised sounds | next |
 | 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | |
 | 6. LAN | Host and join on Windows, with bots filling empty slots | |
 
@@ -63,7 +64,12 @@ the open, the worst case; 30 s each). A rifle hit does 28 damage; 100 health.
 | at 10 m | 0.5 | 1.1 | 2.8 | 3.1 |
 | at 25 m | 0.2 | 0.3 | 0.9 | 2.3 |
 
-Still to come: grenades (phase 4), pre-aiming corners.
+Hard and Nightmare bots also throw grenades: when they lose sight of you, at 8 to 28 m,
+they lob one at your last known position, picking an arc that clears walls (one per
+life, at most one every 15 s). Short-range guns close in first: shotgun bots to about
+12 m, SMG bots to about 20 m.
+
+Still to come: pre-aiming corners.
 
 ## Matches
 
@@ -101,9 +107,10 @@ Still to come: grenades (phase 4), pre-aiming corners.
 
 ## Known limits of the current build
 
-- The player and bots can't step up stairs; ramps work. Stairs need step-up code (phase 4).
-- Bots don't use the raised platforms on purpose yet, and don't jump.
+- Bots don't use the raised platforms on purpose yet, don't jump, and don't pick up
+  the launcher.
 - Mouse look in a real browser still needs a check by hand (automated browsers can't
   simulate a locked mouse).
-- Weapons and the level are made of simple shapes until phase 4.
+- Weapons and the level are made of simple shapes, and sounds are synthesised, until
+  phase 4B.
 - The Windows build doesn't yet stamp its version into `IronLine.exe`.

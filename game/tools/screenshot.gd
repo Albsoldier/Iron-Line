@@ -58,7 +58,7 @@ func _run() -> void:
 	await _frames(30)
 	await _shot("04_course")
 
-	w.switch_to(1)
+	w.switch_to(w.slot_index("pistol"))
 	await _frames(40)
 	p.global_position = Vector3(-8, 0, 22)
 	p.look_at_point(Vector3(-8, 1.0, 13))
@@ -68,6 +68,35 @@ func _run() -> void:
 	main.pause()
 	await _frames(5)
 	await _shot("06_pause_menu")
+
+	# Phase 4 weapons
+	main.start_playing()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	p.global_position = main.level.spawn_point
+	p.look_at_point(Vector3(0, 1.2, -25))
+	for id in ["smg", "shotgun", "launcher"]:
+		w.switch_to(w.slot_index(id))
+		await create_timer(1.0).timeout
+		await _shot("15_weapon_" + id)
+	w.switch_to(w.slot_index("sniper"))
+	await create_timer(1.0).timeout
+	w.aim_held = true
+	p.look_at_point(Vector3(0, 1.4, -50))
+	await create_timer(0.8).timeout
+	await _shot("16_sniper_scope")
+	w.aim_held = false
+	await create_timer(0.5).timeout
+	# An explosion among the 25 m targets
+	load("res://scripts/explosives.gd").explode(main, Vector3(-3.5, 0.3, -25), 5.0, 125.0, p)
+	await create_timer(0.12).timeout
+	await _shot("17_explosion")
+	# Stairs on the course
+	p.global_position = Vector3(2.5, 0, 27)
+	p.look_at_point(Vector3(9.5, 1.0, 24))
+	await create_timer(0.6).timeout
+	await _shot("18_stairs")
+	main.pause()
+	await _frames(3)
 
 	# The bot arena
 	main.play_match({"mode": "tdm", "allies": 2, "enemies": 3, "difficulty": "normal", "score_limit": 30, "time_limit": 600})
@@ -140,6 +169,16 @@ func _run() -> void:
 	main.back_to_menu()
 	await _frames(5)
 	await _shot("14_menu_after_match")
+	# The launcher pickup in the central building
+	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "score_limit": 50, "time_limit": 600})
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _frames(5)
+	main.skirmish.bots[0].process_mode = Node.PROCESS_MODE_DISABLED
+	main.player.scripted = true
+	main.player.global_position = Vector3(0, 0, 4.0)
+	main.player.look_at_point(Vector3(0, 1.0, 0))
+	await create_timer(0.8).timeout
+	await _shot("19_launcher_pickup")
 	quit(0)
 
 

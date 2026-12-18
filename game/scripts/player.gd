@@ -7,6 +7,7 @@ extends CharacterBody3D
 
 const Settings := preload("res://scripts/settings.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
+const Stairs := preload("res://scripts/stairs.gd")
 
 signal damaged(amount: int, from: Vector3, attacker: Node)
 signal died(victim: Node, killer: Node, headshot: bool)
@@ -38,6 +39,8 @@ var health := 100
 var alive := true
 ## False while the game is paused or waiting for the click that captures the mouse.
 var input_enabled := true
+## Weapons to start with (weapon_data.gd ids); set before the node enters the tree.
+var loadout: Array = []
 
 ## Tests (and later the bots' shared movement code) set these instead of the keyboard.
 var scripted := false
@@ -62,6 +65,7 @@ var _land_dip := 0.0
 var _recoil_debt := 0.0
 var _body_box: Area3D
 var _head_box: Area3D
+var _shake := 0.0
 var _since_damage := 99.0
 var _dead_time := 0.0
 var _regen_carry := 0.0
@@ -69,6 +73,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 
 
 func _ready() -> void:
+	add_to_group("player")
 	collision_layer = 2
 	collision_mask = 1 | 2  # the world, and other soldiers
 	floor_snap_length = 0.3
@@ -102,6 +107,7 @@ func _ready() -> void:
 	weapon = WeaponScript.new()
 	weapon.name = "Weapon"
 	weapon.player = self
+	weapon.loadout = loadout
 	camera.add_child(weapon)
 	spawn_transform = global_transform
 
@@ -176,6 +182,11 @@ func look(delta: Vector2) -> void:
 		_recoil_debt = maxf(_recoil_debt - dy, 0.0)
 
 
+## A nearby explosion shakes the view (0 to 1).
+func add_shake(amount: float) -> void:
+	_shake = clampf(maxf(_shake, amount), 0.0, 1.0)
+
+
 ## Points the camera at a world position (used by tests and spawn points).
 func look_at_point(target: Vector3) -> void:
 	var d := target - camera.global_position
@@ -218,6 +229,7 @@ func _physics_process(delta: float) -> void:
 	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
 	speed = lerpf(speed, CROUCH_SPEED, _crouch)
 	speed *= lerpf(1.0, AIM_SPEED_MULT, weapon.aim_amount())
+	speed *= weapon.move_mult()
 
 	var wish := global_basis * Vector3(move_input.x, 0.0, move_input.y)
 	wish.y = 0.0
@@ -236,6 +248,7 @@ func _physics_process(delta: float) -> void:
 	jump_pressed = false
 
 	var fall_speed := velocity.y
+	Stairs.step_up(self, delta)
 	move_and_slide()
 	if is_on_floor() and not on_floor and fall_speed < -2.0:
 		_land_dip = clampf(-fall_speed * 0.012, 0.0, 0.12)
@@ -287,6 +300,10 @@ func _update_camera(delta: float, height: float) -> void:
 		head.position.y = lerpf(height - EYE_BELOW_TOP, 0.35, k)
 		camera.rotation.z = 0.5 * k
 	camera.position = Vector3(cos(_bob) * amp * 0.6, sin(_bob * 2.0) * amp - _land_dip, 0.0)
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 2.5, 0.0)
+		var k := _shake * _shake * 0.08
+		camera.position += Vector3(randf_range(-k, k), randf_range(-k, k), 0.0)
 	var hfov: float = Settings.fov * lerpf(1.0, weapon.aim_fov_mult(), weapon.aim_amount())
 	if sprinting:
 		hfov += 6.0
