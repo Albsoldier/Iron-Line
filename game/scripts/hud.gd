@@ -1,17 +1,26 @@
 ## The heads-up display: crosshair (its gap shows the real spread), hit markers,
-## ammo and weapon, health, range statistics, the "click to play" screen and the
+## ammo and weapon, health, damage direction markers, the kill feed, the death
+## screen, range or arena statistics, the main menu (mode and difficulty) and the
 ## pause menu with settings.
 extends CanvasLayer
 
 const Settings := preload("res://scripts/settings.gd")
+const BotSkill := preload("res://scripts/bot_skill.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+
+const INK := Color(0.95, 0.94, 0.88)
+const FEED_TIME := 6.0
 
 var main  # main.gd
 var player
 var weapon
+var skirmish  # null outside the arena
 
 var hit_marker_time := 0.0
 var _hit_kind := "hit"
+var _damage_marks: Array = []   # {from: Vector3, time: float}
+var _hurt_flash := 0.0
+var _feed: Array = []           # {text: String, time: float, mine: bool}
 
 var _draw: Control
 var _ammo: Label
@@ -19,17 +28,29 @@ var _reserve: Label
 var _weapon_name: Label
 var _health: Label
 var _stats: Label
-var _start_panel: Button
+var _feed_label: Label
+var _death_title: Label
+var _death_sub: Label
+var _menu: Control
+var _continue_button: Button
+var _difficulty_buttons := {}
 var _pause_panel: Control
-var _font_big := 44
 var _version := ""
 
 
-func setup(game: Node) -> void:
-	main = game
-	player = game.player
+## Points the HUD at the current player (and the arena fight, if any).
+func bind(the_player, the_skirmish) -> void:
+	player = the_player
 	weapon = player.weapon
+	skirmish = the_skirmish
 	weapon.hit.connect(_on_hit)
+	player.damaged.connect(_on_damaged)
+	if skirmish != null:
+		skirmish.kill.connect(_on_kill)
+	_feed.clear()
+	_damage_marks.clear()
+	_hurt_flash = 0.0
+	hit_marker_time = 0.0
 
 
 func _ready() -> void:
@@ -47,40 +68,28 @@ func _ready() -> void:
 	_draw.draw.connect(_on_draw)
 	root.add_child(_draw)
 
-	_ammo = _label(root, _font_big, HORIZONTAL_ALIGNMENT_RIGHT)
-	_ammo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo.offset_left = -260
-	_ammo.offset_top = -96
-	_ammo.offset_right = -110
-	_ammo.offset_bottom = -40
-	_reserve = _label(root, 24, HORIZONTAL_ALIGNMENT_LEFT)
-	_reserve.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_reserve.offset_left = -104
-	_reserve.offset_top = -80
-	_reserve.offset_right = -20
-	_reserve.offset_bottom = -46
-	_weapon_name = _label(root, 18, HORIZONTAL_ALIGNMENT_RIGHT)
-	_weapon_name.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_weapon_name.offset_left = -360
-	_weapon_name.offset_top = -40
-	_weapon_name.offset_right = -24
-	_weapon_name.offset_bottom = -14
+	_ammo = _placed(root, 44, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_BOTTOM_RIGHT, Rect2(-260, -96, 150, 56))
+	_reserve = _placed(root, 24, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_BOTTOM_RIGHT, Rect2(-104, -80, 84, 34))
+	_weapon_name = _placed(root, 18, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_BOTTOM_RIGHT, Rect2(-360, -40, 336, 26))
+	_health = _placed(root, 44, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_BOTTOM_LEFT, Rect2(28, -96, 172, 56))
+	_stats = _placed(root, 16, HORIZONTAL_ALIGNMENT_RIGHT, Control.PRESET_TOP_RIGHT, Rect2(-420, 16, 400, 104))
+	_feed_label = _placed(root, 16, HORIZONTAL_ALIGNMENT_LEFT, Control.PRESET_TOP_LEFT, Rect2(20, 16, 460, 140))
 
-	_health = _label(root, _font_big, HORIZONTAL_ALIGNMENT_LEFT)
-	_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_health.offset_left = 28
-	_health.offset_top = -96
-	_health.offset_right = 200
-	_health.offset_bottom = -40
+	_death_title = _label(root, 40, HORIZONTAL_ALIGNMENT_CENTER)
+	_death_title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_death_title.offset_left = -400
+	_death_title.offset_right = 400
+	_death_title.offset_top = -120
+	_death_title.offset_bottom = -70
+	_death_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35))
+	_death_sub = _label(root, 20, HORIZONTAL_ALIGNMENT_CENTER)
+	_death_sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_death_sub.offset_left = -400
+	_death_sub.offset_right = 400
+	_death_sub.offset_top = -66
+	_death_sub.offset_bottom = -36
 
-	_stats = _label(root, 16, HORIZONTAL_ALIGNMENT_RIGHT)
-	_stats.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_stats.offset_left = -420
-	_stats.offset_top = 16
-	_stats.offset_right = -20
-	_stats.offset_bottom = 120
-
-	_build_start_panel(root)
+	_build_menu(root)
 	_build_pause_panel(root)
 
 
@@ -88,7 +97,7 @@ func _label(parent: Control, size: int, align: HorizontalAlignment) -> Label:
 	var l := Label.new()
 	l.horizontal_alignment = align
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
+	l.add_theme_color_override("font_color", INK)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,41 +105,79 @@ func _label(parent: Control, size: int, align: HorizontalAlignment) -> Label:
 	return l
 
 
-func _build_start_panel(root: Control) -> void:
-	_start_panel = Button.new()
-	_start_panel.flat = true
-	_start_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_start_panel.focus_mode = Control.FOCUS_NONE
-	_start_panel.pressed.connect(func() -> void: main.start_playing())
-	root.add_child(_start_panel)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.06, 0.05, 0.72)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_start_panel.add_child(shade)
+## A label anchored to a screen corner; rect is (offset left, top, width, height).
+func _placed(parent: Control, size: int, align: HorizontalAlignment, preset: Control.LayoutPreset, rect: Rect2) -> Label:
+	var l := _label(parent, size, align)
+	l.set_anchors_and_offsets_preset(preset)
+	l.offset_left = rect.position.x
+	l.offset_top = rect.position.y
+	l.offset_right = rect.position.x + rect.size.x
+	l.offset_bottom = rect.position.y + rect.size.y
+	return l
+
+
+# --- Menus -------------------------------------------------------------------------
+
+func _build_menu(root: Control) -> void:
+	_menu = ColorRect.new()
+	(_menu as ColorRect).color = Color(0.05, 0.06, 0.05, 0.78)
+	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_menu)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_start_panel.add_child(box)
+	box.add_theme_constant_override("separation", 12)
+	box.custom_minimum_size = Vector2(560, 0)
+	_menu.add_child(box)
+
 	var title := _label(box, 64, HORIZONTAL_ALIGNMENT_CENTER)
 	title.text = "IRON LINE"
-	var sub := _label(box, 20, HORIZONTAL_ALIGNMENT_CENTER)
-	sub.text = "Training ground   ·   v" + _version
+	var sub := _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	sub.text = "v" + _version
 	sub.modulate = Color(0.8, 0.78, 0.68)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 24)
-	box.add_child(gap)
-	var click := _label(box, 30, HORIZONTAL_ALIGNMENT_CENTER)
-	click.text = "Click to play"
-	var help := _label(box, 17, HORIZONTAL_ALIGNMENT_CENTER)
+
+	_continue_button = _menu_button(box, "Continue", func() -> void: main.start_playing())
+	_menu_button(box, "Training ground", func() -> void: main.play("range", main.difficulty))
+	_menu_button(box, "Bot arena  ·  you against 5 bots", func() -> void: main.play("arena", main.difficulty))
+
+	var diff_title := _label(box, 18, HORIZONTAL_ALIGNMENT_CENTER)
+	diff_title.text = "Bot difficulty"
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var group := ButtonGroup.new()
+	for level in BotSkill.LEVELS:
+		var b := Button.new()
+		b.text = String(BotSkill.SKILLS[level].label)
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(120, 38)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			main.difficulty = level
+			Settings.difficulty = level)
+		row.add_child(b)
+		_difficulty_buttons[level] = b
+
+	var help := _label(box, 15, HORIZONTAL_ALIGNMENT_CENTER)
 	help.text = "WASD move   ·   Mouse look   ·   Left click fire   ·   Right click aim\n" \
 			+ "R reload   ·   1 / 2 or wheel switch weapon   ·   Space jump\n" \
-			+ "Shift sprint   ·   Ctrl or C crouch   ·   Esc pause\n" \
-			+ "Gamepads work too."
+			+ "Shift sprint   ·   Ctrl or C crouch   ·   Esc pause   ·   Gamepads work too"
 	help.modulate = Color(0.85, 0.85, 0.8)
+
+
+func _menu_button(parent: Control, text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 48)
+	b.add_theme_font_size_override("font_size", 22)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
 
 
 func _build_pause_panel(root: Control) -> void:
@@ -175,6 +222,10 @@ func _build_pause_panel(root: Control) -> void:
 	reset.text = "Reset range statistics"
 	reset.pressed.connect(func() -> void: weapon.reset_stats())
 	box.add_child(reset)
+	var menu := Button.new()
+	menu.text = "Main menu"
+	menu.pressed.connect(func() -> void: main.back_to_menu())
+	box.add_child(menu)
 	if not OS.has_feature("web"):
 		var quit := Button.new()
 		quit.text = "Quit"
@@ -207,15 +258,25 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, v
 		value_label.text = str(snappedf(v, step)))
 
 
-## state: "start" (click to play), "playing" or "paused".
+## state: "start" (main menu), "playing" or "paused".
 func show_state(state: String) -> void:
-	_start_panel.visible = state == "start"
+	_menu.visible = state == "start"
 	_pause_panel.visible = state == "paused"
+	if state == "start" and main != null:
+		_continue_button.visible = main.started
+		for level in _difficulty_buttons:
+			_difficulty_buttons[level].button_pressed = level == main.difficulty
+
+
+func is_menu_open() -> bool:
+	return _menu.visible
 
 
 func is_pause_menu_open() -> bool:
 	return _pause_panel.visible
 
+
+# --- Events -------------------------------------------------------------------------
 
 func _on_hit(info: Dictionary) -> void:
 	hit_marker_time = 0.3
@@ -228,29 +289,104 @@ func _on_hit(info: Dictionary) -> void:
 	Sfx.play(self, _hit_kind, -6.0, 0.0)
 
 
+func _on_damaged(_amount: int, from: Vector3, _attacker) -> void:
+	_damage_marks.append({"from": from, "time": 1.4})
+	if _damage_marks.size() > 6:
+		_damage_marks.pop_front()
+	_hurt_flash = 1.0
+	Sfx.play(self, "hurt", -4.0, 0.1)
+
+
+func _on_kill(killer, victim, headshot: bool) -> void:
+	var who: String = killer.display_name() if killer != null else "The world"
+	var text := "%s  killed  %s" % [who, victim.display_name()]
+	if headshot:
+		text += "  (headshot)"
+	_feed.append({"text": text, "time": FEED_TIME, "mine": killer == player or victim == player})
+	if _feed.size() > 5:
+		_feed.pop_front()
+
+
+func kill_feed_lines() -> Array:
+	return _feed.map(func(e: Dictionary) -> String: return e.text)
+
+
+# --- Every frame --------------------------------------------------------------------
+
 func _process(delta: float) -> void:
-	if player == null:
+	if player == null or not is_instance_valid(player):
 		return
 	hit_marker_time = maxf(hit_marker_time - delta, 0.0)
+	_hurt_flash = maxf(_hurt_flash - delta * 2.5, 0.0)
+	for m in _damage_marks:
+		m.time -= delta
+	_damage_marks = _damage_marks.filter(func(m: Dictionary) -> bool: return m.time > 0.0)
+	for e in _feed:
+		e.time -= delta
+	_feed = _feed.filter(func(e: Dictionary) -> bool: return e.time > 0.0)
+
 	_ammo.text = str(weapon.mag())
 	var low: bool = weapon.mag() <= int(weapon.stats().magazine) / 4
-	_ammo.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3) if low else Color(0.95, 0.94, 0.88))
+	_ammo.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3) if low else INK)
 	_reserve.text = "/ ∞" if weapon.infinite_reserve else "/ %d" % weapon.reserve()
 	_weapon_name.text = ("RELOADING   " if weapon.is_reloading() else "") + weapon.weapon_name().to_upper()
 	_health.text = "+ %d" % player.health
-	_stats.text = "Shots %d   Hits %d   Accuracy %d%%\nHeadshots %d   Targets down %d" % [
-		weapon.shots_fired, weapon.shots_hit, int(round(weapon.accuracy() * 100.0)),
-		weapon.headshots, weapon.kills]
+
+	if skirmish != null:
+		_stats.text = "Kills %d   Deaths %d\nBots: %s" % [skirmish.player_kills, skirmish.player_deaths,
+				String(BotSkill.get_skill(skirmish.difficulty).label)]
+	else:
+		_stats.text = "Shots %d   Hits %d   Accuracy %d%%\nHeadshots %d   Targets down %d" % [
+			weapon.shots_fired, weapon.shots_hit, int(round(weapon.accuracy() * 100.0)),
+			weapon.headshots, weapon.kills]
+	_feed_label.text = "\n".join(kill_feed_lines())
+
+	var dead: bool = not player.alive
+	_death_title.visible = dead
+	_death_sub.visible = dead
+	if dead and skirmish != null:
+		_death_title.text = ("KILLED BY " + skirmish.last_killer_name.to_upper()) if skirmish.last_killer_name != "" else "KILLED"
+		_death_sub.text = "Respawning in %d" % ceili(maxf(skirmish.player_respawn_left, 0.0))
 	_draw.queue_redraw()
 
 
 func _on_draw() -> void:
-	if player == null:
+	if player == null or not is_instance_valid(player):
 		return
 	var size := _draw.size
 	var center := size * 0.5
-	var ink := Color(0.97, 0.97, 0.94)
-	var outline := Color(0, 0, 0, 0.6)
+
+	# Red edges: a flash when hit, and a steady glow when health is low.
+	var hp := float(player.health) / float(player.max_health)
+	var red := maxf(_hurt_flash * 0.28, (1.0 - hp / 0.5) * 0.3 if hp < 0.5 else 0.0)
+	if red > 0.01:
+		# A soft edge: thin frames, stronger towards the screen's border.
+		var steps := 8
+		var band := size.y * 0.16
+		for i in steps:
+			var t := float(i) / steps
+			var inset := band * t
+			var w := band / steps
+			var c := Color(0.75, 0.05, 0.03, red * (1.0 - t) * 0.6)
+			_draw.draw_rect(Rect2(inset, inset, size.x - inset * 2.0, w), c)
+			_draw.draw_rect(Rect2(inset, size.y - inset - w, size.x - inset * 2.0, w), c)
+			_draw.draw_rect(Rect2(inset, inset + w, w, size.y - (inset + w) * 2.0), c)
+			_draw.draw_rect(Rect2(size.x - inset - w, inset + w, w, size.y - (inset + w) * 2.0), c)
+
+	if not player.alive:
+		return
+
+	# Where damage came from: a red wedge around the crosshair pointing at the shooter.
+	for m in _damage_marks:
+		var to: Vector3 = m.from - player.global_position
+		var local: Vector3 = player.global_basis.inverse() * to
+		var ang := atan2(local.x, -local.z)
+		var dir := Vector2(sin(ang), -cos(ang))
+		var side := Vector2(-dir.y, dir.x)
+		var tip := center + dir * 130.0
+		var alpha := clampf(float(m.time) / 1.4, 0.0, 1.0) * 0.85
+		_draw.draw_colored_polygon(PackedVector2Array([tip, center + dir * 100.0 + side * 22.0, center + dir * 100.0 - side * 22.0]),
+				Color(0.95, 0.15, 0.1, alpha))
 
 	# Crosshair: the gap matches the weapon's current cone of fire on screen.
 	var alpha: float = 1.0 - weapon.aim_amount()
@@ -265,9 +401,9 @@ func _on_draw() -> void:
 		for dir in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 			var a: Vector2 = center + dir * gap
 			var b: Vector2 = center + dir * (gap + length)
-			_draw.draw_line(a, b, Color(outline, outline.a * alpha), 4.0)
-			_draw.draw_line(a, b, Color(ink, alpha), 2.0)
-		_draw.draw_circle(center, 1.5, Color(ink, alpha))
+			_draw.draw_line(a, b, Color(0, 0, 0, 0.6 * alpha), 4.0)
+			_draw.draw_line(a, b, Color(INK, alpha), 2.0)
+		_draw.draw_circle(center, 1.5, Color(INK, alpha))
 	elif weapon.aim_amount() > 0.98 and bool(weapon.stats().get("optic", false)):
 		_draw.draw_circle(center, 4.0, Color(1.0, 0.2, 0.1, 0.25))  # red dot sight: glow...
 		_draw.draw_circle(center, 2.2, Color(1.0, 0.3, 0.2, 0.95))  # ...and dot
@@ -292,10 +428,9 @@ func _on_draw() -> void:
 		var w := 80.0
 		var top := center + Vector2(-w * 0.5, 34)
 		_draw.draw_rect(Rect2(top, Vector2(w, 5)), Color(0, 0, 0, 0.5))
-		_draw.draw_rect(Rect2(top, Vector2(w * weapon.reload_progress(), 5)), ink)
+		_draw.draw_rect(Rect2(top, Vector2(w * weapon.reload_progress(), 5)), INK)
 
 	# Health bar
 	var bar := Rect2(Vector2(28, size.y - 36), Vector2(200, 8))
 	_draw.draw_rect(bar, Color(0, 0, 0, 0.5))
-	var hp := float(player.health) / float(player.max_health)
 	_draw.draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, bar.size.y)), Color(0.55, 0.85, 0.45) if hp > 0.35 else Color(0.95, 0.35, 0.25))

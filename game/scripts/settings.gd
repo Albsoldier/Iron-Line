@@ -19,6 +19,8 @@ static var gamepad_sensitivity := 3.2
 static var fov := 90.0
 static var invert_y := false
 static var volume := 0.8
+## Last chosen bot difficulty (see bot_skill.gd).
+static var difficulty := "normal"
 
 
 static func load_settings(path := PATH) -> void:
@@ -29,6 +31,9 @@ static func load_settings(path := PATH) -> void:
 		invert_y = bool(cfg.get_value("input", "invert_y", invert_y))
 		fov = clampf(float(cfg.get_value("video", "fov", fov)), FOV_MIN, FOV_MAX)
 		volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
+		var level := String(cfg.get_value("game", "difficulty", difficulty))
+		if level in ["easy", "normal", "hard", "nightmare"]:
+			difficulty = level
 	apply_audio()
 
 
@@ -39,6 +44,7 @@ static func save_settings(path := PATH) -> void:
 	cfg.set_value("input", "invert_y", invert_y)
 	cfg.set_value("video", "fov", fov)
 	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("game", "difficulty", difficulty)
 	cfg.save(path)
 
 

@@ -63,6 +63,57 @@ func _run() -> void:
 	main.pause()
 	await _frames(5)
 	await _shot("06_pause_menu")
+
+	# The bot arena
+	main.play("arena", "normal")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _frames(10)
+	p = main.player
+	w = p.weapon
+	p.scripted = true
+	w.scripted = true
+	var bots: Array = main.skirmish.bots
+	for b in bots:
+		b.process_mode = Node.PROCESS_MODE_DISABLED
+	# Line up three bots in view, in different poses.
+	var poses := [Vector3(-4, 0, 14), Vector3(0, 0, 11), Vector3(4, 0, 15)]
+	for i in 3:
+		bots[i].process_mode = Node.PROCESS_MODE_INHERIT
+		bots[i].respawn_at(Transform3D(Basis.from_euler(Vector3(0, PI + (i - 1) * 0.5, 0)), poses[i]))
+		bots[i].brain.state = 0
+		bots[i].skill = bots[i].skill.duplicate()
+		bots[i].skill.sight_range = 0.0  # pose only: don't fight back
+	bots[2].crouching = true
+	p.global_position = Vector3(0, 0, 24)
+	p.look_at_point(Vector3(0, 1.0, 10))
+	await _frames(30)
+	await _shot("07_arena_bots")
+
+	p.global_position = Vector3(1.5, 0, 13.5)
+	p.look_at_point(bots[1].head_position())
+	await _frames(20)
+	await _shot("08_bot_close")
+
+	p.global_position = Vector3(-26, 0, 27)
+	p.look_at_point(Vector3(10, 1.5, -10))
+	await _frames(20)
+	await _shot("09_arena_overview")
+
+	# A firefight: bots shoot back (the player can't die here).
+	for i in 3:
+		bots[i].skill = main.skirmish.bots[i].skill.duplicate()
+		bots[i].skill.sight_range = 60.0
+	var keep_alive := func(_a: int, _f: Vector3, _att) -> void: p.health = maxi(p.health, 35)
+	p.damaged.connect(keep_alive)
+	p.global_position = Vector3(0, 0, 24)
+	p.look_at_point(Vector3(0, 1.2, 10))
+	await _frames(150)
+	await _shot("10_under_fire")
+
+	p.damaged.disconnect(keep_alive)
+	p.take_damage(500, "head", bots[1].global_position, bots[1])
+	await create_timer(0.8).timeout  # game time: slow software rendering runs several physics steps a frame
+	await _shot("11_killed")
 	quit(0)
 
 

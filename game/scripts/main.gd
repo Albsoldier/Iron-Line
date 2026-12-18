@@ -1,17 +1,27 @@
-## Starts the game: loads settings, builds the training ground, the player and the HUD,
-## and handles mouse capture and pausing (the browser needs a click before it lets a
-## page lock the mouse pointer).
+## Starts the game: loads settings, builds the chosen mode (the training ground or
+## the bot arena) with the player and the HUD, and handles mouse capture and pausing
+## (the browser needs a click before it lets a page lock the mouse pointer).
 extends Node3D
 
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
+const ArenaLevel := preload("res://scripts/arena_level.gd")
+const Skirmish := preload("res://scripts/skirmish.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 
+const MODES := ["range", "arena"]
+const ARENA_BOTS := 5
+
+var mode := "range"
+var difficulty := "normal"
 var level: Node3D
 var player: PlayerScript
+var skirmish: Skirmish  # only in the arena
 var hud: Hud
 var playing := false
+## True once a game has been started (the menu then offers "Continue").
+var started := false
 ## Browsers lock the pointer a moment after the request, or refuse it: only pause
 ## for a lost mouse once the game has really had it.
 var _had_capture := false
@@ -22,9 +32,28 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Settings.load_settings()
 	Settings.ensure_input_map()
+	difficulty = Settings.difficulty
 	_build_environment()
+	hud = Hud.new()
+	hud.name = "Hud"
+	hud.main = self
+	add_child(hud)
+	load_mode("range")
+	_set_state("start")
 
-	level = RangeLevel.new()
+
+## Builds a mode from scratch: "range" (training ground) or "arena" (bots).
+func load_mode(new_mode: String, new_difficulty := "") -> void:
+	if new_difficulty != "":
+		difficulty = new_difficulty
+	mode = new_mode
+	for node in [skirmish, player, level]:
+		if node != null and is_instance_valid(node):
+			remove_child(node)
+			node.queue_free()
+	skirmish = null
+
+	level = ArenaLevel.new() if mode == "arena" else RangeLevel.new()
 	level.name = "Level"
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
@@ -35,12 +64,27 @@ func _ready() -> void:
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
 	add_child(player)
-	player.weapon.infinite_reserve = true
+	player.weapon.infinite_reserve = mode == "range"
 
-	hud = Hud.new()
-	hud.name = "Hud"
-	hud.setup(self)
-	add_child(hud)
+	if mode == "arena":
+		skirmish = Skirmish.new()
+		skirmish.name = "Skirmish"
+		skirmish.process_mode = Node.PROCESS_MODE_PAUSABLE
+		skirmish.setup(level, player, difficulty, ARENA_BOTS)
+		add_child(skirmish)
+	hud.bind(player, skirmish)
+	_set_state("playing" if playing else "start")
+
+
+## From the menu: play a mode (rebuilt fresh) at a difficulty.
+func play(new_mode: String, new_difficulty: String) -> void:
+	Settings.difficulty = new_difficulty
+	load_mode(new_mode, new_difficulty)
+	start_playing()
+
+
+func back_to_menu() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_set_state("start")
 
 
@@ -80,6 +124,7 @@ func _build_environment() -> void:
 func start_playing() -> void:
 	Settings.save_settings()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	started = true
 	_had_capture = false
 	_capture_wait = 2.0
 	player.ignore_mouse_until = 1 << 62  # until the lock is confirmed in _process
@@ -100,8 +145,9 @@ func quit_game() -> void:
 
 func _set_state(state: String) -> void:
 	playing = state == "playing"
-	player.input_enabled = playing
-	get_tree().paused = state == "paused"
+	if player != null:
+		player.input_enabled = playing
+	get_tree().paused = not playing
 	hud.show_state(state)
 
 
@@ -109,11 +155,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		if playing:
 			pause()
-		elif hud.is_pause_menu_open():
+		elif hud.is_pause_menu_open() or (hud.is_menu_open() and started):
 			start_playing()
 		get_viewport().set_input_as_handled()
 	elif not playing and not hud.is_pause_menu_open() and event is InputEventJoypadButton and event.pressed:
-		start_playing()
+		play(mode, difficulty)
 
 
 func _process(delta: float) -> void:

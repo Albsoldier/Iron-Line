@@ -4,8 +4,15 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: Phase 1, the training ground.** You can move, shoot two weapons and practise
-on a shooting range and a movement course. Bots, matches and LAN play come next: see
+**Status: Phase 2, bots.** From the main menu, pick:
+
+- **Training ground:** a shooting range and a movement course, with unlimited ammo.
+- **Bot arena:** you against 5 bots in "Compound", a walled yard with a central
+  building, containers, sandbags and raised platforms. Choose the bots' difficulty
+  (Easy, Normal, Hard, Nightmare) on the menu. When you die you respawn after 3
+  seconds; health regenerates after 5 seconds without damage.
+
+Match rules (teams, score limit, timer), more weapons and LAN play come next: see
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play the development build
@@ -36,7 +43,7 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 ## Settings and saves
 
 Settings (mouse sensitivity, gamepad look speed, field of view, volume, invert look)
-are in the pause menu. They are saved to `settings.cfg` in:
+are in the pause menu; the bot difficulty is on the main menu. They are saved to `settings.cfg` in:
 
 - Windows: `%APPDATA%\IronLine`
 - Browser: the site's local storage (IndexedDB)
@@ -47,21 +54,30 @@ are in the pause menu. They are saved to `settings.cfg` in:
 |---|---|
 | `game/` | the Godot project |
 | `game/scripts/` | the game code: one script per part (player, weapon, level, HUD...) |
-| `game/tools/smoke_test.gd` | the headless test CI runs |
+| `game/tools/smoke_test.gd` | headless test of the training ground (CI runs it) |
+| `game/tools/bot_test.gd` | headless test of the bots and the arena (CI runs it) |
+| `game/tools/bot_aim_bench.gd` | measures how dangerous bots are at each difficulty (for tuning; not in CI) |
 | `game/tools/screenshot.gd` | renders screenshots (CI uploads them) |
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
 | `.github/workflows/ci.yml` | CI: smoke test, web and Windows exports, screenshots |
 | `docs/ROADMAP.md` | the plan and the choices made for it |
 
-Run the test the way CI does:
+Run the tests the way CI does:
 
 ```bash
 godot --headless --path game --import
+```
+
+```bash
 godot --headless --path game --script res://tools/smoke_test.gd
 ```
 
-It must end with `smoke test passed` and print no `FAIL`, `SCRIPT ERROR` or
-`Parse Error` lines.
+```bash
+godot --headless --path game --script res://tools/bot_test.gd
+```
+
+They must end with `smoke test passed` and `bot test passed`, and print no `FAIL`,
+`SCRIPT ERROR` or `Parse Error` lines.
 
 Export the builds:
 

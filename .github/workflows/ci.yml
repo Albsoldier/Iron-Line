@@ -18,7 +18,7 @@ jobs:
   game:
     name: Smoke test and exports
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -54,6 +54,14 @@ jobs:
           set -o pipefail  # fail when Godot fails, not just when tee does
           timeout 300 godot --headless --path game --script res://tools/smoke_test.gd 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " smoke.log; then exit 1; fi
+          grep -q "smoke test passed" smoke.log
+
+      - name: Bot test
+        run: |
+          set -o pipefail
+          timeout 400 godot --headless --path game --script res://tools/bot_test.gd 2>&1 | tee bots.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " bots.log; then exit 1; fi
+          grep -q "bot test passed" bots.log
 
       - name: Export web build
         run: |

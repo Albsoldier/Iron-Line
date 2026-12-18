@@ -34,24 +34,60 @@ Each phase ends tested and playable.
 |---|---|---|
 | 0. Setup | Godot project, CI (smoke test, web and Windows exports, screenshots) | **done** |
 | 1. Feel | Movement (walk, sprint, crouch, jump), mouse and gamepad look, rifle and pistol (spread, recoil, aiming, reloads), hit markers, a shooting range and movement course, settings | **done** |
-| 2. Bots | Graybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. | next |
-| 3. Match loop | Team deathmatch and free-for-all, respawns, score, timer, end screen, the four difficulty levels, menus. A headless bot-vs-bot match runs in CI. | |
+| 2. Bots | Greybox arena with a navigation mesh. Bots patrol, hear, see (never through walls), take cover and shoot with deliberately imperfect aim. The player can die and respawn. Difficulty chosen on the main menu. | **done** |
+| 3. Match loop | Team deathmatch and free-for-all (allied bots), score limit, timer, scoreboard, end screen, match settings. A headless bot-vs-bot match runs in CI. | next |
 | 4. Content | SMG, shotgun, sniper rifle, grenades, a launcher; real art and sound for the arena (CC0 packs) | |
 | 5. Accounts | Iron Line's own Worker: accounts, cloud saves, unlocks | |
 | 6. LAN | Host and join on Windows, with bots filling empty slots | |
 
 ## Bot difficulty
 
+Bots differ only in skill (`game/scripts/bot_skill.gd`), never in health or damage.
+
 | Setting | Easy | Normal | Hard | Nightmare |
 |---|---|---|---|---|
 | Reaction time | 0.8 s | 0.5 s | 0.3 s | 0.18 s |
-| Aim error | large | medium | small | very small |
-| How fast aim tracks you | slow | medium | fast | very fast |
-| Sight range | short | medium | long | long |
-| Tactics | none | uses cover | flanks, grenades | team plays, pre-aims corners |
+| Aim error when it first sees you | 10° | 7° | 5.5° | 3.5° |
+| ...after tracking you a while | 4.5° | 2.6° | 2° | 0.9° |
+| Aim turn speed | 140°/s | 220°/s | 320°/s | 450°/s |
+| Sight range / field of view | 35 m / 100° | 55 m / 120° | 80 m / 130° | 90 m / 140° |
+| Hearing gunfire | 25 m | 40 m | 55 m | 70 m |
+| Aims for the head | never | 10% | 20% | 35% |
+| Tactics | stands and shoots | strafes, crouches at range, takes cover when hurt | also flanks when it loses you | same as Hard |
+
+Measured with `game/tools/bot_aim_bench.gd` (one bot against a player standing still in
+the open, the worst case; 30 s each). A rifle hit does 28 damage; 100 health.
+
+| Hits per second | Easy | Normal | Hard | Nightmare |
+|---|---|---|---|---|
+| at 10 m | 0.5 | 1.1 | 2.8 | 3.1 |
+| at 25 m | 0.2 | 0.3 | 0.9 | 2.3 |
+
+Still to come: grenades (phase 4), team plays and pre-aiming corners (phase 3).
+
+## How the bots work
+
+- **Navigation:** the arena bakes a navigation mesh from its collision when it loads;
+  bots follow paths on it.
+- **Sight:** a bot sees you if you're within its range and field of view (or within
+  3 m), and a ray from its eyes reaches your head or chest past the walls.
+- **Hearing:** gunfire within its hearing range draws it towards a rough guess of
+  where the shot came from.
+- **States:** patrol, investigate, engage, seek cover, in cover, chase
+  (`game/scripts/bot_brain.gd`).
+- **Aim:** after its reaction time, it aims at your chest (sometimes your head) plus an
+  error spread over a disc. The error shrinks the longer it keeps you in sight, and
+  grows while it moves. It fires in bursts, and only when its gun is roughly on you.
+- **Cover:** cover spots are found around obstacles when the arena loads. A hurt bot
+  runs to the nearest one you can't see, crouches, then peeks out.
+- **Respawns:** at its team's spawn point that is out of enemies' sight and furthest
+  from them.
 
 ## Known limits of the current build
 
-- The player can't step up stairs; ramps work. Stairs need step-up code (phase 2 or 4).
+- The player and bots can't step up stairs; ramps work. Stairs need step-up code (phase 4).
+- Bots don't use the raised platforms on purpose yet, and don't jump.
+- Mouse look in a real browser still needs a check by hand (automated browsers can't
+  simulate a locked mouse).
 - Weapons and the level are made of simple shapes until phase 4.
 - The Windows build doesn't yet stamp its version into `IronLine.exe`.

@@ -168,6 +168,15 @@ func reload() -> void:
 	Sfx.play(self, "reload", -4.0)
 
 
+## Full magazines and spare ammunition again (on respawn).
+func refill() -> void:
+	for slot in slots:
+		slot.mag = int(slot.stats.magazine)
+		slot.reserve = int(slot.stats.reserve)
+	_reload_left = 0.0
+	_bloom = 0.0
+
+
 func switch_to(index: int) -> void:
 	if index == current or index < 0 or index >= slots.size():
 		return
@@ -207,7 +216,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not scripted:
+	if not player.alive:
+		trigger_held = false
+		aim_held = false
+	elif not scripted:
 		var active: bool = player.input_enabled
 		trigger_held = active and Input.is_action_pressed("fire")
 		aim_held = active and Input.is_action_pressed("aim")
@@ -277,7 +289,7 @@ func _trace(s: Dictionary) -> Dictionary:
 	var cam: Camera3D = player.camera
 	var origin := cam.global_position
 	var dir := _spread_dir(cam.global_basis, deg_to_rad(spread_degrees()))
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * float(s.range), HIT_MASK, [player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * float(s.range), HIT_MASK, player.hitbox_rids())
 	query.collide_with_areas = true
 	var res: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
 	if res.is_empty():
@@ -292,6 +304,9 @@ func _trace(s: Dictionary) -> Dictionary:
 		Effects.impact(fx_parent, pos, normal, String(collider.get_meta("surface", "concrete")) if collider else "concrete")
 		return {"position": pos}
 	var zone := String(collider.get_meta("zone", "body"))
+	if "team" in receiver and receiver.team == player.team:
+		Effects.impact(fx_parent, pos, normal, "flesh")
+		return {"position": pos}  # no friendly fire
 	var damage := int(round(WeaponData.damage_at(s, distance) * WeaponData.zone_mult(s, zone)))
 	var killed: bool = receiver.take_damage(damage, zone, origin, player)
 	Effects.impact(fx_parent, pos, normal, String(collider.get_meta("surface", "target")))

@@ -1,4 +1,4 @@
-## Shot effects: bullet holes, dust or spark puffs, and the muzzle flash mesh.
+## Shot effects: bullet holes, dust, spark or blood puffs, tracers, muzzle flashes.
 ## Static helpers; bullet holes are capped so long sessions don't pile them up.
 extends RefCounted
 
@@ -13,7 +13,7 @@ static var _puff_mats := {}
 static func impact(parent: Node, pos: Vector3, normal: Vector3, surface: String) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	if surface != "target":
+	if surface != "target" and surface != "flesh":
 		_bullet_hole(parent, pos, normal)
 	_puff(parent, pos, normal, surface)
 
@@ -64,14 +64,24 @@ static func _puff(parent: Node, pos: Vector3, normal: Vector3, surface: String) 
 
 
 static func _puff_material(surface: String) -> StandardMaterial3D:
-	var key := "spark" if surface in ["metal", "target"] else "dust"
+	var key := "dust"
+	if surface in ["metal", "target"]:
+		key = "spark"
+	elif surface == "flesh":
+		key = "flesh"
 	if _puff_mats.has(key):
 		return _puff_mats[key]
 	var m := StandardMaterial3D.new()
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.8, 0.4, 0.95) if key == "spark" else Color(0.62, 0.6, 0.55, 0.7)
+	match key:
+		"spark":
+			m.albedo_color = Color(1.0, 0.8, 0.4, 0.95)
+		"flesh":
+			m.albedo_color = Color(0.45, 0.08, 0.06, 0.85)
+		_:
+			m.albedo_color = Color(0.62, 0.6, 0.55, 0.7)
 	_puff_mats[key] = m
 	return m
 
@@ -87,14 +97,15 @@ static func muzzle_flash_mesh() -> MeshInstance3D:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.14, 0.14)
 	mi.mesh = quad
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.albedo_texture = _flash_texture()
-	m.albedo_color = Color(1.0, 0.8, 0.45)
-	mi.material_override = m
+	if _flash_mat == null:
+		_flash_mat = StandardMaterial3D.new()
+		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_flash_mat.albedo_texture = _flash_texture()
+		_flash_mat.albedo_color = Color(1.0, 0.8, 0.45)
+	mi.material_override = _flash_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
@@ -114,3 +125,51 @@ static func _flash_texture() -> ImageTexture:
 			a = a * a
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
+
+
+static var _tracer_mat: StandardMaterial3D
+static var _flash_mat: StandardMaterial3D
+
+
+## A brief streak of light along a shot, so you can see where fire comes from.
+static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var length := from.distance_to(to)
+	if length < 1.0:
+		return
+	if _tracer_mat == null:
+		_tracer_mat = StandardMaterial3D.new()
+		_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_tracer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_tracer_mat.albedo_color = Color(1.0, 0.85, 0.5, 0.8)
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	# A short bright segment, a little ahead of the muzzle.
+	var seg := minf(length * 0.5, 6.0)
+	box.size = Vector3(0.025, 0.025, seg)
+	mi.mesh = box
+	mi.material_override = _tracer_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var dir := (to - from).normalized()
+	var mid := from + dir * minf(length * 0.35 + seg * 0.5, length - seg * 0.5)
+	mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT), mid)
+	mi.get_tree().create_timer(0.05).timeout.connect(mi.queue_free)
+
+
+## A muzzle flash out in the world (bots' guns).
+static func flash(parent: Node, pos: Vector3) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := muzzle_flash_mesh()
+	mi.scale = Vector3.ONE * 2.2
+	parent.add_child(mi)
+	mi.global_position = pos
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.75, 0.4)
+	light.omni_range = 4.0
+	light.light_energy = 1.5
+	mi.add_child(light)
+	mi.get_tree().create_timer(0.05).timeout.connect(mi.queue_free)

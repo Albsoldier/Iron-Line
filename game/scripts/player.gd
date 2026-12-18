@@ -1,13 +1,15 @@
 ## The player's soldier: first-person movement and look.
 ## Walk, sprint, crouch (with a headroom check), jump, mouse and gamepad look,
 ## head bob, landing dip, recoil kick and recovery. The camera carries the weapon.
+## As a soldier it has a team, hitboxes (head and body), health that regenerates
+## after a few seconds out of harm, and death and respawn.
 extends CharacterBody3D
 
 const Settings := preload("res://scripts/settings.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
 
-signal damaged(amount: int)
-signal died
+signal damaged(amount: int, from: Vector3, attacker: Node)
+signal died(victim: Node, killer: Node, headshot: bool)
 
 const WALK_SPEED := 5.0
 const SPRINT_SPEED := 7.4
@@ -24,12 +26,16 @@ const EYE_BELOW_TOP := 0.14
 const CROUCH_RATE := 7.0
 const MAX_PITCH := 1.53  # about 88 degrees
 const KILL_HEIGHT := -40.0
+const REGEN_DELAY := 5.0
+const REGEN_RATE := 15.0
 
 var head: Node3D
 var camera: Camera3D
 var weapon: WeaponScript
+var team := 0
 var max_health := 100
 var health := 100
+var alive := true
 ## False while the game is paused or waiting for the click that captures the mouse.
 var input_enabled := true
 
@@ -54,12 +60,17 @@ var _crouch := 0.0
 var _bob := 0.0
 var _land_dip := 0.0
 var _recoil_debt := 0.0
+var _body_box: Area3D
+var _head_box: Area3D
+var _since_damage := 99.0
+var _dead_time := 0.0
+var _regen_carry := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 2  # the world, and other soldiers
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(46.0)
 	_shape = CapsuleShape3D.new()
@@ -84,6 +95,10 @@ func _ready() -> void:
 	head.add_child(camera)
 	camera.current = true
 
+	_body_box = _hitbox("body", Vector3(0.5, 1.5, 0.5))
+	_head_box = _hitbox("head", Vector3(0.26, 0.28, 0.28))
+	_place_hitboxes(STAND_HEIGHT)
+
 	weapon = WeaponScript.new()
 	weapon.name = "Weapon"
 	weapon.player = self
@@ -91,8 +106,57 @@ func _ready() -> void:
 	spawn_transform = global_transform
 
 
+func _hitbox(zone: String, size: Vector3) -> Area3D:
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.monitoring = false
+	area.set_meta("zone", zone)
+	area.set_meta("surface", "flesh")
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	area.add_child(cs)
+	add_child(area)
+	return area
+
+
+func _place_hitboxes(height: float) -> void:
+	var body_h := height - 0.3
+	(_body_box.get_child(0).shape as BoxShape3D).size.y = body_h
+	_body_box.position.y = body_h * 0.5
+	_head_box.position.y = height - 0.16
+
+
+# --- What other code asks of any soldier (bots answer the same) --------------------
+
+func display_name() -> String:
+	return "You"
+
+
+func is_alive() -> bool:
+	return alive
+
+
+func eye_position() -> Vector3:
+	return camera.global_position
+
+
+func chest_position() -> Vector3:
+	return global_position + Vector3(0, _shape.height * 0.7, 0)
+
+
+func head_position() -> Vector3:
+	return global_position + Vector3(0, _shape.height - 0.16, 0)
+
+
+func hitbox_rids() -> Array[RID]:
+	return [get_rid(), _body_box.get_rid(), _head_box.get_rid()]
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not input_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not input_enabled or not alive or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
 		if Time.get_ticks_msec() < ignore_mouse_until:
@@ -147,6 +211,7 @@ func _physics_process(delta: float) -> void:
 	var height := lerpf(STAND_HEIGHT, CROUCH_HEIGHT, _crouch)
 	_shape.height = height
 	_collider.position.y = height * 0.5
+	_place_hitboxes(height)
 
 	sprinting = sprint_held and move_input.y < -0.3 and _crouch < 0.5 \
 			and not weapon.wants_aim() and not weapon.trigger_held
@@ -177,12 +242,13 @@ func _physics_process(delta: float) -> void:
 
 	_update_recoil(delta)
 	_update_camera(delta, height)
+	_regen(delta)
 	if global_position.y < KILL_HEIGHT:
 		respawn()
 
 
 func _read_input() -> void:
-	if not input_enabled:
+	if not input_enabled or not alive:
 		move_input = Vector2.ZERO
 		crouch_held = false
 		sprint_held = false
@@ -214,6 +280,12 @@ func _update_camera(delta: float, height: float) -> void:
 	var amp := clampf(hspeed / WALK_SPEED, 0.0, 1.5) * 0.022 * lerpf(1.0, 0.25, weapon.aim_amount())
 	_land_dip = move_toward(_land_dip, 0.0, delta * 0.5)
 	head.position.y = height - EYE_BELOW_TOP
+	if not alive:
+		# Dead: the view sinks to the ground and tilts.
+		_dead_time += delta
+		var k := ease(minf(_dead_time * 2.0, 1.0), 0.4)
+		head.position.y = lerpf(height - EYE_BELOW_TOP, 0.35, k)
+		camera.rotation.z = 0.5 * k
 	camera.position = Vector3(cos(_bob) * amp * 0.6, sin(_bob * 2.0) * amp - _land_dip, 0.0)
 	var hfov: float = Settings.fov * lerpf(1.0, weapon.aim_fov_mult(), weapon.aim_amount())
 	if sprinting:
@@ -231,21 +303,55 @@ func _has_headroom() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(params, 1).is_empty()
 
 
-## Damage from a hit. Returns true when it killed. (Used once bots shoot back.)
-func take_damage(amount: int, _zone: String, _from: Vector3, _attacker: Node) -> bool:
-	if health <= 0:
+## Damage from a hit. Returns true when it killed.
+func take_damage(amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
+	if not alive:
 		return false
 	health = maxi(health - amount, 0)
-	damaged.emit(amount)
+	_since_damage = 0.0
+	damaged.emit(amount, from, attacker)
 	if health == 0:
-		died.emit()
+		_die(attacker, zone == "head")
 		return true
 	return false
 
 
+func _die(killer: Node, headshot: bool) -> void:
+	alive = false
+	_dead_time = 0.0
+	move_input = Vector2.ZERO
+	weapon.visible = false
+	weapon.trigger_held = false
+	_body_box.collision_layer = 0
+	_head_box.collision_layer = 0
+	died.emit(self, killer, headshot)
+
+
+func _regen(delta: float) -> void:
+	_since_damage += delta
+	if not alive or _since_damage < REGEN_DELAY or health >= max_health:
+		return
+	_regen_carry += REGEN_RATE * delta
+	var whole := int(_regen_carry)
+	_regen_carry -= whole
+	health = mini(health + whole, max_health)
+
+
+## Back to the spawn point (falling out of the world).
 func respawn() -> void:
-	global_transform = spawn_transform
+	respawn_at(spawn_transform)
+
+
+func respawn_at(xform: Transform3D) -> void:
+	global_transform = Transform3D(Basis.from_euler(Vector3(0, xform.basis.get_euler().y, 0)), xform.origin)
 	velocity = Vector3.ZERO
 	head.rotation.x = 0.0
+	camera.rotation.z = 0.0
 	health = max_health
+	alive = true
+	_since_damage = 99.0
 	_recoil_debt = 0.0
+	weapon.visible = true
+	weapon.refill()
+	_body_box.collision_layer = 4
+	_head_box.collision_layer = 4
