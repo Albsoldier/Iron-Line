@@ -126,6 +126,20 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_process.log; then exit 1; fi
           grep -q "lan process test passed" lan_process.log
 
+      - name: LAN sync unit test (interpolation, commands, snapshots)
+        run: |
+          set -o pipefail
+          timeout 120 godot --headless --path game --script res://tools/net_sync_unit_test.gd 2>&1 | tee net_unit.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " net_unit.log; then exit 1; fi
+          grep -q "net sync unit test passed" net_unit.log
+
+      - name: LAN player sync test (host and three client processes)
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path game --script res://tools/lan_sync_test.gd 2>&1 | tee lan_sync.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_sync.log; then exit 1; fi
+          grep -q "lan sync test passed" lan_sync.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail

@@ -4,7 +4,7 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: offline-first, Phase 3 (LAN hosting and lobby) of [docs/ROADMAP.md](docs/ROADMAP.md).**
+**Status: offline-first, Phase 4 (LAN player synchronisation) of [docs/ROADMAP.md](docs/ROADMAP.md).**
 Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
@@ -82,9 +82,15 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 - **Games on your network:** found automatically. Pick one and press **Join**.
 - **Join by address:** type the host's IP address (shown in the host's lobby), like
   `192.168.1.20`, or `192.168.1.20:7777` for another port.
-- **Start match** (host only): for now the match runs on the host's computer only, with
-  bots in the other places. Other players see "match running" and come back to the
-  lobby when it ends. Playing together arrives in the next phases.
+- **Start match** (host only): everyone in the lobby plays in the same arena and sees
+  each other move, run, jump, crouch, look around, change weapons and reload. For now
+  nobody can shoot in a LAN match and there are no bots; both arrive in the next phases.
+  When the host's match ends, everyone goes back to the lobby.
+
+The host runs the match: each player's computer sends its controls, and the host moves
+every player and sends everyone the result 20 times a second. Your own player reacts at
+once (it's predicted) and is quietly corrected if the host disagrees; other players are
+shown smoothly, about a tenth of a second behind.
 
 | Port | Used for |
 |---|---|
@@ -92,7 +98,9 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 | 7778/udp | finding games on the network |
 
 Both can be changed when starting the game:
-`IronLine.exe -- --iron-line-port=7777 --iron-line-discovery-port=7778`.
+`IronLine.exe -- --iron-line-port=7777 --iron-line-discovery-port=7778`. The host can
+also set how often it sends player positions (5 to 60 a second, default 20):
+`-- --iron-line-snapshot-rate=30`. A LAN match uses about 6 KB/s per player.
 
 **Windows Firewall:** the first time you host, Windows asks whether Iron Line may use the
 network. Allow it on **private networks**, or others can't find or join your game. If a
@@ -152,6 +160,9 @@ game tells you when that happens.
 | `game/scripts/network_manager.gd`, `lan_discovery.gd`, `lan_lobby.gd`, `lan_menu.gd` | LAN: the ENet session, finding games, the lobby, and its screens |
 | `game/tools/lan_test.gd` | headless LAN test: host, clients, lobby, settings, discovery on 127.0.0.1 (CI) |
 | `game/tools/lan_process_test.gd` | LAN test with a second Godot process as the client (CI) |
+| `game/scripts/net_match.gd`, `net_puppet.gd` | LAN match: commands, snapshots, prediction, correction, remote players |
+| `game/tools/lan_sync_test.gd` | LAN player sync with a host and three client processes (CI) |
+| `game/tools/net_sync_unit_test.gd` | interpolation with lost and late snapshots, command checks (CI) |
 | `game/scripts/game_authority.gd` | decides all combat: shots, reloads, grenades, damage, deaths, respawns (single player now, the LAN host later) |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
 | `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
@@ -196,6 +207,14 @@ godot --headless --path game --script res://tools/lan_test.gd
 
 ```bash
 godot --headless --path game --script res://tools/lan_process_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_sync_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/net_sync_unit_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes

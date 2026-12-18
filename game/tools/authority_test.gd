@@ -79,8 +79,9 @@ func _no_networking_in_gameplay() -> void:
 	var found := []
 	var re := RegEx.create_from_string("\\b(multiplayer|rpc|rpc_id|ENetMultiplayerPeer|MultiplayerPeer|MultiplayerSpawner|MultiplayerSynchronizer|PacketPeerUDP|StreamPeerTCP|HTTPRequest|HTTPClient|WebSocketPeer)\\b|@rpc")
 	var texts := _script_texts()
-	# Networking lives only in the LAN session, discovery, lobby and its screen.
-	var network_files := ["network_manager.gd", "lan_discovery.gd", "lan_lobby.gd", "lan_menu.gd"]
+	# Networking lives only in the LAN session, discovery, lobby, its screen, and the
+	# match synchronisation.
+	var network_files := ["network_manager.gd", "lan_discovery.gd", "lan_lobby.gd", "lan_menu.gd", "net_match.gd", "net_puppet.gd"]
 	for f in texts:
 		if f not in network_files and re.search(texts[f]) != null:
 			found.append(f)

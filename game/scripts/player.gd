@@ -4,7 +4,11 @@
 ## As a soldier it has a team, hitboxes (head and body), health, an arsenal
 ## (arsenal.gd), and death and respawn.
 ##
-## Commands come from local_input.gd (or tests, with `scripted`). Damage, health
+## Commands come from local_input.gd (or tests, with `scripted`), or in a LAN match
+## from the owner's computer: the host then steps the soldier itself
+## (`net_driven`, step_movement()) and a client replays its own inputs with the same
+## function after a correction (net_match.gd). Players seen from outside (`local`
+## off) show the animated soldier body instead of the first-person view. Damage, health
 ## regeneration, deaths, respawns and the arsenal are run by the gameplay authority
 ## (game_authority.gd); methods starting with `auth_` are called only by it.
 extends CharacterBody3D
@@ -14,6 +18,7 @@ const WeaponScript := preload("res://scripts/weapon.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const BotModel := preload("res://scripts/bot_model.gd")
 const Stairs := preload("res://scripts/stairs.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
@@ -50,8 +55,15 @@ var regen_carry := 0.0
 var arsenal: Arsenal = Arsenal.new()
 ## Shot spread is rolled by the authority with this soldier's generator.
 var rng := RandomNumberGenerator.new()
-## The player this computer controls: its camera is the one in use.
+## The player this computer controls: its camera is the one in use. Other players
+## (a LAN host's copies of its clients) show a third-person body instead.
 var local := true
+## Name shown on scoreboards and nameplates ("You" for this computer's player).
+var player_name := "You"
+## LAN host: moved only by net_match.gd, one step per command from its owner.
+var net_driven := false
+## The third-person body (players that aren't `local`).
+var body: BotModel
 ## False while the game is paused or waiting for the click that captures the mouse.
 var input_enabled := true
 ## Weapons to start with (weapon_data.gd ids); set before the node enters the tree.
@@ -85,6 +97,10 @@ var _head_box: Area3D
 var _shake := 0.0
 var _step_distance := 0.0
 var _dead_time := 0.0
+var _height := STAND_HEIGHT
+## LAN: how far the view lags behind the body after a correction (world space);
+## shrinks to nothing so corrections never jump the camera.
+var _view_offset := Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -127,6 +143,11 @@ func _ready() -> void:
 	weapon.player = self
 	weapon.camo = camo
 	camera.add_child(weapon)
+	weapon.visible = local
+	if not local:
+		body = BotModel.new()
+		body.build(team, arsenal.weapon_id())
+		add_child(body)
 	spawn_transform = global_transform
 	var authority := GameAuthority.find(self)
 	if authority != null:
@@ -159,7 +180,7 @@ func _place_hitboxes(height: float) -> void:
 # --- What other code asks of any soldier (bots answer the same) --------------------
 
 func display_name() -> String:
-	return "You"
+	return player_name
 
 
 func is_alive() -> bool:
@@ -236,6 +257,17 @@ func horizontal_speed() -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if net_driven:
+		return  # the LAN host steps it, one command at a time
+	step_movement(delta)
+	_update_recoil(delta)
+	_update_camera(delta, _height)
+
+
+## One movement step from the current commands: crouching, walking, sprinting,
+## jumping, gravity, stairs. `presentation` off skips sounds and the landing dip (a
+## LAN host stepping someone else's soldier, or a client replaying inputs).
+func step_movement(delta: float, presentation := true) -> void:
 	var on_floor := is_on_floor()
 
 	var want_crouch := crouch_held
@@ -243,6 +275,7 @@ func _physics_process(delta: float) -> void:
 		want_crouch = true  # can't stand up under something low
 	_crouch = move_toward(_crouch, 1.0 if want_crouch else 0.0, CROUCH_RATE * delta)
 	var height := lerpf(STAND_HEIGHT, CROUCH_HEIGHT, _crouch)
+	_height = height
 	_shape.height = height
 	_collider.position.y = height * 0.5
 	_place_hitboxes(height)
@@ -273,15 +306,39 @@ func _physics_process(delta: float) -> void:
 	var fall_speed := velocity.y
 	Stairs.step_up(self, delta)
 	move_and_slide()
-	if is_on_floor() and not on_floor and fall_speed < -2.0:
-		_land_dip = clampf(-fall_speed * 0.012, 0.0, 0.12)
-		Sfx.play(self, "land", -8.0)
-	_footsteps(delta)
-
-	_update_recoil(delta)
-	_update_camera(delta, height)
-	if global_position.y < KILL_HEIGHT:
+	if presentation:
+		if is_on_floor() and not on_floor and fall_speed < -2.0:
+			_land_dip = clampf(-fall_speed * 0.012, 0.0, 0.12)
+			Sfx.play(self, "land", -8.0)
+		_footsteps(delta)
+	if global_position.y < KILL_HEIGHT and presentation:
 		respawn()
+
+
+## Movement state a LAN client corrects to: {pos, vel, crouch}.
+func movement_state() -> Dictionary:
+	return {"pos": global_position, "vel": velocity, "crouch": _crouch}
+
+
+func set_movement_state(st: Dictionary) -> void:
+	global_position = st.pos
+	velocity = st.vel
+	_crouch = float(st.crouch)
+
+
+## LAN: after a correction moved the body by -`offset`, the view starts `offset`
+## away and glides back, so the camera never jumps.
+func add_view_correction(offset: Vector3) -> void:
+	_view_offset += offset
+
+
+func _process(delta: float) -> void:
+	if body == null:
+		return
+	var a = arsenal
+	body.pose_net(delta, {"aim_yaw": 0.0, "pitch": head.rotation.x, "crouch": _crouch, "speed": horizontal_speed(),
+			"on_floor": is_on_floor(), "aiming": weapon.aim_held, "weapon_id": a.weapon_id(),
+			"reloading": a.is_reloading(), "switching": a.is_switching()})
 
 
 func _update_recoil(delta: float) -> void:
@@ -299,7 +356,10 @@ func _update_camera(delta: float, height: float) -> void:
 		_bob += delta * hspeed * 2.2
 	var amp := clampf(hspeed / WALK_SPEED, 0.0, 1.5) * 0.022 * lerpf(1.0, 0.25, weapon.aim_amount())
 	_land_dip = move_toward(_land_dip, 0.0, delta * 0.5)
-	head.position.y = height - EYE_BELOW_TOP
+	head.position = Vector3(0.0, height - EYE_BELOW_TOP, 0.0)
+	if _view_offset.length_squared() > 0.000001:
+		head.position += global_basis.inverse() * _view_offset
+		_view_offset *= exp(-delta * 15.0)
 	if not alive:
 		# Dead: the view sinks to the ground and tilts.
 		_dead_time += delta
@@ -354,6 +414,8 @@ func _die(killer: Node, headshot: bool) -> void:
 	move_input = Vector2.ZERO
 	weapon.visible = false
 	weapon.trigger_held = false
+	if body != null:
+		body.fall(0.0)
 	_body_box.collision_layer = 0
 	_head_box.collision_layer = 0
 	died.emit(self, killer, headshot)
@@ -380,6 +442,9 @@ func auth_respawn(xform: Transform3D) -> void:
 	health = max_health
 	alive = true
 	_recoil_debt = 0.0
-	weapon.visible = true
+	_view_offset = Vector3.ZERO
+	weapon.visible = local
+	if body != null:
+		body.reset()
 	_body_box.collision_layer = 4
 	_head_box.collision_layer = 4

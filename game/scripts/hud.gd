@@ -510,6 +510,13 @@ func _on_kill(killer, victim, headshot: bool) -> void:
 		_feed.pop_front()
 
 
+## A line of information in the kill feed (LAN notes), shown for `seconds`.
+func add_note(text: String, seconds := 12.0) -> void:
+	_feed.append({"text": text, "time": seconds, "mine": false})
+	if _feed.size() > 5:
+		_feed.pop_front()
+
+
 ## The line at the top of the screen: team scores, or your score and the leader's.
 func match_status() -> String:
 	if skirmish == null:

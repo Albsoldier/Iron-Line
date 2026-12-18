@@ -207,7 +207,13 @@ fight in Phases 4 and 5.
 
 ### Phase 4 — Player synchronization
 
-Status: next (needs approval)
+Status: **built, awaiting review** (branch `claude/phase-4-player-sync`). Built:
+`net_match.gd`, `net_puppet.gd`, `player.gd` `step_movement()`, `bot_model.gd`
+`pose_net()`; host-authoritative movement with client prediction and correction,
+interpolated remote players, animation and weapon-state sync. Tests:
+`lan_sync_test.gd` (host plus three client processes) and `net_sync_unit_test.gd`.
+Shooting is off in LAN matches and there are no bots in them yet. Not tested: two real
+Windows PCs.
 
 **Objectives**
 
@@ -238,7 +244,7 @@ Status: next (needs approval)
 
 ### Phase 5 — Multiplayer combat
 
-Status: planned
+Status: next (needs approval)
 
 **Objectives**
 

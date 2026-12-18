@@ -62,6 +62,9 @@ var player_respawn_left: float:
 var last_killer_name: String:
 	get: return String(_last_killer.get(player, ""))
 
+## False: no bots (LAN matches until bots are synchronised, Phase 6).
+var spawn_bots := true
+
 var _respawns := {}  # soldier -> seconds left before it respawns
 var _last_killer := {}  # soldier -> name of whoever killed it last
 var _claimed_cover := {}  # bot -> cover point
@@ -98,7 +101,9 @@ func _ready() -> void:
 		_join(h)
 
 	var teams: Array[int] = []
-	if mode == "tdm":
+	if not spawn_bots:
+		pass
+	elif mode == "tdm":
 		for i in int(settings.allies):
 			teams.append(0)
 		for i in int(settings.enemies):
@@ -129,6 +134,17 @@ func _join(soldier) -> void:
 	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0}
 	if not team_kills.has(soldier.team):
 		team_kills[soldier.team] = 0
+
+
+## A soldier leaves the match (a LAN player disconnecting): off the scoreboard and
+## out of the respawn queue. Team scores keep its kills.
+func remove_soldier(soldier) -> void:
+	soldiers.erase(soldier)
+	humans.erase(soldier)
+	stats.erase(soldier)
+	_respawns.erase(soldier)
+	_last_killer.erase(soldier)
+	_claimed_cover.erase(soldier)
 
 
 func _make_spectator() -> void:

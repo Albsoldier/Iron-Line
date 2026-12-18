@@ -40,6 +40,8 @@ const PEER_TIMEOUT_MS := 5000
 var game_port := DEFAULT_GAME_PORT
 var discovery_port := DEFAULT_DISCOVERY_PORT
 var max_players := DEFAULT_MAX_PLAYERS
+## Player snapshots per second during a LAN match (host). `--iron-line-snapshot-rate=N`.
+var snapshot_rate := 20.0
 
 var status := Status.OFFLINE
 ## The address we joined (client), for messages.
@@ -92,6 +94,8 @@ func _read_command_line() -> void:
 			var p := int(arg.get_slice("=", 1))
 			if p > 0 and p < 65536:
 				discovery_port = p
+		elif arg.begins_with("--iron-line-snapshot-rate="):
+			snapshot_rate = clampf(float(arg.get_slice("=", 1)), 5.0, 60.0)
 
 
 # --- Reading ---------------------------------------------------------------------

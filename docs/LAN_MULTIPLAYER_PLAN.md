@@ -44,6 +44,64 @@ Clients only need outgoing traffic, which Windows allows by default. If a game i
 found, check the firewall on the host and that both PCs are on the same network, or
 join by address. Guest Wi-Fi often blocks traffic between devices.
 
+## Built in Phase 4 (player synchronisation)
+
+| Part | File | What it does |
+|---|---|---|
+| Match sync | `scripts/net_match.gd` (`Main/NetMatch` on every computer) | host: spawns a soldier per peer, validates commands, steps soldiers, sends snapshots; client: prediction, correction, puppets |
+| Remote players | `scripts/net_puppet.gd` | snapshot buffer and interpolation, animated body, nameplate, collider |
+| Body | `scripts/bot_model.gd` `pose_net()` | idle, run (walk is a slower run), crouch, jump, landing, current weapon, weapon hidden while switching, lowered while reloading, torso and neck bent with the look pitch |
+| Movement step | `scripts/player.gd` `step_movement()` | the one movement function: local play, the host stepping a client's soldier, a client replaying inputs |
+
+**Change from section 3 above: movement is host-authoritative.** The plan recommended
+client-run movement checked by the host. Phase 4 follows the owner's brief instead: the
+host simulates every player from their commands, and clients predict their own player.
+
+- **Identity:** a soldier's identity is the peer id ENet reported for the connection
+  (`multiplayer.get_remote_sender_id()`), never a value inside a message. The host
+  creates soldiers only from the match's player list; a client creates its own view of
+  each player only from the host's reliable spawn message, never twice.
+- **Commands (client to host):** 60 a second, unreliable-ordered on channel 1. Each is
+  `[sequence, move x, move y, flags (jump, sprint, crouch, aim), yaw, pitch, weapon
+  slot, reloads asked]`, and each packet repeats the last 3 commands. The host rejects
+  packets of the wrong size or type, non-finite numbers, out-of-range values,
+  sequences jumping more than 600 ahead and anything from a peer without a soldier.
+  It drops commands beyond 75 a second (burst 20) or a queue of 10, clamps movement
+  to the normal range, steps at most 2 commands per tick, and stands a soldier still
+  after 6 ticks without commands. Weapon changes and reloads go through the gameplay
+  authority. A client never sends a position.
+- **Snapshots (host to clients):** 20 a second by default (`--iron-line-snapshot-rate=N`,
+  5 to 60), unreliable-ordered on channel 2: each soldier's position, velocity, yaw,
+  pitch, crouch, flags (on floor, sprinting, aiming, alive), weapon, reload and switch
+  time left, slot, and the last command the host applied for that player.
+- **Prediction and correction:** a client moves its player at once and keeps what it
+  predicted after each command (180 commands of history). When a snapshot says where
+  the host put it after command N and that's more than 5 cm away, the client takes the
+  host's position, velocity and crouch and replays the commands after N with
+  `step_movement()`. The view glides over the difference (`add_view_correction()`), so
+  ordinary corrections never jump the camera; over 3 m it's a jump.
+- **Interpolation:** other players are shown about 100 ms behind the newest snapshot
+  (two intervals at 20 a second), between the two snapshots around that time. The
+  playback clock runs with real time, at most 10% faster or slower to keep that
+  distance, and resets only after a stall of over 250 ms. Out-of-order snapshots are
+  put in order; repeats and late ones are dropped; a gap from a lost one is
+  interpolated across; with nothing new it carries on for up to 150 ms, then holds.
+- **Reliable events:** spawning everyone (`_spawn_all`, when a client says it's
+  ready, which covers clients that finish loading late), respawn positions
+  (`_teleport`) and removal (`_despawn`).
+- **No shooting yet:** `GameAuthority.combat_enabled` is off in LAN matches (Phase 5),
+  and LAN matches have no bots (Phase 6). LAN matches don't pause.
+- **Leaving:** a client that disconnects is removed on the host and on every client.
+  When the host leaves, clients tear down the match and return to the games list.
+  Rejoining a match in progress is refused (Phase 3), so a reconnect waits for the
+  next match.
+
+Measured on one computer (four Godot processes, `tools/lan_sync_test.gd`): 20
+snapshots a second per client, about 6 KB/s per client down for four players, about
+5.5 KB/s up per client (60 commands a second, each repeated three times), others shown
+about 93 ms behind, no corrections in ordinary movement. Not measured on two real
+Windows PCs yet.
+
 ## 1. Goals and limits
 
 - Any player can host from inside the game. Others on the same local network find it
