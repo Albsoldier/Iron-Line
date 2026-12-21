@@ -44,6 +44,47 @@ Clients only need outgoing traffic, which Windows allows by default. If a game i
 found, check the firewall on the host and that both PCs are on the same network, or
 join by address. Guest Wi-Fi often blocks traffic between devices.
 
+## Built in Phase 6 (bots in LAN matches)
+
+- **Host-run AI:** bots are the single-player `bot.gd` with its unchanged brain
+  (`bot_brain.gd`) and difficulty (`bot_skill.gd`), created by the host's match rules
+  (`skirmish.gd`) and run only by the host's gameplay authority. Their shots, grenades,
+  damage, deaths and respawns go through `game_authority.gd` like everyone's. Clients
+  never create `bot.gd`: they show bots as `net_puppet.gd`, interpolated like players
+  (the bot test checks there's no bot AI on a client).
+- **Which bots:** the lobby's new setting `bots` ("fill" or "none", `LanLobby.PROTOCOL`
+  3). `LanLobby.bot_plan()` turns the settings and the players' teams into the bots'
+  teams: team deathmatch tops each team up to the team size; free-for-all adds
+  `ffa_bots`, each on its own team after the players'. At most 12 soldiers in a match
+  (`MAX_SOLDIERS`), checked when settings change, when someone joins and at the start.
+  The approved plan travels in the match configuration (`bots`).
+- **Identity:** bots get match-scoped ids -1, -2, ... in `NetMatch.soldiers`; peer ids
+  are always positive, so the two never meet. Spawn messages mark bots (`bot: true`).
+- **Replication:** bots are in the same snapshots as players, with one new value: the
+  gun's direction relative to the body (`ENTRY_SIZE` 19), because bots aim one way while
+  running another. Aim pitch, crouch, on the ground, aiming (fighting), weapon,
+  reload, health, death and respawn all use the existing fields and events.
+- **Combat:** everything from Phase 5 applies: players shoot bots, bots shoot players
+  and each other, grenades and rockets, friendly fire, kill attribution, scores. Lag
+  compensation rewinds bots too (`bot.gd` `hitbox_areas()`).
+- **Scoreboard:** bots are rows like players, marked "bot" when more than one person is
+  in the match; their names show "[bot]" above them on clients.
+- **Disconnects:** a player who leaves is removed; every bot forgets them
+  (`bot_brain.gd` `forget()`, and a guard for any freed target); no bot replaces them;
+  the scoreboard is sent again.
+- **Measured** (one computer, `tools/lan_bots_bench.gd`, each player strafing, bots
+  fighting, 10 s):
+
+| Match | Host CPU (one core) | Host physics per frame (avg / 95%) | Bot AI | Per client |
+|---|---|---|---|---|
+| 2 players + 4 bots | 18% | 4.0 / 6.1 ms | 5.9 ms/s | 20 snapshots/s, 12.6 KB/s |
+| 2 players + 8 bots | 22% | 3.4 / 4.7 ms | 11.1 ms/s | 20 snapshots/s, 19.9 KB/s |
+| 4 players + 6 bots | 22% | 5.0 / 12.5 ms | 8.8 ms/s | 20 snapshots/s, 19.5 KB/s |
+| 5 players + 7 bots (12, the most) | 26% | 4.9 / 7.0 ms | 10.1 ms/s | 20 snapshots/s, 25.3 KB/s |
+
+  Clients showed bots 82 to 93 ms behind the newest snapshot, 95% of frames within
+  walking speed. Not measured on real Windows PCs yet.
+
 ## Built in Phase 5 (multiplayer combat)
 
 | Part | File | What it does |

@@ -34,8 +34,8 @@ status: `docs/ROADMAP.md`.
     (`authority test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
-    (`net sync unit test passed`) and `lan_combat_test.gd` (`lan combat test passed`),
-    without `--fixed-fps`;
+    (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
+    `lan_bots_test.gd` (`lan bots test passed`), without `--fixed-fps`;
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -56,7 +56,10 @@ status: `docs/ROADMAP.md`.
   the trigger in their commands; the host's weapon fires and the host's authority
   decides hits, damage, deaths and scores, then tells clients with numbered reliable
   events (visual shots unreliable). Lag compensation rewinds hitboxes only, at most
-  250 ms, never past what the host sent. Don't change weapon balance for networking. In a match the host simulates every player from validated commands
+  250 ms, never past what the host sent. Don't change weapon balance for networking.
+  Bots in LAN matches run only on the host (the single-player AI, unchanged), with ids
+  -1, -2... in `NetMatch.soldiers` (never a peer id); clients only show them. Keep
+  single-player bot behaviour identical. In a match the host simulates every player from validated commands
   (identity = the connection's peer id, never a value in a message); clients only
   predict their own player and show the rest. Keep one movement function,
   `player.gd` `step_movement()`, for local play, the host and client replays. Frequent

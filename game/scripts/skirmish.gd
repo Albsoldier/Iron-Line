@@ -62,8 +62,11 @@ var player_respawn_left: float:
 var last_killer_name: String:
 	get: return String(_last_killer.get(player, ""))
 
-## False: no bots (LAN matches until bots are synchronised, Phase 6).
+## False: no bots.
 var spawn_bots := true
+## LAN matches: the bots' teams, decided by the lobby (lan_lobby.gd bot_plan()). Empty:
+## single player's own rule from the settings.
+var bot_plan: Array = []
 
 var _respawns := {}  # soldier -> seconds left before it respawns
 var _last_killer := {}  # soldier -> name of whoever killed it last
@@ -103,6 +106,9 @@ func _ready() -> void:
 	var teams: Array[int] = []
 	if not spawn_bots:
 		pass
+	elif not bot_plan.is_empty():
+		for t in bot_plan:
+			teams.append(int(t))
 	elif mode == "tdm":
 		for i in int(settings.allies):
 			teams.append(0)
@@ -139,6 +145,9 @@ func _join(soldier) -> void:
 ## A soldier leaves the match (a LAN player disconnecting): off the scoreboard and
 ## out of the respawn queue. Team scores keep its kills.
 func remove_soldier(soldier) -> void:
+	for b in bots:
+		if is_instance_valid(b):
+			b.brain.forget(soldier)  # no bot keeps chasing someone who left
 	soldiers.erase(soldier)
 	humans.erase(soldier)
 	stats.erase(soldier)
@@ -305,7 +314,7 @@ func scoreboard() -> Array:
 		rows.append({"name": s.display_name(), "team": s.team, "kills": int(stats[s].kills),
 				"deaths": int(stats[s].deaths), "headshots": int(stats[s].headshots),
 				"score": score_of(int(stats[s].kills), int(stats[s].headshots)),
-				"is_player": s == player, "is_human": s in humans, "soldier": s})
+				"is_player": s == player, "is_human": s in humans, "bot": s in bots, "soldier": s})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.kills != b.kills:
 			return a.kills > b.kills

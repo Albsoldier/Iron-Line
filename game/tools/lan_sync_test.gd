@@ -128,7 +128,7 @@ func _run() -> void:
 		return
 	for p in lobby.players():
 		_ids[String(p.name)] = int(p.id)
-	_check(lobby.set_settings({"team_size": 2, "time_limit": 300}) == "", "2v2, five minutes")
+	_check(lobby.set_settings({"team_size": 2, "time_limit": 300, "bots": "none"}) == "", "2v2, five minutes")
 	main.lan_menu.start()
 	_check(await _until(func() -> bool: return main.lan_match_running() and main.net_match != null, 10.0), "the host starts the match")
 	physics_frame.connect(_track_speed)

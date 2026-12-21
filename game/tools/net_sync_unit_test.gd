@@ -95,13 +95,14 @@ func _run() -> void:
 
 	# Snapshot encoding.
 	var pistol: int = load("res://scripts/weapon_data.gd").WEAPONS.keys().find("pistol")
-	var data := PackedFloat32Array([1, 2, 3, 4, 5, 6, 0.5, -0.3, 1.0, 1 | 4 | 8, pistol, 0.7, 0.0, 1, 9, 36, 2, 64])
+	var data := PackedFloat32Array([1, 2, 3, 4, 5, 6, 0.5, -0.3, 1.0, 1 | 4 | 8, pistol, 0.7, 0.0, 1, 9, 36, 2, 64, 0.25])
 	var st := NetMatch.decode(data, 0)
 	_check(st.pos == Vector3(1, 2, 3) and st.vel == Vector3(4, 5, 6) and st.on_floor and st.aiming and st.alive and not st.sprinting,
 			"a snapshot decodes")
 	_check(st.weapon_id == "pistol" and st.reloading and not st.switching and st.slot == 1, "with the weapon state (%s)" % st.weapon_id)
 	_check(st.mag == 9 and st.reserve == 36 and st.grenades == 2 and st.health == 64, "ammunition, grenades and health")
-	var odd := NetMatch.decode(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 0, 0, 0, 0, 0, 0, 0]), 0)
+	_check(is_equal_approx(st.aim_yaw, 0.25), "and where the gun points relative to the body")
+	var odd := NetMatch.decode(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 0, 0, 0, 0, 0, 0, 0, 0]), 0)
 	_check(odd.weapon_id == "rifle", "an unknown weapon falls back to the rifle")
 
 	print("")

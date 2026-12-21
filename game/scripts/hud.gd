@@ -273,12 +273,22 @@ func _fill_score_grid(grid: GridContainer, rows: Array) -> void:
 		var color := Color(1.0, 0.85, 0.4) if r.is_player else INK
 		if team_mode and not r.is_player:
 			color = Color(0.6, 0.85, 0.55) if int(r.team) == int(player.team) else Color(0.95, 0.55, 0.45)
-		var cells := [String(r.name), skirmish.team_name(int(r.team)) if team_mode else "", str(r.kills), str(r.deaths),
+		# With other people in the match, bots are marked.
+		var name_cell := String(r.name) + ("  · bot" if r.get("bot", false) and _humans_in_match() > 1 else "")
+		var cells := [name_cell, skirmish.team_name(int(r.team)) if team_mode else "", str(r.kills), str(r.deaths),
 				str(r.get("score", int(r.kills) * 100))]
 		for c in cells:
 			var l := _label(grid, 17, HORIZONTAL_ALIGNMENT_LEFT)
 			l.text = c
 			l.add_theme_color_override("font_color", color)
+
+
+func _humans_in_match() -> int:
+	if skirmish == null:
+		return 1
+	if "humans" in skirmish:
+		return skirmish.humans.size()
+	return skirmish.rows.filter(func(r: Dictionary) -> bool: return not r.get("bot", false)).size()
 
 
 func _show_result(res: Dictionary) -> void:

@@ -26,6 +26,7 @@ var _strafe_switch := 0
 var _hits := 0
 var _damage_taken := 0
 var _forge_fire_until := 0
+var _count_ai := false
 
 
 func _initialize() -> void:
@@ -169,7 +170,7 @@ func _act(action: String, args: Array) -> void:
 			nm._despawn.rpc_id(victim, 1)
 			nm._spawn_all.rpc_id(victim, [{"id": 4242, "name": "Fake", "team": 1, "xform": far, "weapon_id": "rifle"}])
 			nm._snap.rpc_id(victim, 1.0e9, PackedInt32Array([victim]), PackedInt32Array([1]),
-					PackedFloat32Array([0, 40, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 30, 90, 2, 100]))
+					PackedFloat32Array([0, 40, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 30, 90, 2, 100, 0]))
 		"aim":
 			_aim_at = int(args[0])
 			_aim_part = String(args[1]) if args.size() > 1 else "chest"
@@ -199,6 +200,8 @@ func _act(action: String, args: Array) -> void:
 			main.net_combat._damage.rpc_id(1, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
 			main.net_combat._damage.rpc_id(victim, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
 			main.net_combat._kill.rpc_id(victim, 999999, main.multiplayer.get_unique_id(), victim, true)
+		"count_ai":
+			_count_ai = true
 		"back_to_menu":
 			main.back_to_menu()
 		"quit":
@@ -227,10 +230,15 @@ func _report() -> Dictionary:
 		if not is_instance_valid(pp):
 			continue
 		var st: Dictionary = pp.shown
-		puppets[id] = {"name": pp.player_name, "team": pp.team, "pos": pp.global_position, "yaw": pp.rotation.y,
+		puppets[id] = {"bot": pp.is_bot, "alive": pp.alive, "name": pp.player_name, "team": pp.team, "pos": pp.global_position, "yaw": pp.rotation.y,
 				"pitch": st.get("pitch", 0.0), "crouch": st.get("crouch", 0.0), "weapon": st.get("weapon_id", ""),
 				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size()}
 	out.puppets = puppets
+	# This computer runs no bots: no bot.gd (with a brain) anywhere in its tree. (A
+	# whole-tree search, so only when asked: it costs a frame.)
+	if _count_ai:
+		_count_ai = false
+		out.ai_nodes = root.find_children("*", "CharacterBody3D", true, false).filter(func(n: Node) -> bool: return "brain" in n).size()
 	out.health = p.health
 	out.alive = p.alive
 	out.mag = p.arsenal.mag()
@@ -255,6 +263,7 @@ func _report() -> Dictionary:
 				"mode": v.mode}
 	if main.net_combat != null:
 		out.combat = main.net_combat.stats()
+		out.projectiles = main.net_combat.projectiles_received
 	out.watch = {}
 	for id in _watch:
 		var w: Dictionary = _watch[id].duplicate()
@@ -286,6 +295,10 @@ func _on_physics() -> void:
 			w.airborne = true
 		if st.get("reloading", false):
 			w.reloading = true
+		if not pp.alive:
+			w.died = true
+		elif w.get("died", false):
+			w.revived = true
 		if st.get("switching", false):
 			w.switching = true
 		var anim: String = pp.body.playing()

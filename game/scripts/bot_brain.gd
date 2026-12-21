@@ -65,7 +65,17 @@ func is_fighting() -> bool:
 	return state == State.ENGAGE or state == State.IN_COVER
 
 
+## Someone left the match: stop fighting or chasing them.
+func forget(soldier) -> void:
+	if target == soldier:
+		target = null
+		if state in [State.ENGAGE, State.SEEK_COVER, State.IN_COVER, State.CHASE]:
+			_set_state(State.PATROL)
+
+
 func think(delta: float) -> void:
+	if target != null and not is_instance_valid(target):
+		target = null  # gone from the match
 	_state_time += delta
 	_cover_cooldown = maxf(_cover_cooldown - delta, 0.0)
 	_grenade_cooldown = maxf(_grenade_cooldown - delta, 0.0)

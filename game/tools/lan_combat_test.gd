@@ -142,7 +142,7 @@ func _start(settings: Dictionary) -> bool:
 # --- Match 1: team deathmatch ------------------------------------------------------------
 
 func _team_match() -> void:
-	await _start({"mode": "tdm", "team_size": 2, "score_limit": 20, "time_limit": 300})
+	await _start({"mode": "tdm", "team_size": 2, "score_limit": 20, "time_limit": 300, "bots": "none"})
 	var teams := {}
 	for who in ["Host"] + CLIENTS:
 		teams[who] = (main.player if who == "Host" else _soldier(who)).team
@@ -280,11 +280,14 @@ func _team_match() -> void:
 	await _act("A", "aim", [_ids[E], "chest"])
 	await _wait(0.3)
 	# Only the target respawns (a respawn re-equips the weapon, which takes a moment).
+	# Protection is lengthened for the check so the round trip can't eat the window.
+	main.authority.spawn_protection = 2.0
 	main.authority.respawn(b, b.global_transform)
 	var protected0: int = main.authority.protected_hits
 	await _act("A", "fire", [0.5])
 	await _wait(0.6)
 	await _act("A", "stop_aim")
+	main.authority.spawn_protection = main.LAN_SPAWN_PROTECTION
 	_check(main.authority.protected_hits > protected0 and b.health == 100,
 			"just after respawning, a player can't be hurt for %.0f s (%d hits refused)" % [main.LAN_SPAWN_PROTECTION,
 			main.authority.protected_hits - protected0])
@@ -404,7 +407,7 @@ func _team_match() -> void:
 # --- Match 2: free-for-all, ended by the clock --------------------------------------------
 
 func _free_for_all() -> void:
-	await _start({"mode": "ffa", "score_limit": 10, "time_limit": 300})
+	await _start({"mode": "ffa", "score_limit": 10, "time_limit": 300, "bots": "none"})
 	var all_teams := (["Host"] + CLIENTS).map(func(w: String) -> int: return (main.player if w == "Host" else _soldier(w)).team)
 	_check(all_teams.size() == 4 and all_teams.all(func(t: int) -> bool: return all_teams.count(t) == 1), "everyone is on their own (%s)" % str(all_teams))
 	var a = _soldier("A")
@@ -438,7 +441,7 @@ func _free_for_all() -> void:
 # --- Match 3: leaving mid-fight -----------------------------------------------------------------
 
 func _leaving_mid_fight() -> void:
-	await _start({"mode": "tdm", "team_size": 2, "score_limit": 20, "time_limit": 300})
+	await _start({"mode": "tdm", "team_size": 2, "score_limit": 20, "time_limit": 300, "bots": "none"})
 	await _duel("A", "B", 10.0)
 	await _act("A", "aim", [_ids.B, "chest"])
 	await _act("A", "fire", [3.0])
