@@ -13,6 +13,7 @@ const NetMatch := preload("res://scripts/net_match.gd")
 var main
 var ctl
 var _name := "?"
+var _max_seconds := 170.0
 var _result_path := ""
 var _watch := {}  # id -> {until, max_y, min_y, airborne, anims, reloading, switching, weapons, max_step, last}
 var _done := false
@@ -37,12 +38,16 @@ func _initialize() -> void:
 			_name = arg.get_slice("=", 1)
 		elif arg.begins_with("--result="):
 			_result_path = arg.get_slice("=", 1)
+		elif arg.begins_with("--load-delay="):
+			NetMatch.test_ready_delay = float(arg.get_slice("=", 1))  # a slow-loading computer
+		elif arg.begins_with("--max-seconds="):
+			_max_seconds = float(arg.get_slice("=", 1))
 	Settings.file = "user://test_sync_%s_settings.cfg" % _name
 	Profile.file = "user://test_sync_%s_profile.json" % _name
 	for path in [Settings.file, Profile.file]:
 		for ext in ["", ".tmp", ".bak"]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ext))  # a fresh player each run
-	create_timer(170.0).timeout.connect(func() -> void: _finish({"error": "timed out"}))
+	create_timer(_max_seconds).timeout.connect(func() -> void: _finish({"error": "timed out"}))
 	_run.call_deferred()
 
 
@@ -59,6 +64,9 @@ func _run() -> void:
 	main.network.session_ended.connect(func(reason: String) -> void:
 		if not _stay:
 			_ended.call_deferred(reason))
+	main.network.connection_failed.connect(func(reason: String) -> void:
+		if not _stay:
+			_ended.call_deferred(reason))  # refused (full, other version...) or no answer
 	main.lan_menu.join_address("127.0.0.1")
 	physics_frame.connect(_on_physics)
 	physics_frame.connect(_combat_frame)
@@ -214,6 +222,10 @@ func _act(action: String, args: Array) -> void:
 		"redeliver":
 			# The host's result arriving again.
 			main.net_combat._match_over(args[0], args[1], args[2])
+		"close_game":
+			# The window's close button (or Quit): the real game's shutdown.
+			main.quit_game()
+			return
 		"set_xp":
 			main.profile.xp = int(args[0])
 			main.profile.save()
@@ -260,6 +272,7 @@ func _report() -> Dictionary:
 			"buttons": rs._buttons.get_children().map(func(b) -> String: return b.text), "build_ms": rs.last_build_msec,
 			"save_ms": main.last_save_msec}
 	out.in_lobby = main.lan_open and not main.lan_client_match
+	out.lobby_players = main.network.lobby.players().map(func(pl: Dictionary) -> String: return String(pl.name)) if main.network != null else []
 	if nm == null:
 		return out
 	out.spawned = nm.spawned

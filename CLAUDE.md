@@ -20,6 +20,11 @@ status: `docs/ROADMAP.md`.
 | `game/data/progression.json` | XP, levels and unlocks; change them only here |
 | `game/scripts/profile_store.gd`, `safe_file.gd` | local profile saving: versions, migration, validation, safe writes, backups |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md`, `docs/LAN_MULTIPLAYER_PLAN.md` | the architecture and the LAN plan; follow them |
+| `launcher/` | the Windows launcher, `IronLineLauncher.exe` (separate Godot project, its own `config/version`): Play, installed version, Verify, Repair, and updates once a signed update server exists. Adapted from the owner's Last Light launcher. |
+| `tools/build_windows.sh`, `tools/build_launcher_windows.sh` | Windows builds of the game and launcher, version-stamped (`tools/set_exe_resources.cjs`) |
+| `tools/package_windows.sh`, `tools/release_check.py`, `tools/godot_licenses.gd` | the portable release package, manifest and checksums; release content checks; Godot's licence texts |
+| `release/` | the player guides shipped in the package (`{VERSION}` is filled in) |
+| `docs/PHASE_8_WINDOWS_RELEASE.md` | the Windows release: package, launcher, installing, updating, LAN testing on real PCs, measurements |
 
 ## Development
 
@@ -35,8 +40,13 @@ status: `docs/ROADMAP.md`.
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
-    `lan_bots_test.gd` (`lan bots test passed`) and `lan_results_test.gd` (`lan results
-    test passed`), without `--fixed-fps`;
+    `lan_bots_test.gd` (`lan bots test passed`), `lan_results_test.gd` (`lan results
+    test passed`) and `lan_stability_test.gd` (`lan stability test passed`), without
+    `--fixed-fps`;
+  - for the launcher or release tooling: `launcher/tools/run_launcher_test.sh <IronLine.exe>`,
+    `run_update_test.sh`, `run_reliability_test.sh`, `run_repair_test.sh`, then
+    `tools/package_windows.sh`, `python3 tools/release_check.py build/release/IronLine-<v>-windows`
+    and `launcher/tools/package_check.gd` (see CI for the exact commands);
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -84,6 +94,12 @@ status: `docs/ROADMAP.md`.
   `main.record_match()` → `profile.apply_match()`, which refuses a `match_id` already
   in the history. In LAN the host alone decides results and XP; clients never send them.
   See `docs/PHASE_7_MATCH_PROGRESSION.md`.
+- **Windows release:** never publish, upload or sign anything without the owner's
+  explicit approval. The launcher never touches player data (`%APPDATA%\IronLine`); it
+  writes only `IronLine.exe`/`.pck` in the game folder and its own
+  `%APPDATA%\IronLineLauncher`. It trusts no signing key yet (`launcher/keys/` is
+  empty): never copy Last Light's key into it. Don't change `launcher/` beyond what a
+  task asks.
 - **Offline-first:** single player and LAN must work with no internet. No accounts,
   cloud saves or required servers.
 - **Save data:** `user://profile.json` (format version 3, written by
@@ -115,4 +131,8 @@ status: `docs/ROADMAP.md`.
 
 - `MAJOR.MINOR.PATCH`, no leading zeros. Versions only go up; never publish two builds
   under the same version.
-- Current development version: **0.0.1**.
+- Current version: **0.1.0** (`game/project.godot`; nothing published yet). The Windows
+  build stamps it into `IronLine.exe`, where the launcher reads it; the package script
+  refuses an `.exe` whose stamp differs.
+- The launcher's own version is `config/version` in `launcher/project.godot` (0.1.0);
+  it changes only when the launcher changes.

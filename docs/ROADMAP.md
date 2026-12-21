@@ -76,7 +76,7 @@ Status: **done** (this document set)
 
 ### Phase 1 — Offline local profiles and progression
 
-Status: **built, awaiting review** (branch `claude/phase-1-local-profiles`). Owner decisions,
+Status: **done** (merged in Albsoldier/Iron-Line#6). Owner decisions,
 2026-12-18: `server/` is kept but unused (its CI test job stays); `user://account.cfg` is
 left untouched and never read; profile export and import come later.
 
@@ -122,7 +122,7 @@ left untouched and never read; profile export and import come later.
 
 ### Phase 2 — Shared gameplay authority
 
-Status: **built, awaiting review** (branch `claude/phase-2-game-authority`). What was
+Status: **done** (merged in Albsoldier/Iron-Line#7). What was
 built: `game_authority.gd` (requests, validation, the one hitscan trace, damage,
 friendly fire, deaths, regeneration, explosions, respawns), `arsenal.gd` (per-soldier
 ammunition and timers), `local_input.gd` (keyboard, mouse and gamepad), and
@@ -167,7 +167,7 @@ fighting and the `OfflineMultiplayerPeer` check. The match authority stays in
 
 ### Phase 3 — LAN hosting and lobby
 
-Status: **built, awaiting review** (branch `claude/phase-3-lan-lobby`). Built:
+Status: **done** (merged in Albsoldier/Iron-Line#8). Built:
 `network_manager.gd`, `lan_discovery.gd`, `lan_lobby.gd`, `lan_menu.gd`; ports 7777 and
 7778 (owner's choice); host-only settings and match start; version check; tests
 `lan_test.gd` and `lan_process_test.gd`. Not built: kick and "ready". Not tested: two
@@ -207,7 +207,7 @@ fight in Phases 4 and 5.
 
 ### Phase 4 — Player synchronization
 
-Status: **built, awaiting review** (branch `claude/phase-4-player-sync`). Built:
+Status: **done** (merged in Albsoldier/Iron-Line#9). Built:
 `net_match.gd`, `net_puppet.gd`, `player.gd` `step_movement()`, `bot_model.gd`
 `pose_net()`; host-authoritative movement with client prediction and correction,
 interpolated remote players, animation and weapon-state sync. Tests:
@@ -244,7 +244,7 @@ Windows PCs.
 
 ### Phase 5 — Multiplayer combat
 
-Status: **built, awaiting review** (branch `claude/phase-5-multiplayer-combat`). Built:
+Status: **done** (merged in Albsoldier/Iron-Line#10). Built:
 `net_combat.gd`, `net_match_view.gd`; the trigger, grenades and view time in the
 commands; host-run weapons, hit registration, damage, deaths, respawns with spawn
 protection, grenades and rockets, scores, the clock and the result; bounded lag
@@ -281,7 +281,7 @@ tested: two real Windows PCs.
 
 ### Phase 6 — Multiplayer bot integration
 
-Status: **built, awaiting review** (branch `claude/phase-6-multiplayer-bots`). Built:
+Status: **done** (merged in Albsoldier/Iron-Line#11). Built:
 host-run bots in LAN matches (the single-player AI, unchanged), the lobby's `bots`
 setting and bot plan, match-scoped bot ids, bots in snapshots, combat and the
 scoreboard, bots forgetting players who leave. Tests: `lan_bots_test.gd` (host plus two
@@ -316,14 +316,7 @@ real Windows PCs.
 
 ### Phase 7 — Match results and local persistence
 
-Status: **built, awaiting review** (branch `claude/phase-7-match-progression`). Built:
-the results screen, the owner's XP values (with level thresholds ×5 and existing XP ×5
-on migration), ranks Recruit to Colonel over the levels, profile format version 3
-(`best_rank`, match ids, map and length in the history), host-decided LAN results
-recorded once per computer, abandoned matches, the lobby flow after a match. Tests:
-`results_test.gd`, `lan_results_test.gd`; measurements in `lan_bots_bench.gd`. Details:
-[PHASE_7_MATCH_PROGRESSION.md](PHASE_7_MATCH_PROGRESSION.md). Not tested: two real
-Windows PCs.
+Status: **done** (merged in Albsoldier/Iron-Line#12). Details: [PHASE_7_MATCH_PROGRESSION.md](PHASE_7_MATCH_PROGRESSION.md).
 
 **Objectives**
 
@@ -353,7 +346,16 @@ Windows PCs.
 
 ### Phase 8 — LAN stability and Windows release
 
-Status: planned
+Status: **built, awaiting review** (branch `claude/phase-8-windows-release`). Built:
+version 0.1.0 stamped into `IronLine.exe`; the Iron Line launcher (adapted from the
+owner's Last Light launcher) with Verify and Repair; the portable Windows package,
+manifest, checksums and player guides; LAN fixes (stuck loading, a kicked player left
+in the lobby, capacity checked with the wrong teams after a free-for-all, closing the
+game without a goodbye, a 2 s interruption dropping everyone); `lan_stability_test.gd`,
+`lan_net_bench.gd`. Release channel chosen: a portable ZIP plus the launcher. Details:
+[PHASE_8_WINDOWS_RELEASE.md](PHASE_8_WINDOWS_RELEASE.md). **Not done:** testing on real
+Windows PCs (none available to the cloud session), a 20-minute soak, code signing,
+an update server.
 
 **Objectives**
 

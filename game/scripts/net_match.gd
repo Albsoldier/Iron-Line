@@ -82,6 +82,15 @@ var soldiers := {}
 var _next_bot_id := -1
 var _remote := {}  # peer id -> {queue, last_queued, last_seq, starved, tokens, reloads, last}
 var _ready_peers := {}
+## Loading the match: a client that hasn't loaded it this long after it started is
+## removed by the host (its soldier would otherwise stand frozen in the match), and a
+## client the host never answers gives up a few seconds later. Tests shorten it.
+static var load_timeout := 30.0
+## Tests: a client that takes this long to load (seconds).
+static var test_ready_delay := 0.0
+var load_dropped := 0
+var _load_checked := false
+var _gave_up := false
 var _snapshot_left := 0.0
 ## Host time of the newest snapshot sent: no client can have seen later than this.
 var last_snapshot_t := 0.0
@@ -154,6 +163,10 @@ func _ready() -> void:
 		my_id = multiplayer.get_unique_id()
 		main.authority.request_sink = _on_request
 		_desired_slot = main.player.arsenal.current
+		if test_ready_delay > 0.0:
+			await get_tree().create_timer(test_ready_delay).timeout
+			if not is_inside_tree() or multiplayer.multiplayer_peer == null:
+				return
 		_client_ready.rpc_id(1)
 
 
@@ -422,10 +435,26 @@ func _send_snapshots() -> void:
 # --- Client: sending commands ------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	_check_loading()
 	if is_host:
 		_host_tick(delta)
 	else:
 		_client_tick()
+
+
+func _check_loading() -> void:
+	if is_host:
+		if _load_checked or now() - _started_at < load_timeout:
+			return
+		_load_checked = true
+		for id in soldiers.keys():
+			if id > 1 and not _ready_peers.has(id):
+				load_dropped += 1
+				network.lobby.kick(id, "Your game took too long to load the match (over %d seconds), so the host removed you from it. Join the lobby again." % int(load_timeout))
+				remove_peer(id)
+	elif not spawned and not _gave_up and now() - _started_at > load_timeout + 5.0:
+		_gave_up = true
+		network.leave("Couldn't load the match: the host didn't answer. Check the connection and join again.")
 
 
 func _client_tick() -> void:

@@ -283,7 +283,9 @@ func set_settings(changes: Dictionary) -> String:
 	var v := validate_settings(merged)
 	if not v.ok:
 		return v.error
-	var why := fits(v.settings, players())
+	# Checked with the teams the new mode gives (after a free-for-all, everyone is
+	# still on their own team until the new settings are taken).
+	var why := fits(v.settings, with_teams(players(), String(v.settings.mode)))
 	if why != "":
 		return why
 	lobby.settings = v.settings
@@ -357,10 +359,21 @@ func _find(id: int) -> Dictionary:
 ## Teams by joining order: alternate in a team deathmatch (the host on Iron); everyone
 ## alone in free-for-all.
 func _assign_teams() -> void:
-	var tdm: bool = settings().get("mode", "tdm") == "tdm"
 	var list := players()
+	var placed := with_teams(list, String(settings().get("mode", "tdm")))
 	for i in list.size():
-		list[i].team = i % 2 if tdm else i
+		list[i].team = placed[i].team
+
+
+## A copy of `the_players` with the teams `mode` gives them: alternating in team
+## deathmatch, each on their own in free-for-all.
+static func with_teams(the_players: Array, mode: String) -> Array:
+	var out := []
+	for i in the_players.size():
+		var p: Dictionary = the_players[i].duplicate()
+		p.team = i % 2 if mode == "tdm" else i
+		out.append(p)
+	return out
 
 
 func _unique_name(wanted: String) -> String:
@@ -372,6 +385,15 @@ func _unique_name(wanted: String) -> String:
 		if candidate.to_lower() not in taken:
 			return candidate
 	return wanted
+
+
+## Host: removes a player with a message (e.g. a match they couldn't load).
+func kick(id: int, reason: String) -> void:
+	if is_host():
+		_refuse(id, reason)
+		# Out of the lobby now: a computer that crashed would otherwise stay listed
+		# until ENet's timeout (up to 10 s), and the next match would plan for it.
+		on_peer_disconnected(id)
 
 
 func _refuse(id: int, reason: String) -> void:
@@ -452,7 +474,7 @@ func _hello(info) -> void:
 		_refuse(id, "The match is full: the host's settings leave no place for another player.")
 		return
 	if players().size() >= max_players():
-		_refuse(id, "The game is full.")
+		_refuse(id, "The game is full: the lobby has room for %d players." % max_players())
 		return
 	var player_name := clean_name(String(info.get("name", ""))) if info.get("name") is String else ""
 	if player_name.is_empty():

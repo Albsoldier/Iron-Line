@@ -326,7 +326,7 @@ func _full_and_failures() -> void:
 	var why := [""]
 	c2.connection_failed.connect(func(r: String) -> void: why[0] = r)
 	c2.join("127.0.0.1", "Cy")
-	_check(await _until(func() -> bool: return why[0] != "", 10.0) and why[0] == "The game is full.",
+	_check(await _until(func() -> bool: return why[0] != "", 10.0) and why[0].begins_with("The game is full"),
 			"a third player can't join a full game, and is told why (%s)" % why[0])
 	_check(host.lobby.players().size() == 2, "the lobby stays at two")
 	host.leave()

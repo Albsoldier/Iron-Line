@@ -32,8 +32,13 @@ const DEFAULT_MAX_PLAYERS := 10
 const MAX_PLAYERS_LIMIT := 16
 ## Seconds to wait for a host to answer a join.
 const CONNECT_TIMEOUT := 6.0
-## Seconds without hearing from the other side before ENet gives up (LAN).
-const PEER_TIMEOUT_MS := 5000
+## Milliseconds without hearing from the other side before ENet gives up (LAN): 6 to
+## 10 s. Long enough to ride out a 3 s interruption (a Wi-Fi hiccup; with 4 s, a 3 s
+## outage dropped players). A game that closes normally says goodbye and is noticed
+## at once (shutdown_now()); only a crashed or unplugged computer takes this long.
+## Measured in docs/PHASE_8_WINDOWS_RELEASE.md (tools/lan_net_bench.gd).
+const PEER_TIMEOUT_MIN_MS := 6000
+const PEER_TIMEOUT_MS := 10000
 
 ## Ports and size: change them before hosting or joining. The command line can set
 ## the ports too: `-- --iron-line-port=7777 --iron-line-discovery-port=7778`.
@@ -216,6 +221,19 @@ func leave(reason := "You left the game.") -> void:
 	session_ended.emit(reason)
 
 
+## The game is closing: no time to wait. The host's goodbye is sent at once (so the
+## others see "The host closed the game." instead of waiting for a timeout), then
+## the connection closes, which also tells the host a client left.
+func shutdown_now() -> void:
+	if not is_online():
+		return
+	if is_host():
+		lobby.announce_closing()
+	if _peer != null and "host" in _peer and _peer.host != null:
+		_peer.host.flush()
+	_close_peer()
+
+
 ## Disconnects one client (the host refusing or removing a player).
 func drop_peer(id: int) -> void:
 	if is_host() and id in multiplayer.get_peers():
@@ -253,7 +271,7 @@ func _process(delta: float) -> void:
 func _short_timeout(id: int) -> void:
 	var p: Object = (_peer as Object).get_peer(id) if _peer != null else null
 	if p != null:
-		p.set_timeout(32, PEER_TIMEOUT_MS / 2, PEER_TIMEOUT_MS)
+		p.set_timeout(32, PEER_TIMEOUT_MIN_MS, PEER_TIMEOUT_MS)
 
 
 func _on_peer_connected(id: int) -> void:
@@ -279,7 +297,7 @@ func _on_connected() -> void:
 
 func _on_connection_failed() -> void:
 	if status == Status.CONNECTING:
-		_fail("Couldn't connect to %s." % joined_address)
+		_fail("Couldn't connect to %s. Check the address, that the host's lobby is still open, and that Windows Firewall allows Iron Line on private networks on both computers." % joined_address)
 
 
 func _on_server_disconnected() -> void:

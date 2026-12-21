@@ -1,0 +1,23 @@
+IRON LINE {VERSION}: RELEASE NOTES
+==================================
+
+First Windows release.
+
+- Single player against bots: team deathmatch (2v2 to 5v5) and free-for-all, bot
+  difficulty Easy to Nightmare, a training ground with every weapon.
+- Weapons: AR-7 Carbine, K5 Compact, M12 Breacher, SR-9 Longbow, P9 Sidearm,
+  grenades and a launcher pickup.
+- LAN multiplayer (Windows): host or join on the local network, up to 12 soldiers
+  with bots filling the empty places, lobby settings, results for every player.
+- Progression: XP for every finished match, 20 levels unlocking weapons and sleeves,
+  ranks from Recruit to Colonel, statistics and the last 20 matches, saved on your
+  PC only.
+- Results screen after every match: victory, defeat or draw, scores, K/D, XP
+  breakdown, rank and promotions.
+- The Iron Line launcher: Play, installed version, Verify and Repair.
+
+Known limitations:
+- Not code-signed: Windows SmartScreen asks once (More info > Run anyway).
+- Updates are manual (extract the new ZIP); the launcher's automatic updates need
+  an update server, which doesn't exist yet.
+- If the LAN host leaves, the match ends for everyone (no host migration).

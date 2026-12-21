@@ -39,7 +39,7 @@ jobs:
   game:
     name: Smoke test and exports
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
 
@@ -175,6 +175,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_results.log; then exit 1; fi
           grep -q "lan results test passed" lan_results.log
 
+      - name: LAN stability test (lobby capacity, crashes, slow and stuck loading, closing the game)
+        run: |
+          set -o pipefail
+          timeout 500 godot --headless --path game --script res://tools/lan_stability_test.gd 2>&1 | tee lan_stability.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_stability.log; then exit 1; fi
+          grep -q "lan stability test passed" lan_stability.log
+
       - name: Export web build
         run: |
           mkdir -p build/web
@@ -190,12 +197,39 @@ jobs:
             echo "::error::A file is over Cloudflare Pages' 25 MiB limit"; exit 1
           fi
 
-      - name: Export Windows build (for testing, unsigned)
+      - name: Windows release build (game and launcher, version stamped; unsigned)
         run: |
-          mkdir -p build/windows
-          timeout 300 godot --headless --path game --export-release "Windows Desktop" ../build/windows/IronLine.exe
-          test -f build/windows/IronLine.exe && test -f build/windows/IronLine.pck
-          ls -la build/windows
+          mkdir -p "$RUNNER_TEMP/resedit" && (cd "$RUNNER_TEMP/resedit" && npm init -y > /dev/null && npm install --silent resedit@2.0.3 pe-library@1.0.1)
+          export NODE_PATH="$RUNNER_TEMP/resedit/node_modules"
+          timeout 400 tools/build_windows.sh release
+          timeout 300 tools/build_launcher_windows.sh release
+
+      - name: Launcher tests (play, updates, crash recovery, verify and repair)
+        run: |
+          set -o pipefail
+          (cd launcher && timeout 120 godot --headless --path . --import > /dev/null 2>&1 || true)
+          timeout 300 launcher/tools/run_launcher_test.sh build/windows/IronLine.exe "$RUNNER_TEMP/lt" 2>&1 | tee launcher.log
+          timeout 600 launcher/tools/run_update_test.sh "$RUNNER_TEMP/ut" 2>&1 | tee update.log
+          timeout 900 launcher/tools/run_reliability_test.sh "$RUNNER_TEMP/rt" 2>&1 | tee reliability.log
+          timeout 300 launcher/tools/run_repair_test.sh "$RUNNER_TEMP/rp" 2>&1 | tee repair.log
+          for pair in LAUNCHER_TEST:launcher UPDATE_TEST:update REL_TEST:reliability REPAIR_TEST:repair; do
+            tag="${pair%%:*}"; log="${pair##*:}.log"
+            if ! grep -q "${tag}_DONE" "$log"; then echo "$log: not finished"; exit 1; fi
+            if grep -E "${tag} .* FAIL|SCRIPT ERROR|Parse Error" "$log"; then exit 1; fi
+          done
+
+      - name: Package the portable Windows release, and check it
+        run: |
+          set -o pipefail
+          timeout 300 tools/package_windows.sh
+          v="$(sed -n 's/^config\/version="\(.*\)"/\1/p' game/project.godot)"
+          python3 tools/release_check.py "build/release/IronLine-$v-windows"
+          timeout 200 godot --headless --path launcher --script res://tools/package_check.gd -- --release="$PWD/build/release" --work="$RUNNER_TEMP/pc" 2>&1 | tee package.log
+          if ! grep -q "PACKAGE_CHECK_DONE" package.log || grep -E "PACKAGE_CHECK .* FAIL|SCRIPT ERROR" package.log; then exit 1; fi
+          # The exported game data, run outside the editor (the Linux runtime: the
+          # Windows .exe itself can't run here).
+          (cd "$RUNNER_TEMP" && timeout 60 godot --main-pack "$GITHUB_WORKSPACE/build/release/IronLine-$v-windows/IronLine.pck" --headless --quit-after 300 2>&1 | tee exported_run.log)
+          if grep -E "SCRIPT ERROR|ERROR:" "$RUNNER_TEMP/exported_run.log"; then exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -204,8 +238,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: iron-line-windows
-          path: build/windows
+          name: iron-line-windows-release
+          path: |
+            build/release/*.zip
+            build/release/manifest.json
+            build/release/SHA256SUMS
+            build/release/RELEASE_NOTES.txt
 
   screenshots:
     name: Screenshots
