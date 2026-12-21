@@ -28,6 +28,8 @@ var deaths := 0
 var headshots := 0
 var lan_matches := 0
 var abandoned := 0
+## The highest rank reached (an index into progression.json's ranks).
+var best_rank := 0
 ## Sleeve colour (viewmodel_arms.gd CAMOS), worn only when unlocked.
 var camo := "woodland"
 ## The last matches, newest last: {at, mode, difficulty, result, kills, deaths, headshots, xp, lan}.
@@ -107,6 +109,11 @@ func validate() -> Array:
 	recent = recent.filter(func(r) -> bool: return r is Dictionary)
 	if recent.size() > RECENT_MAX:
 		recent = recent.slice(recent.size() - RECENT_MAX)
+	var top: int = Progression.ranks().size() - 1
+	var reached := Progression.rank_index_for_xp(xp)
+	if best_rank < reached or best_rank > top or best_rank < 0:
+		best_rank = clampi(maxi(best_rank, reached), 0, top)
+		fixed.append("best_rank")
 	return fixed
 
 
@@ -124,12 +131,25 @@ func worn_camo() -> String:
 	return camo if has_unlock("camo", camo) else "woodland"
 
 
-## Counts a finished match: {mode, difficulty, result, kills, deaths, headshots,
-## lan (optional)}. Returns {xp_gained, level_up, new_unlocks}.
+## Counts a completed match, once: a match whose id is already in the history is
+## refused (results arriving twice, a reopened results screen). `m`: {match_id, mode,
+## map, difficulty, result, kills, deaths, headshots, duration (seconds), lan, and in a
+## LAN match the host's `xp`}. XP follows progression.json, or the host's figure (kept
+## within what a match can give). Returns {duplicate, xp_gained, breakdown, level_up,
+## new_unlocks, rank_before, rank_after, promoted}.
 func apply_match(m: Dictionary) -> Dictionary:
+	var id := String(m.get("match_id", ""))
+	if id != "" and has_match(id):
+		return {"duplicate": true, "xp_gained": 0, "breakdown": {}, "level_up": false, "new_unlocks": [],
+				"rank_before": Progression.rank_info(xp), "rank_after": Progression.rank_info(xp), "promoted": false}
 	var before := unlocks()
 	var old_level := level()
-	var gained := Progression.xp_for_match(m)
+	var rank_before := Progression.rank_info(xp)
+	var breakdown := Progression.xp_breakdown(m)
+	var gained := int(breakdown.total)
+	if m.has("xp"):
+		gained = clampi(int(m.xp), 0, max_match_xp())  # the LAN host's award
+		breakdown.total = gained
 	xp = mini(xp + gained, Progression.max_xp())
 	matches += 1
 	match String(m.result):
@@ -144,13 +164,42 @@ func apply_match(m: Dictionary) -> Dictionary:
 	headshots += int(m.headshots)
 	if bool(m.get("lan", false)):
 		lan_matches += 1
-	recent.append({"at": int(Time.get_unix_time_from_system()), "mode": String(m.mode),
-			"difficulty": String(m.difficulty), "result": String(m.result), "kills": int(m.kills),
-			"deaths": int(m.deaths), "headshots": int(m.headshots), "xp": gained,
-			"lan": bool(m.get("lan", false))})
+	recent.append({"match_id": id if id != "" else _new_match_id(), "at": int(Time.get_unix_time_from_system()),
+			"map": String(m.get("map", "compound")), "mode": String(m.mode), "difficulty": String(m.difficulty),
+			"duration": int(m.get("duration", 0)), "result": String(m.result), "kills": int(m.kills),
+			"deaths": int(m.deaths), "headshots": int(m.headshots), "xp": gained, "lan": bool(m.get("lan", false))})
 	validate()
+	var rank_after := Progression.rank_info(xp)
 	var fresh := unlocks().filter(func(u: String) -> bool: return u not in before)
-	return {"xp_gained": gained, "level_up": level() > old_level, "new_unlocks": fresh}
+	return {"duplicate": false, "xp_gained": gained, "breakdown": breakdown, "level_up": level() > old_level,
+			"new_unlocks": fresh, "rank_before": rank_before, "rank_after": rank_after,
+			"promoted": int(rank_after.index) > int(rank_before.index)}
+
+
+## True if match `id` is already counted (it's in the recent history).
+func has_match(id: String) -> bool:
+	return recent.any(func(r: Dictionary) -> bool: return String(r.get("match_id", "")) == id)
+
+
+## A LAN match left before it ended: counted, but no XP.
+func record_abandoned() -> void:
+	abandoned += 1
+
+
+## The most XP one match can give (the host's figure is kept within it).
+static func max_match_xp() -> int:
+	var lim: Dictionary = Progression.rules().limits
+	return Progression.xp_for_match({"difficulty": "nightmare", "result": "win", "kills": int(lim.max_kills),
+			"headshots": int(lim.max_headshots)})
+
+
+func rank() -> Dictionary:
+	return Progression.rank_info(xp)
+
+
+static func _new_match_id() -> String:
+	var c := Crypto.new()
+	return c.generate_random_bytes(8).hex_encode()
 
 
 ## Saves through profile_store.gd. Returns false if it couldn't (or mustn't) save.

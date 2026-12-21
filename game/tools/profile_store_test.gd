@@ -30,6 +30,7 @@ func _run() -> void:
 	_garbage_without_backup()
 	_interrupted_write()
 	_newer_version()
+	_v2_migration()
 	_unknown_keys_kept()
 	_validation()
 	_daily_backups()
@@ -94,7 +95,7 @@ func _new_profile() -> void:
 	_check(p.profile_id.length() == 32 and p.profile_id.is_valid_hex_number(), "it gets a random id")
 	_check(p.save() and FileAccess.file_exists(path), "it saves")
 	var data: Dictionary = JSON.parse_string(_read(path))
-	_check(int(data.version) == 2 and data.has("stats") and not data.has("pending"), "as version 2, with no online queue")
+	_check(int(data.version) == 3 and data.has("stats") and data.has("progress") and not data.has("pending"), "as version 3, with no online queue")
 	_check(not FileAccess.file_exists(path + ".tmp"), "no temporary file is left behind")
 	p.xp = 50
 	p.save()
@@ -108,15 +109,15 @@ func _v1_with_pending() -> void:
 	Settings.camo = "desert"  # version 1 kept the camo in settings.cfg
 	var p = Profile.load_profile()
 	_check(p.source == "migrated", "a version 1 file is migrated")
-	_check(p.xp == 300 and p.matches == 3 and p.wins == 2 and p.kills == 30 and p.headshots == 6,
+	_check(p.xp == 1500 and p.matches == 3 and p.wins == 2 and p.kills == 30 and p.headshots == 6,
 			"the totals are kept (xp %d, matches %d)" % [p.xp, p.matches])
 	_check(p.camo == "desert", "the camo moves from the settings into the profile")
 	_check(_read(path.get_basename() + ".v1.json") == V1, "the original is kept exactly, as .v1.json")
 	_check(_read(path) == V1, "nothing is written until the next save")
 	p.save()
 	var data: Dictionary = JSON.parse_string(_read(path))
-	_check(int(data.version) == 2 and not data.has("pending") and int(data.stats.matches) == 3,
-			"saved as version 2: pending dropped, not counted twice")
+	_check(int(data.version) == 3 and not data.has("pending") and int(data.stats.matches) == 3,
+			"saved as version 3: pending dropped, not counted twice")
 	p.xp += 10
 	p.save()
 	_check(_read(path.get_basename() + ".v1.json") == V1, "the .v1.json copy is never replaced")
@@ -127,7 +128,7 @@ func _v1_without_pending() -> void:
 	var path := _fresh("p_v1b")
 	_write(path, '{"xp":120,"matches":1,"wins":1,"kills":5,"deaths":0,"headshots":1}')
 	var p = Profile.load_profile()
-	_check(p.source == "migrated" and p.xp == 120 and p.matches == 1 and p.draws == 0, "a version 1 file without pending also migrates")
+	_check(p.source == "migrated" and p.xp == 600 and p.matches == 1 and p.draws == 0, "a version 1 file without pending also migrates (XP x5: %d)" % p.xp)
 
 
 func _truncated_with_backup() -> void:
@@ -172,13 +173,36 @@ func _interrupted_write() -> void:
 
 func _newer_version() -> void:
 	var path := _fresh("p_new_version")
-	var text := '{"version": 3, "xp": 2500, "stats": {"matches": 20, "wins": 12}, "name": "Ada", "future_thing": [1, 2]}'
+	var text := '{"version": 99, "xp": 2500, "stats": {"matches": 20, "wins": 12}, "name": "Ada", "future_thing": [1, 2]}'
 	_write(path, text)
 	var p = Profile.load_profile()
 	_check(p.read_only and p.xp == 2500 and p.name == "Ada", "a newer version's file is read")
 	_check(p.notice.contains("newer version"), "with a message")
 	p.xp = 9999
 	_check(not p.save() and _read(path) == text, "and never overwritten")
+
+
+func _v2_migration() -> void:
+	var path := _fresh("p_v2")
+	var text := JSON.stringify({"version": 2, "xp": 250, "name": "Ada",
+			"stats": {"matches": 2, "wins": 1, "draws": 0, "losses": 1, "kills": 9, "deaths": 4, "headshots": 2},
+			"recent": [{"at": 1700000000, "mode": "tdm", "difficulty": "normal", "result": "win", "kills": 6, "deaths": 1, "headshots": 2, "xp": 180},
+				{"at": 1700000500, "mode": "ffa", "difficulty": "easy", "result": "loss", "kills": 3, "deaths": 3, "headshots": 0, "xp": 70}]})
+	_write(path, text)
+	var p = Profile.load_profile()
+	_check(p.source == "migrated" and p.xp == 1250 and p.level() == Progression.level_for_xp(1250) and p.level() == 3,
+			"a version 2 file is migrated: XP x5 keeps the level (%d XP, level %d)" % [p.xp, p.level()])
+	_check(p.matches == 2 and p.kills == 9 and p.name == "Ada", "the totals and the name are kept")
+	_check(p.recent.size() == 2 and int(p.recent[0].xp) == 900 and String(p.recent[0].match_id) != ""
+			and String(p.recent[0].match_id) != String(p.recent[1].match_id), "history XP is scaled and each match gets an id")
+	_check(p.best_rank == Progression.rank_index_for_xp(1250), "the highest rank starts at the current rank")
+	_check(_read(path.get_basename() + ".v2.json") == text, "the original is kept exactly, as .v2.json")
+	p.save()
+	var data: Dictionary = JSON.parse_string(_read(path))
+	_check(int(data.version) == 3 and int(data.xp) == 1250, "saved as version 3, scaled once")
+	var again = Profile.load_profile()
+	_check(again.source != "migrated" and again.xp == 1250, "loading again doesn't scale a second time")
+	_check(_read(path.get_basename() + ".v2.json") == text, "the .v2.json copy is never replaced")
 
 
 func _unknown_keys_kept() -> void:

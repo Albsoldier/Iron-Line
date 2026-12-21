@@ -444,7 +444,11 @@ show misses, add a 250 ms history of hitbox positions on the host and trace at
 - `match_state` replicates the scoreboard. `hud.gd` `match_status()` and the Tab
   scoreboard read the replicated state instead of the local skirmish.
 - At `match_over`, the host sends each peer its own line. Each machine applies it to
-  its own profile (OFFLINE_FIRST_ARCHITECTURE.md, section 5.6).
+  its own profile (OFFLINE_FIRST_ARCHITECTURE.md, section 5.6). **Built in Phase 7:**
+  `_match_over` carries the result with the `match_id`, map, length and team scores,
+  and an `xp` on each human row (none on bots). A client records only its own row,
+  once (the `match_id` is checked against its history), with the XP clamped to what one
+  match can earn. See PHASE_7_MATCH_PROGRESSION.md.
 - No pause in LAN matches: Esc opens the menu, but the match keeps running.
 
 ---
@@ -454,7 +458,7 @@ show misses, add a 250 ms history of hitbox positions on the host and trace at
 | Situation | Host does | Clients do |
 |---|---|---|
 | A client leaves or times out (`peer_disconnected`) | removes the soldier (or swaps in a bot, if "bots fill slots" is on); keeps the scoreboard row marked "left"; broadcasts it | show "<name> left" in the kill feed |
-| The host leaves, or the connection to the host drops (`server_disconnected`) | — | the match ends at once with "The host left". **Recommendation:** count the player's kills and deaths, no result XP, `abandoned` +1 (owner decision, OFFLINE_FIRST_ARCHITECTURE.md section 6) |
+| The host leaves, or the connection to the host drops (`server_disconnected`) | — | the match ends at once with "The host left". **Built (Phase 7):** nothing is recorded, no XP; it isn't counted as abandoned, since the player didn't leave. The host that left counts it as abandoned. |
 | A client's connection fails while joining | — | clear message, back to the Join screen |
 | The host quits from the menu | sends `match_over` with reason `host_quit` first, then closes the peer | same as "the host left", but with the final scoreboard |
 

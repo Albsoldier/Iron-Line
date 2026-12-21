@@ -1,5 +1,5 @@
-## XP, levels and unlocks, from data/progression.json: the same file the server reads
-## (server/src/progression.js), so the game and the server always agree.
+## XP, levels, ranks and unlocks, from data/progression.json (the only place to change
+## them). Ranks group the levels: each starts at a level, so there is one XP curve.
 ## Static: use it through `const Progression := preload("res://scripts/progression.gd")`.
 extends RefCounted
 
@@ -41,11 +41,62 @@ static func level_progress(xp: int) -> Dictionary:
 	return {"level": level, "level_xp": start, "next_level_xp": next, "progress": progress}
 
 
-## XP for one match: {mode, difficulty, result ("win"/"draw"/"loss"), kills, deaths, headshots}.
-static func xp_for_match(m: Dictionary) -> int:
+## XP for one completed match, item by item: {completion, kills, headshots, result,
+## multiplier (bot difficulty), total}. `m`: {difficulty, result ("win"/"draw"/"loss"),
+## kills, headshots}. Counts are clamped to the rules' limits; an unknown result or
+## difficulty counts as a loss on Normal.
+static func xp_breakdown(m: Dictionary) -> Dictionary:
 	var x: Dictionary = rules().xp
-	var base := int(m.kills) * int(x.kill) + int(m.headshots) * int(x.headshot) + int(x.result[m.result])
-	return int(round(base * float(x.difficulty_mult[m.difficulty])))
+	var lim: Dictionary = rules().limits
+	var k := clampi(int(m.get("kills", 0)), 0, int(lim.max_kills))
+	var h := clampi(int(m.get("headshots", 0)), 0, mini(k, int(lim.max_headshots)))
+	var result_xp := int(x.result.get(String(m.get("result", "loss")), x.result.loss))
+	var mult := float(x.difficulty_mult.get(String(m.get("difficulty", "normal")), 1.0))
+	var parts := {"completion": int(x.get("completion", 0)), "kills": k * int(x.kill), "headshots": h * int(x.headshot),
+			"result": result_xp}
+	var base: int = parts.completion + parts.kills + parts.headshots + parts.result
+	parts.multiplier = mult
+	parts.total = int(round(base * mult))
+	return parts
+
+
+static func xp_for_match(m: Dictionary) -> int:
+	return int(xp_breakdown(m).total)
+
+
+## XP totals saved before Phase 7 (profile version 2) are multiplied by this once, to
+## stay at the same level on the scaled thresholds.
+static func v3_xp_scale() -> int:
+	return int(rules().get("migration", {}).get("v3_xp_scale", 1))
+
+
+static func ranks() -> Array:
+	return rules().ranks
+
+
+## The XP a rank starts at: its first level's threshold.
+static func rank_xp(index: int) -> int:
+	return int(levels()[int(ranks()[index].level) - 1])
+
+
+static func rank_index_for_xp(xp: int) -> int:
+	var index := 0
+	for i in ranks().size():
+		if xp >= rank_xp(i):
+			index = i
+	return index
+
+
+## {index, name, xp_start, next_name ("" at the top), next_xp (-1 at the top),
+## progress 0..1 towards the next rank} for a total of `xp`.
+static func rank_info(xp: int) -> Dictionary:
+	var i := rank_index_for_xp(xp)
+	var start := rank_xp(i)
+	var top := i >= ranks().size() - 1
+	var next := -1 if top else rank_xp(i + 1)
+	return {"index": i, "name": String(ranks()[i].name), "xp_start": start,
+			"next_name": "" if top else String(ranks()[i + 1].name), "next_xp": next,
+			"progress": 1.0 if top else clampf(float(xp - start) / float(next - start), 0.0, 1.0)}
 
 
 static func unlocks() -> Array:

@@ -312,7 +312,7 @@ func start_match() -> String:
 	var why := fits(v.settings, players())
 	if why != "":
 		return why
-	var config := {"match_id": "%08x" % randi(), "protocol": PROTOCOL, "map": v.settings.map,
+	var config := {"match_id": "%08x%08x" % [randi(), randi()], "protocol": PROTOCOL, "map": v.settings.map,
 			"settings": v.settings, "match_settings": to_match_settings(v.settings),
 			"players": players().duplicate(true), "bots": bot_plan(v.settings, players())}
 	lobby.state = "in_match"

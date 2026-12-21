@@ -71,6 +71,8 @@ var net_combat: NetCombat
 var lan_view
 ## True while this computer shows a LAN match as a client.
 var lan_client_match := false
+## How long the last profile save took (ms), for measurements.
+var last_save_msec := 0.0
 
 
 func _ready() -> void:
@@ -154,7 +156,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 		net_combat.is_host = lan_role == "host"
 		if lan_role == "client":
 			add_child(net_combat)  # before net_match says it's ready: events may follow at once
-			lan_view = net_combat.make_view(arena_settings)
+			lan_view = net_combat.make_view(arena_settings, String(_lan_config.get("match_id", "")))
 			add_child(net_match)
 			lan_view.match_over.connect(_on_lan_client_over)
 	if mode == "arena" and lan_role != "client":
@@ -166,6 +168,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 		if lan_role == "host":
 			add_child(net_match)
 			others = net_match.host_spawn_remotes(_lan_config, level)
+			skirmish.match_id = String(_lan_config.get("match_id", ""))  # the same id everywhere
 			# The bots the lobby approved, by team; the host runs them (Phase 6).
 			skirmish.bot_plan = _lan_config.get("bots", [])
 			skirmish.spawn_bots = not skirmish.bot_plan.is_empty()
@@ -216,15 +219,28 @@ func _on_match_over(_result: Dictionary) -> void:
 		_stop_net_match()
 
 
-## Counts a finished match in this computer's profile and saves it.
-## Returns {xp_gained, level_up, new_unlocks, saved, note}.
+## Counts a completed match in this computer's profile, once (a match id already in
+## the history is refused), and saves it. Returns profile.gd apply_match()'s result plus
+## {saved, note}.
 func record_match(report: Dictionary) -> Dictionary:
 	var res: Dictionary = profile.apply_match(report)
+	if res.duplicate:
+		res.saved = true
+		res.note = "This match was already counted."
+		return res
+	var started := Time.get_ticks_usec()
 	res.saved = profile.save()
+	last_save_msec = (Time.get_ticks_usec() - started) / 1000.0
 	res.note = "" if res.saved else (
 			"Progress isn't saved: this profile belongs to a newer version of Iron Line." if profile.read_only
 			else "Your progress couldn't be saved.")
 	return res
+
+
+## Left a LAN match before it ended: counted as abandoned, no XP.
+func _abandon_lan_match() -> void:
+	profile.record_abandoned()
+	profile.save()
 
 
 func back_to_menu() -> void:
@@ -233,11 +249,13 @@ func back_to_menu() -> void:
 		if lan_view != null and lan_view.over:
 			end_lan_client_match()  # the match is over: back to the lobby
 		else:
+			_abandon_lan_match()
 			network.leave()  # leaving a running match leaves the LAN game
 		return
 	if network != null and network.is_online():
 		# A LAN host leaving its match goes back to its lobby, with everyone else.
 		if lan_match_running():
+			_abandon_lan_match()
 			network.lobby.end_match()
 			_stop_net_match()
 		_lan_match = {}
@@ -387,6 +405,26 @@ func _stop_net_match() -> void:
 			remove_child(net_match)  # stops at once, before the map goes
 		net_match.queue_free()
 	net_match = null
+
+
+## "Main menu" from a LAN match's results (or mid-match): leave the LAN game and go
+## back to single player. Leaving a match that is still running counts as abandoned.
+func leave_lan_to_menu() -> void:
+	if (lan_client_match and lan_view != null and not lan_view.over) or lan_match_running():
+		_abandon_lan_match()
+	var was_client := lan_client_match
+	lan_client_match = false
+	_stop_net_match()
+	_lan_match = {}
+	if network != null and network.is_online():
+		network.leave()
+	if lan_menu != null:
+		lan_menu.close()
+	lan_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if was_client:
+		load_mode("range")  # a client's map was only for showing the match
+	_set_state("start")
 
 
 ## The LAN session ended (we left, or the host closed or dropped).

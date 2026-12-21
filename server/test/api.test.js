@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handle, SESSION_DAYS } from "../src/app.js";
 import { SCHEMA_SQL } from "../src/schema.js";
-import { RULES, xpForMatch } from "../src/progression.js";
+import { RULES, xpForMatch, levelForXp } from "../src/progression.js";
 import { localD1 } from "./d1_sqlite.js";
 
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
@@ -192,7 +192,7 @@ test("offline progress imports once, into an empty profile", async () => {
   const imp = await call("POST", "/api/profile/import", { token, body: { xp: 300, matches: 3, wins: 2, losses: 1, kills: 30, deaths: 10, headshots: 5 } });
   assert.equal(imp.status, 200);
   assert.equal(imp.data.profile.xp, 300);
-  assert.equal(imp.data.profile.level, 3);
+  assert.equal(imp.data.profile.level, levelForXp(300));  // from the shared rules (game/data/progression.json)
   const again = await call("POST", "/api/profile/import", { token, body: { xp: 50000 } });
   assert.equal(again.status, 409);
   const other = await register("Bob");

@@ -1,21 +1,121 @@
 {
-  "_comment": "Progression rules, read by both the game (scripts/progression.gd) and the server (server/src/progression.js). Change them here only.",
+  "_comment": "Progression rules (XP, levels, ranks, unlocks), read by the game (scripts/progression.gd). Change them here only. Phase 7: XP amounts raised (completion, kill, result) and the level thresholds multiplied by migration.v3_xp_scale to keep the same pace; profiles saved before (version 2) have their XP multiplied by the same factor once. server/ (unused) reads this file too but doesn't know the completion award.",
   "xp": {
-    "kill": 10,
-    "headshot": 5,
-    "result": { "win": 60, "draw": 25, "loss": 10 },
-    "difficulty_mult": { "easy": 0.5, "normal": 1.0, "hard": 1.5, "nightmare": 2.0 }
+    "completion": 100,
+    "kill": 25,
+    "headshot": 25,
+    "result": {
+      "win": 150,
+      "draw": 100,
+      "loss": 50
+    },
+    "difficulty_mult": {
+      "easy": 0.5,
+      "normal": 1.0,
+      "hard": 1.5,
+      "nightmare": 2.0
+    }
   },
-  "levels": [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 4000, 5000, 6200, 7600, 9200, 11000, 13000, 15500, 18500, 22000],
-  "unlocks": [
-    { "id": "weapon_rifle", "kind": "weapon", "item": "rifle", "level": 1, "name": "AR-7 Carbine" },
-    { "id": "camo_woodland", "kind": "camo", "item": "woodland", "level": 1, "name": "Woodland sleeves" },
-    { "id": "weapon_smg", "kind": "weapon", "item": "smg", "level": 2, "name": "K5 Compact" },
-    { "id": "weapon_shotgun", "kind": "weapon", "item": "shotgun", "level": 3, "name": "M12 Breacher" },
-    { "id": "camo_desert", "kind": "camo", "item": "desert", "level": 4, "name": "Desert sleeves" },
-    { "id": "weapon_sniper", "kind": "weapon", "item": "sniper", "level": 5, "name": "SR-9 Longbow" },
-    { "id": "camo_urban", "kind": "camo", "item": "urban", "level": 7, "name": "Urban sleeves" },
-    { "id": "camo_night", "kind": "camo", "item": "night", "level": 10, "name": "Night sleeves" }
+  "levels": [0, 500, 1250, 2250, 3500, 5000, 7000, 9500, 12500, 16000, 20000, 25000, 31000, 38000, 46000, 55000, 65000, 77500, 92500, 110000],
+  "ranks": [
+    {
+      "name": "Recruit",
+      "level": 1
+    },
+    {
+      "name": "Private",
+      "level": 3
+    },
+    {
+      "name": "Corporal",
+      "level": 5
+    },
+    {
+      "name": "Sergeant",
+      "level": 7
+    },
+    {
+      "name": "Lieutenant",
+      "level": 10
+    },
+    {
+      "name": "Captain",
+      "level": 13
+    },
+    {
+      "name": "Major",
+      "level": 16
+    },
+    {
+      "name": "Colonel",
+      "level": 19
+    }
   ],
-  "limits": { "max_kills": 150, "max_deaths": 150, "max_headshots": 150, "max_matches_per_hour": 30 }
+  "unlocks": [
+    {
+      "id": "weapon_rifle",
+      "kind": "weapon",
+      "item": "rifle",
+      "level": 1,
+      "name": "AR-7 Carbine"
+    },
+    {
+      "id": "camo_woodland",
+      "kind": "camo",
+      "item": "woodland",
+      "level": 1,
+      "name": "Woodland sleeves"
+    },
+    {
+      "id": "weapon_smg",
+      "kind": "weapon",
+      "item": "smg",
+      "level": 2,
+      "name": "K5 Compact"
+    },
+    {
+      "id": "weapon_shotgun",
+      "kind": "weapon",
+      "item": "shotgun",
+      "level": 3,
+      "name": "M12 Breacher"
+    },
+    {
+      "id": "camo_desert",
+      "kind": "camo",
+      "item": "desert",
+      "level": 4,
+      "name": "Desert sleeves"
+    },
+    {
+      "id": "weapon_sniper",
+      "kind": "weapon",
+      "item": "sniper",
+      "level": 5,
+      "name": "SR-9 Longbow"
+    },
+    {
+      "id": "camo_urban",
+      "kind": "camo",
+      "item": "urban",
+      "level": 7,
+      "name": "Urban sleeves"
+    },
+    {
+      "id": "camo_night",
+      "kind": "camo",
+      "item": "night",
+      "level": 10,
+      "name": "Night sleeves"
+    }
+  ],
+  "limits": {
+    "max_kills": 150,
+    "max_deaths": 150,
+    "max_headshots": 150,
+    "max_matches_per_hour": 30
+  },
+  "migration": {
+    "v3_xp_scale": 5
+  }
 }

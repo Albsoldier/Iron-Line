@@ -54,14 +54,14 @@ func _rules() -> void:
 	for i in range(1, levels.size()):
 		rising = rising and int(levels[i]) > int(levels[i - 1])
 	_check(rising, "each level needs more XP than the last")
-	_check(Progression.level_for_xp(0) == 1 and Progression.level_for_xp(99) == 1 and Progression.level_for_xp(100) == 2, "100 XP reaches level 2")
+	_check(Progression.level_for_xp(0) == 1 and Progression.level_for_xp(499) == 1 and Progression.level_for_xp(500) == 2, "500 XP reaches level 2")
 	_check(Progression.level_for_xp(10_000_000) == 20, "level 20 is the top")
 	var m := {"mode": "tdm", "difficulty": "hard", "result": "win", "kills": 10, "deaths": 3, "headshots": 2}
-	_check(Progression.xp_for_match(m) == int(round((10 * 10 + 2 * 5 + 60) * 1.5)), "XP: kills, headshots and the result, times difficulty (%d)" % Progression.xp_for_match(m))
+	_check(Progression.xp_for_match(m) == int(round((100 + 10 * 25 + 2 * 25 + 150) * 1.5)), "XP: completion, kills, headshots and the result, times difficulty (%d)" % Progression.xp_for_match(m))
 	_check(Progression.unlock_level("weapon", "smg") == 2 and Progression.unlock_level("weapon", "sniper") == 5, "the SMG unlocks at level 2, the sniper rifle at 5")
 	_check(Progression.unlock_level("weapon", "pistol") == 1, "anything not in the list is always available")
-	var lp := Progression.level_progress(175)
-	_check(lp.level == 2 and is_equal_approx(float(lp.progress), 0.5), "progress bar: halfway from level 2 to 3 at 175 XP")
+	var lp := Progression.level_progress(875)
+	_check(lp.level == 2 and is_equal_approx(float(lp.progress), 0.5), "progress bar: halfway from level 2 to 3 at 875 XP")
 
 
 func _settings_tracking() -> void:
@@ -124,16 +124,16 @@ func _match_xp() -> void:
 	_check(res.get("saved") == true and res.get("note") == "", "saved on this computer")
 	var p = main.profile
 	_check(p.matches == 1 and p.wins == 1 and p.kills == 2 and p.headshots == 1, "the profile counts the match, the win, the kills and the headshot")
-	_check(main.hud._end_progress.text.begins_with("+%d XP" % expected), "the end screen shows the XP (%s)" % main.hud._end_progress.text)
+	_check(main.hud.results.xp_label.text.contains("+%d XP" % expected), "the end screen shows the XP (%s)" % main.hud.results.xp_label.text)
 	var reloaded = Profile.load_profile()
 	_check(reloaded.xp == p.xp and reloaded.matches == 1, "progress is saved on this device")
 
 	# Over the line to level 2: the SMG unlocks.
-	p.xp = 95
+	p.xp = 475
 	var r: Dictionary = main.record_match({"mode": "ffa", "difficulty": "easy", "result": "loss", "kills": 1, "deaths": 5, "headshots": 0})
 	_check(r.level_up and "weapon_smg" in r.new_unlocks, "reaching level 2 unlocks the SMG (%s)" % [r.new_unlocks])
 	main.hud.show_progress(r)
-	_check(main.hud._end_progress.text.contains("LEVEL UP") and main.hud._end_progress.text.contains("K5 Compact"), "the end screen announces it")
+	_check(main.hud.results.xp_label.text.contains("LEVEL UP") and main.hud.results.xp_label.text.contains("K5 Compact"), "the end screen announces it")
 
 
 func _camo() -> void:
@@ -142,7 +142,7 @@ func _camo() -> void:
 	main.play("range", "normal")
 	await _frames(5)
 	_check(main.player.weapon.camo == "woodland", "locked sleeves aren't worn")
-	p.xp = 50000
+	p.xp = 200000
 	main.play("range", "normal")
 	await _frames(5)
 	_check(main.player.weapon.camo == "night", "unlocked sleeves are")

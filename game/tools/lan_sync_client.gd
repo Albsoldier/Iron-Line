@@ -27,6 +27,8 @@ var _hits := 0
 var _damage_taken := 0
 var _forge_fire_until := 0
 var _count_ai := false
+## Results helpers (lan_results_test.gd).
+var _stay := false  # leaving on purpose to join again: don't finish
 
 
 func _initialize() -> void:
@@ -54,7 +56,9 @@ func _run() -> void:
 		await process_frame
 	main.profile.name = _name
 	main.open_lan()
-	main.network.session_ended.connect(func(reason: String) -> void: _ended.call_deferred(reason))
+	main.network.session_ended.connect(func(reason: String) -> void:
+		if not _stay:
+			_ended.call_deferred(reason))
 	main.lan_menu.join_address("127.0.0.1")
 	physics_frame.connect(_on_physics)
 	physics_frame.connect(_combat_frame)
@@ -207,6 +211,28 @@ func _act(action: String, args: Array) -> void:
 		"quit":
 			main.network.leave()
 			return
+		"redeliver":
+			# The host's result arriving again.
+			main.net_combat._match_over(args[0], args[1], args[2])
+		"set_xp":
+			main.profile.xp = int(args[0])
+			main.profile.save()
+		"press":
+			# A button on the results screen, by its text.
+			for b in main.hud.results._buttons.get_children():
+				if b.text == String(args[0]):
+					b.pressed.emit()
+		"rejoin":
+			# Leave the LAN game from the lobby, then join it again.
+			_stay = true
+			main.leave_lan_to_menu()
+			for i in 10:
+				await process_frame
+			main.open_lan()
+			main.lan_menu.join_address("127.0.0.1")
+			for i in 30:
+				await process_frame
+			_stay = false
 	ctl.report.rpc_id(1, "state", _report())
 
 
@@ -215,6 +241,25 @@ func _report() -> Dictionary:
 	var nm = main.net_match
 	var out := {"name": _name, "id": main.multiplayer.get_unique_id(), "client_match": main.lan_client_match,
 			"authority": main.authority.is_authority, "skirmish": main.skirmish != null}
+	var pr = main.profile
+	out.matches = pr.matches
+	out.xp = pr.xp
+	out.progress = main.last_match_progress.duplicate()
+	out.pstats = {"wins": pr.wins, "losses": pr.losses, "draws": pr.draws, "kills": pr.kills, "deaths": pr.deaths,
+			"abandoned": pr.abandoned, "best_rank": pr.best_rank, "recent": pr.recent.map(func(e: Dictionary) -> String: return String(e.match_id))}
+	var saved = Profile.load_profile()
+	out.saved = {"xp": saved.xp, "matches": saved.matches, "abandoned": saved.abandoned}
+	var rs = main.hud.results
+	var xp_lines := []
+	for c in rs._xp_box.get_children():
+		if c is Label:
+			xp_lines.append(c.text)
+	out.results = {"open": rs.is_open(), "title": rs.title.text, "summary": rs._summary.text, "xp": rs.xp_label.text,
+			"lines": "\n".join(xp_lines), "promotion": rs.promotion_label.text, "rank": rs.rank_label.text,
+			"grid": " | ".join(rs.grid.get_children().map(func(l) -> String: return l.text)),
+			"buttons": rs._buttons.get_children().map(func(b) -> String: return b.text), "build_ms": rs.last_build_msec,
+			"save_ms": main.last_save_msec}
+	out.in_lobby = main.lan_open and not main.lan_client_match
 	if nm == null:
 		return out
 	out.spawned = nm.spawned
