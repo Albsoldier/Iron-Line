@@ -48,6 +48,8 @@ var _pickup_left := 0.0
 var _pickup_states: Array = []
 var _pickup_nodes: Array = []
 var skirmish
+## The last result sent (tests send it again to check it isn't counted twice).
+var _last_result: Array = []
 ## Host measurements.
 var events_sent := 0
 var event_bytes := 0
@@ -101,10 +103,10 @@ func bind_skirmish(sk) -> void:
 
 
 ## Client: the HUD's view of the match.
-func make_view(match_settings: Dictionary) -> NetMatchView:
+func make_view(match_settings: Dictionary, match_id := "") -> NetMatchView:
 	view = NetMatchView.new()
 	view.name = "MatchView"
-	view.setup(match_settings, multiplayer.get_unique_id())
+	view.setup(match_settings, multiplayer.get_unique_id(), match_id)
 	add_child(view)
 	return view
 
@@ -190,11 +192,21 @@ func _on_loadout_changed(id: int) -> void:
 		_loadout.rpc_id(id, PackedStringArray(s.arsenal.weapon_ids()))
 
 
+## The host's final result: the match, the winner, every row, and each human's XP as
+## the host computes it (bots have no profile, so no XP). Clients only display it and
+## count it once in their own profile.
 func _on_over(result: Dictionary) -> void:
 	var safe := {"reason": String(result.get("reason", "")), "draw": bool(result.get("draw", false)),
 			"winner_team": int(result.get("winner_team", -1)), "winner_name": String(result.get("winner_name", "")),
-			"time_left": skirmish.time_left}
-	_send_reliable("_match_over", [safe, _rows(), _team_scores()])
+			"time_left": skirmish.time_left, "match_id": skirmish.match_id, "map": skirmish.map,
+			"duration": int(round(skirmish.elapsed)), "team_scores": _team_scores()}
+	var rows := _rows()
+	for r in rows:
+		var s = net_match.soldiers.get(int(r.id))
+		if s != null and not r.bot:
+			r.xp = int(skirmish.report_for(s).xp)
+	_last_result = [safe, rows, _team_scores()]
+	_send_reliable("_match_over", _last_result)
 
 
 ## A client finished loading: what it missed so far.

@@ -2,23 +2,29 @@
 ## written safely (safe_file.gd: tmp file, last good copy in .bak), with a daily
 ## backup, migration from older versions and recovery from damaged files.
 ##
-## The file (version 2):
-##   {"version": 2, "profile_id", "created_at", "updated_at", "name", "xp",
+## The file (version 3):
+##   {"version": 3, "profile_id", "created_at", "updated_at", "name", "xp",
 ##    "stats": {matches, wins, draws, losses, kills, deaths, headshots, lan_matches,
 ##              abandoned},
-##    "cosmetics": {"camo"}, "recent": [...]}
-## Version 1 (before Phase 1) had no "version": flat totals plus "pending" (matches
-## waiting for the old online server, already counted in the totals).
+##    "progress": {"best_rank"},
+##    "cosmetics": {"camo"},
+##    "recent": [the last 20 matches: {match_id, at, map, mode, difficulty, duration,
+##               result, kills, deaths, headshots, xp, lan}]}
+## Version 2 (Phase 1): no "progress", shorter history entries, and XP on the old scale
+## (multiplied by progression.json's migration.v3_xp_scale when read; the original is
+## kept as <name>.v2.json). Version 1 (before Phase 1) had no "version": flat totals
+## plus "pending" (matches for the old online server, already counted in the totals).
 ## Static: use it through `const ProfileStore := preload("res://scripts/profile_store.gd")`.
 extends RefCounted
 
 const SafeFile := preload("res://scripts/safe_file.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Progression := preload("res://scripts/progression.gd")
 
-const VERSION := 2
+const VERSION := 3
 const DAILY_BACKUPS := 7
 const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned"]
-const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "cosmetics", "recent"]
+const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "recent"]
 
 
 ## Loads the profile at `path`: the file, else an interrupted write, else the last
@@ -40,7 +46,11 @@ static func load_profile(path: String):
 	if version <= 1:
 		# Keep the original exactly as it was, once and for good.
 		SafeFile.write_once(path.get_basename() + ".v1.json", got.text)
-		data = migrate_v1(data)
+		data = migrate_v2(migrate_v1(data))
+		p.source = "migrated"
+	elif version == 2:
+		SafeFile.write_once(path.get_basename() + ".v2.json", got.text)
+		data = migrate_v2(data)
 		p.source = "migrated"
 	else:
 		p.source = String(got.source)
@@ -55,7 +65,7 @@ static func load_profile(path: String):
 	return p
 
 
-## A version 1 file as version 2. "pending" is dropped: those matches were already
+## A version 1 file as version 2 (then migrate_v2()). "pending" is dropped: those matches were already
 ## counted in the totals. The sleeve camo comes from settings.cfg, where version 1
 ## kept it.
 static func migrate_v1(d: Dictionary) -> Dictionary:
@@ -64,7 +74,7 @@ static func migrate_v1(d: Dictionary) -> Dictionary:
 		stats[s] = _int(d.get(s, 0))
 	var now := int(Time.get_unix_time_from_system())
 	return {
-		"version": VERSION,
+		"version": 2,
 		"profile_id": _random_id(),
 		"created_at": now,
 		"updated_at": now,
@@ -74,6 +84,32 @@ static func migrate_v1(d: Dictionary) -> Dictionary:
 		"cosmetics": {"camo": Settings.camo},
 		"recent": [],
 	}
+
+
+## A version 2 file as version 3: XP (the total and each history entry's) onto the new
+## scale, so the player keeps their level; history entries get an id, the map and an
+## unknown (0) duration.
+static func migrate_v2(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	var scale := Progression.v3_xp_scale()
+	out.version = VERSION
+	out.xp = _int(d.get("xp", 0)) * scale
+	var recent := []
+	var old = d.get("recent", [])
+	if old is Array:
+		for i in old.size():
+			var r = old[i]
+			if not r is Dictionary:
+				continue
+			var e: Dictionary = r.duplicate()
+			e.xp = _int(r.get("xp", 0)) * scale
+			e.match_id = "v2-%d-%d" % [_int(r.get("at", 0)), i]
+			e.map = "compound"
+			e.duration = 0
+			recent.append(e)
+	out.recent = recent
+	out.progress = {"best_rank": Progression.rank_index_for_xp(int(out.xp))}
+	return out
 
 
 static func to_file_dict(p) -> Dictionary:
@@ -88,6 +124,7 @@ static func to_file_dict(p) -> Dictionary:
 		"name": p.name,
 		"xp": p.xp,
 		"stats": stats,
+		"progress": {"best_rank": p.best_rank},
 		"cosmetics": {"camo": p.camo},
 		"recent": p.recent,
 	}
@@ -126,6 +163,9 @@ static func _from_file(p, d: Dictionary) -> void:
 	if stats is Dictionary:
 		for s in STATS:
 			p.set(s, _int(stats.get(s, 0)))
+	var progress = d.get("progress", {})
+	if progress is Dictionary:
+		p.best_rank = _int(progress.get("best_rank", 0))
 	var cosmetics = d.get("cosmetics", {})
 	if cosmetics is Dictionary and cosmetics.get("camo") is String:
 		p.camo = cosmetics.camo

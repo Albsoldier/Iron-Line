@@ -234,7 +234,7 @@ func _stairs_player() -> void:
 
 
 func _arena() -> void:
-	main.profile.xp = 50000  # everything unlocked
+	main.profile.xp = 200000  # everything unlocked
 	main.play_match({"mode": "tdm", "allies": 0, "enemies": 5, "difficulty": "hard", "score_limit": 1000, "time_limit": 0, "primary": "shotgun"})
 	await _frames(10)
 	var m = main.skirmish

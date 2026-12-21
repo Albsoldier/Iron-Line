@@ -30,12 +30,13 @@ status: `docs/ROADMAP.md`.
   - the same for `bot_test.gd` (`bot test passed`), `match_test.gd` (`match test passed`)
     and `weapons_test.gd` (`weapons test passed`);
   - the same for `progress_test.gd` (`progress test passed`),
-    `profile_store_test.gd` (`profile store test passed`) and `authority_test.gd`
-    (`authority test passed`);
+    `profile_store_test.gd` (`profile store test passed`), `authority_test.gd`
+    (`authority test passed`) and `results_test.gd` (`results test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
-    `lan_bots_test.gd` (`lan bots test passed`), without `--fixed-fps`;
+    `lan_bots_test.gd` (`lan bots test passed`) and `lan_results_test.gd` (`lan results
+    test passed`), without `--fixed-fps`;
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -78,10 +79,15 @@ status: `docs/ROADMAP.md`.
   (`combat_presenter.gd`, `present_shot`). Bots think and shoot only where
   `is_authority` is true. No networking code until Phase 3; `authority_test.gd`
   checks all of this.
+- **Match results and XP:** XP, levels and ranks come only from
+  `game/data/progression.json` (through `progression.gd`). A match is recorded through
+  `main.record_match()` → `profile.apply_match()`, which refuses a `match_id` already
+  in the history. In LAN the host alone decides results and XP; clients never send them.
+  See `docs/PHASE_7_MATCH_PROGRESSION.md`.
 - **Offline-first:** single player and LAN must work with no internet. No accounts,
   cloud saves or required servers.
-- **Save data:** `user://profile.json` (format version 2, written by
-  `profile_store.gd`), its `.bak`, `backups/` and `profile.v1.json`, and
+- **Save data:** `user://profile.json` (format version 3, written by
+  `profile_store.gd`), its `.bak`, `backups/`, `profile.v1.json` and `profile.v2.json`, and
   `user://settings.cfg` (Windows: `%APPDATA%\IronLine`; browser: IndexedDB). Always
   write through `safe_file.gd`. Never read, change or delete the legacy
   `user://account.cfg`. Don't change save formats or locations without discussing

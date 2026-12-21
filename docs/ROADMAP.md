@@ -316,7 +316,14 @@ real Windows PCs.
 
 ### Phase 7 — Match results and local persistence
 
-Status: next (needs approval)
+Status: **built, awaiting review** (branch `claude/phase-7-match-progression`). Built:
+the results screen, the owner's XP values (with level thresholds ×5 and existing XP ×5
+on migration), ranks Recruit to Colonel over the levels, profile format version 3
+(`best_rank`, match ids, map and length in the history), host-decided LAN results
+recorded once per computer, abandoned matches, the lobby flow after a match. Tests:
+`results_test.gd`, `lan_results_test.gd`; measurements in `lan_bots_bench.gd`. Details:
+[PHASE_7_MATCH_PROGRESSION.md](PHASE_7_MATCH_PROGRESSION.md). Not tested: two real
+Windows PCs.
 
 **Objectives**
 

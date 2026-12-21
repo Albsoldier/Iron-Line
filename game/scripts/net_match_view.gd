@@ -24,13 +24,16 @@ var bots: Array = []
 ## This computer's peer id, and the rows the host sent:
 ## [{id, name, team, kills, deaths, headshots, score}].
 var my_id := 0
+## The match's id (the lobby's): a result for any other match is ignored.
+var match_id := ""
 var rows: Array = []
 var team_scores := {}
 var player_respawn_left := 0.0
 var last_killer_name := ""
 
 
-func setup(match_settings: Dictionary, id: int) -> void:
+func setup(match_settings: Dictionary, id: int, the_match_id := "") -> void:
+	match_id = the_match_id
 	settings = MatchSettings.sanitize(match_settings)
 	settings.player_plays = true
 	mode = settings.mode
@@ -101,9 +104,11 @@ func on_kill(killer: Node, victim: Node, headshot: bool, victim_is_me: bool) -> 
 	kill.emit(killer, victim, headshot)
 
 
-## The host ended the match.
+## The host ended the match. A result for another match, or a repeat, is ignored.
 func finish(new_result: Dictionary) -> void:
 	if over:
+		return
+	if match_id != "" and String(new_result.get("match_id", match_id)) != match_id:
 		return
 	over = true
 	time_left = maxf(float(new_result.get("time_left", time_left)), 0.0)
@@ -112,13 +117,19 @@ func finish(new_result: Dictionary) -> void:
 	match_over.emit(result)
 
 
-## This computer's match for its own profile: {mode, difficulty, result, kills,
-## deaths, headshots, lan}.
+## This computer's match for its own profile, with the host's figures and the host's
+## XP award: {match_id, map, duration, mode, difficulty, result, kills, deaths,
+## headshots, lan, xp}.
 func report() -> Dictionary:
+	var me := _my_row()
 	var outcome := "loss"
 	if result.get("draw", false):
 		outcome = "draw"
-	elif int(result.get("winner_team", -1)) == int(_my_row().get("team", -99)):
+	elif int(result.get("winner_team", -1)) == int(me.get("team", -99)):
 		outcome = "win"
-	return {"mode": mode, "difficulty": difficulty, "result": outcome, "kills": player_kills,
-			"deaths": player_deaths, "headshots": player_headshots, "lan": true}
+	var r := {"match_id": match_id, "map": String(result.get("map", "compound")), "duration": int(result.get("duration", 0)),
+			"mode": mode, "difficulty": difficulty, "result": outcome, "kills": player_kills, "deaths": player_deaths,
+			"headshots": player_headshots, "lan": true}
+	if me.has("xp"):
+		r.xp = int(me.xp)
+	return r

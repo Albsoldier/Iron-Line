@@ -3,7 +3,9 @@
 ## For each configuration, this process hosts the real game and starts client
 ## processes (lan_sync_client.gd), plays 10 seconds with everyone strafing and the
 ## bots fighting, and measures the host's CPU, physics time per frame, bot decision
-## time, snapshots and bandwidth per client, and a client's interpolation.
+## time, snapshots and bandwidth per client, and a client's interpolation. Then the
+## host ends the match and it measures the match end: the host's work, its save and
+## results screen, the size of the result sent, and how soon a client shows it.
 extends SceneTree
 
 const Settings := preload("res://scripts/settings.gd")
@@ -24,6 +26,7 @@ var main
 var ctl
 var _pids: Array = []
 var _ids := {}
+var _end_lines: Array = []
 
 
 func _initialize() -> void:
@@ -58,6 +61,10 @@ func _run() -> void:
 	for cfg in CONFIGS:
 		await _bench(cfg, port)
 		port += 10
+	print("")
+	print("match end                                    | host end ms | host save ms | host screen ms | result KB per client | client shows it | client save ms | client screen ms")
+	for l in _end_lines:
+		print(l)
 	quit(0)
 
 
@@ -126,6 +133,25 @@ func _bench(cfg: Dictionary, port: int) -> void:
 	var p95: float = r.get("watch", {}).get(bot_id, {}).get("p95", 0.0)
 	print("%-44s | %6.0f%% | avg %.2f, p95 %.2f | %10.2f | %22.1f | %15.1f | %9.0f ms | %.1f" % [cfg.label, cpu, phys_avg,
 			physics[int(physics.size() * 0.95)] if not physics.is_empty() else 0.0, ai, snaps, kbs, delay * 1000.0, p95])
+	# The match end.
+	var nc = main.net_combat
+	var e0 := Time.get_ticks_usec()
+	main.skirmish._end("score")
+	var host_end_ms := (Time.get_ticks_usec() - e0) / 1000.0
+	var result_kb := var_to_bytes(nc._last_result).size() / 1024.0
+	var shown_at := Time.get_ticks_msec()
+	var rc := {}
+	while Time.get_ticks_msec() - shown_at < 10000:
+		ctl.reports.erase(_ids.P0)
+		ctl.act.rpc_id(_ids.P0, "report", [])
+		await _until(func() -> bool: return ctl.reports.has(_ids.P0) and ctl.reports[_ids.P0].has("state"), 10.0)
+		rc = ctl.reports.get(_ids.P0, {}).get("state", {})
+		if rc.get("results", {}).get("open", false) and rc.get("progress", {}).has("xp_gained"):
+			break
+	var client_ms := Time.get_ticks_msec() - shown_at
+	_end_lines.append("%-44s | %11.2f | %12.2f | %14.2f | %20.2f | %11d ms | %14.2f | %16.2f" % [cfg.label, host_end_ms,
+			main.last_save_msec, main.hud.results.last_build_msec, result_kb, client_ms,
+			float(rc.get("results", {}).get("save_ms", 0.0)), float(rc.get("results", {}).get("build_ms", 0.0))])
 	main.network.leave()
 	await _until(func() -> bool: return _pids.all(func(pid: int) -> bool: return not OS.is_process_running(pid)), 20.0)
 	for pid in _pids:

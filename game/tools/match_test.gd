@@ -165,8 +165,8 @@ func _score_limit_and_replay() -> void:
 	_check(m.over and m.result.reason == "score", "reaching the score limit ends the match")
 	_check(m.result.player_won and m.result.winner_team == 0, "the player's team wins")
 	_check(main.hud.is_end_screen_open() and paused and not main.playing, "the end screen shows and the game stops")
-	_check(main.hud._end_title.text == "VICTORY", "it says VICTORY")
-	_check(main.hud._end_grid.get_child_count() >= 4 * 5, "with the final scoreboard")
+	_check(main.hud.results.title.text == "VICTORY", "it says VICTORY")
+	_check(main.hud.results.grid.get_child_count() >= 5 * 5, "with the final scoreboard")
 
 	main.play_match(main.match_settings)
 	await _frames(5)
@@ -190,7 +190,7 @@ func _time_limit_draw() -> void:
 	m.time_left = 0.1
 	await _frames(10)
 	_check(m.over and m.result.reason == "time", "the match ends when time is up")
-	_check(m.result.draw and main.hud._end_title.text == "DRAW", "a tied score is a draw")
+	_check(m.result.draw and main.hud.results.title.text == "DRAW", "a tied score is a draw")
 
 
 func _free_for_all() -> void:

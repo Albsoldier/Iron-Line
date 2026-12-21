@@ -118,13 +118,20 @@ No internet, account or server is needed. Each computer keeps its own profile.
 
 ## Progress and saves
 
-- **XP** for every match you finish: 10 a kill, 5 more for a headshot kill, and 60 for
-  a win, 25 for a draw, 10 for a loss. Then ×0.5 on Easy, ×1 Normal, ×1.5 Hard,
-  ×2 Nightmare.
+- **XP** for every match you finish: 100 for completing it, 25 a kill, 25 more for a
+  headshot kill, and 150 for a win, 100 for a draw, 50 for a loss. Then ×0.5 on Easy,
+  ×1 Normal, ×1.5 Hard, ×2 Nightmare. Leaving a match before it ends earns nothing.
+- **Ranks**, Recruit, Private, Corporal, Sergeant, Lieutenant, Captain, Major, Colonel,
+  group the levels (Private from level 3 ... Colonel from level 19).
+- **Results screen** at the end of every match: victory, defeat or draw, the team
+  scores, your kills, deaths and K/D, the XP item by item, your rank and a promotion,
+  and the final scoreboard. In LAN the host decides the result and the XP; each
+  computer saves its own, once per match.
 - **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
   Longbow (5), and desert, urban and night sleeves (4, 7, 10). The training ground
   always has every weapon.
-- **Profile** on the main menu: your name, level, stats, unlocks and sleeves. It is
+- **Profile** on the main menu: your name, rank, level, stats, recent matches, unlocks
+  and sleeves. It is
   saved on this computer only; nothing is sent online.
 
 Settings (mouse sensitivity, gamepad look speed, field of view, volume, invert look)
@@ -132,10 +139,11 @@ are in the pause menu; the match options are on the main menu. On your computer:
 
 | File | Holds |
 |---|---|
-| `profile.json` | your profile (format version 2): name, XP, totals, sleeves, the last 20 matches |
+| `profile.json` | your profile (format version 3): name, XP, totals, highest rank, sleeves, the last 20 matches |
 | `profile.json.bak` | the previous save, used if `profile.json` is ever damaged |
 | `backups/profile-<date>.json` | one copy a day, the last 7 days |
 | `profile.v1.json` | your original profile from before version 2, kept unchanged |
+| `profile.v2.json` | your profile from before version 3 (Phase 7: XP ×5 to fit the new thresholds), kept unchanged |
 | `settings.cfg` (+ `.bak`) | settings and the last match options |
 | `account.cfg` | left over from the old online accounts; no longer used, never changed |
 
@@ -172,7 +180,11 @@ game tells you when that happens.
 | `game/scripts/net_combat.gd`, `net_match_view.gd` | LAN combat: shot, damage, kill, score and grenade events, lag compensation; the client's match view |
 | `game/tools/lan_combat_test.gd` | LAN combat with a host and three client processes, three matches (CI) |
 | `game/tools/lan_bots_test.gd` | bots in LAN matches with a host and two client processes (CI) |
-| `game/tools/lan_bots_bench.gd` | LAN performance with bots, four match sizes (for tuning; not in CI) |
+| `game/tools/lan_bots_bench.gd` | LAN performance with bots and at the match end, four match sizes (for tuning; not in CI) |
+| `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
+| `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
+| `game/scripts/results_screen.gd` | the end-of-match results screen |
+| `docs/PHASE_7_MATCH_PROGRESSION.md` | Phase 7: results, XP, ranks, save format v3, tests and measurements |
 | `game/scripts/game_authority.gd` | decides all combat: shots, reloads, grenades, damage, deaths, respawns (single player now, the LAN host later) |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
 | `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
@@ -233,6 +245,14 @@ godot --headless --path game --script res://tools/lan_combat_test.gd
 
 ```bash
 godot --headless --path game --script res://tools/lan_bots_test.gd
+```
+
+```bash
+godot --headless --path game --fixed-fps 60 --script res://tools/results_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_results_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes

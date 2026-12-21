@@ -13,6 +13,7 @@ const BotScript := preload("res://scripts/bot.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const Progression := preload("res://scripts/progression.gd")
 const Explosives := preload("res://scripts/explosives.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
@@ -47,6 +48,11 @@ var stats := {}
 var team_kills := {}
 var time_left := 0.0
 var over := false
+## This match, for results and the profile's history: a random id (a LAN match uses
+## the lobby's), the map, and seconds played so far.
+var match_id := ""
+var map := "compound"
+var elapsed := 0.0
 ## Set when the match ends: {reason, draw, winner_team, winner_name, player_won, scoreboard}
 var result := {}
 
@@ -86,6 +92,8 @@ func setup(arena, the_player, match_settings: Dictionary, other_humans: Array = 
 
 func _ready() -> void:
 	time_left = float(settings.time_limit)
+	if match_id == "":
+		match_id = Crypto.new().generate_random_bytes(8).hex_encode()
 	var skill := BotSkill.get_skill(difficulty)
 	add_to_group("skirmish")
 	authority = GameAuthority.find(self)
@@ -288,6 +296,7 @@ func _on_died(victim, killer, headshot: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if over:
 		return
+	elapsed += delta
 	if int(settings.time_limit) > 0:
 		time_left -= delta
 		if time_left <= 0.0:
@@ -360,11 +369,15 @@ func _end(reason: String) -> void:
 		"winner_name": winner_name,
 		"player_won": settings.player_plays and winner >= 0 and winner == player.team,
 		"scoreboard": scoreboard(),
+		"match_id": match_id,
+		"duration": int(round(elapsed)),
+		"team_scores": team_kills.duplicate(),
 	}
 	match_over.emit(result)
 
 
 ## A human's match, for progression: {mode, difficulty, result, kills, deaths, headshots}.
+## Only for humans: bots have no profile. Includes the XP the host awards, itemised.
 func report_for(soldier) -> Dictionary:
 	var outcome := "loss"
 	if result.get("draw", false):
@@ -372,8 +385,12 @@ func report_for(soldier) -> Dictionary:
 	elif int(result.get("winner_team", -1)) == soldier.team:
 		outcome = "win"
 	var row: Dictionary = stats.get(soldier, {"kills": 0, "deaths": 0, "headshots": 0})
-	return {"mode": mode, "difficulty": difficulty, "result": outcome,
-			"kills": int(row.kills), "deaths": int(row.deaths), "headshots": int(row.headshots)}
+	var report := {"match_id": match_id, "map": map, "duration": int(round(elapsed)), "mode": mode,
+			"difficulty": difficulty, "result": outcome, "kills": int(row.kills), "deaths": int(row.deaths),
+			"headshots": int(row.headshots)}
+	report.breakdown = Progression.xp_breakdown(report)
+	report.xp = int(report.breakdown.total)
+	return report
 
 
 ## This computer's player's match, for its profile.
