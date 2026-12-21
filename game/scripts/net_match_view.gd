@@ -78,7 +78,7 @@ func scoreboard() -> Array:
 	for r in rows:
 		out.append({"name": String(r.name), "team": int(r.team), "kills": int(r.kills), "deaths": int(r.deaths),
 				"headshots": int(r.get("headshots", 0)), "score": int(r.get("score", 0)), "is_player": int(r.id) == my_id,
-				"is_human": true})
+				"is_human": not r.get("bot", false), "bot": bool(r.get("bot", false))})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.kills != b.kills:
 			return a.kills > b.kills

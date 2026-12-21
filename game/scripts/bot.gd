@@ -85,6 +85,10 @@ var _has_move_target := false
 var _crouch := 0.0
 var _step_distance := 0.0
 var _authority: Node
+## Time spent in all bots' decisions (microseconds) and how many decisions: for
+## measuring AI cost (tools).
+static var think_usec := 0
+static var think_calls := 0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -199,6 +203,11 @@ func head_position() -> Vector3:
 
 func crouch_amount() -> float:
 	return _crouch
+
+
+## The hitbox areas (a LAN host moves them back in time for lag compensation).
+func hitbox_areas() -> Array:
+	return _hitboxes.values()
 
 
 func hitbox_rids() -> Array[RID]:
@@ -325,7 +334,10 @@ func _physics_process(delta: float) -> void:
 
 	if _authority == null or not _authority.is_authority:
 		return  # bots are simulated only by the authority
+	var started := Time.get_ticks_usec()
 	brain.think(delta)
+	think_usec += Time.get_ticks_usec() - started
+	think_calls += 1
 
 	var desired := Vector3.ZERO
 	if _has_move_target and not nav.is_navigation_finished():

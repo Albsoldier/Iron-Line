@@ -22,6 +22,10 @@
 ## player's weapon fires, with the host's spread, fire rate and ammunition, from where
 ## the host has the player. Clients predict only how their own shot looks and feels.
 ## Hits, damage, deaths, grenades and scores come back as events (net_combat.gd).
+## Bots (Phase 6): the host runs them (bot.gd and its brain, unchanged) and they join
+## `soldiers` under negative ids (-1, -2...), which can never be a peer's (peers are
+## positive). Snapshots, spawns and combat events treat them like players; clients
+## show them as puppets and never run their AI.
 extends Node
 
 const PlayerScript := preload("res://scripts/player.gd")
@@ -30,6 +34,8 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 
 ## Host: a client finished loading the match and has been sent everyone.
 signal peer_ready(id: int)
+## Host: a player left and their soldier was removed.
+signal soldier_removed(id: int)
 
 const DEFAULT_SNAPSHOT_RATE := 20.0
 ## One command: [sequence, move x, move y, flags, yaw, pitch, weapon slot, reloads asked,
@@ -52,8 +58,9 @@ const MAX_SEQ_JUMP := 600
 const STARVE_TICKS := 6
 ## Snapshot of one soldier: position, velocity, yaw, pitch, crouch, flags, weapon,
 ## reload and switch time left, current slot, rounds in the magazine, spare rounds,
-## grenades, health.
-const ENTRY_SIZE := 18
+## grenades, health, and where the gun points relative to the body (bots aim one way
+## while running another).
+const ENTRY_SIZE := 19
 const SNAP_ON_FLOOR := 1
 const SNAP_SPRINTING := 2
 const SNAP_AIMING := 4
@@ -70,8 +77,9 @@ var is_host := false
 var snapshot_rate := DEFAULT_SNAPSHOT_RATE
 
 # --- Host -------------------------------------------------------------------------
-## peer id -> soldier (the host's own player is id 1).
+## peer id -> soldier (the host's own player is id 1); bots under negative ids.
 var soldiers := {}
+var _next_bot_id := -1
 var _remote := {}  # peer id -> {queue, last_queued, last_seq, starved, tokens, reloads, last}
 var _ready_peers := {}
 var _snapshot_left := 0.0
@@ -186,6 +194,19 @@ func host_spawn_remotes(config: Dictionary, level: Node) -> Array:
 	return out
 
 
+## Gives each of the match's bots a match-scoped id (-1, -2...), once. Host only.
+func host_register_bots(bots: Array) -> void:
+	for b in bots:
+		if _id_of(b) != 0:
+			continue  # never twice
+		soldiers[_next_bot_id] = b
+		_next_bot_id -= 1
+
+
+static func is_bot(soldier) -> bool:
+	return soldier != null and "brain" in soldier
+
+
 func _id_of(soldier: Node) -> int:
 	for id in soldiers:
 		if soldiers[id] == soldier:
@@ -195,9 +216,10 @@ func _id_of(soldier: Node) -> int:
 
 func _spawn_entry(id: int) -> Dictionary:
 	var s = soldiers[id]
-	var player_name: String = s.player_name if id != 1 else String(network.lobby.lobby.get("host_name", "Host"))
+	var bot := is_bot(s)
+	var player_name: String = s.bot_name if bot else (s.player_name if id != 1 else String(network.lobby.lobby.get("host_name", "Host")))
 	return {"id": id, "name": player_name, "team": int(s.team), "xform": s.global_transform,
-			"weapon_id": s.arsenal.weapon_id()}
+			"weapon_id": s.arsenal.weapon_id(), "bot": bot, "alive": bool(s.alive)}
 
 
 ## A player left: their soldier goes, everywhere.
@@ -214,6 +236,7 @@ func remove_peer(id: int) -> void:
 		s.queue_free()
 	for peer in _ready_peers:
 		_despawn.rpc_id(peer, id)
+	soldier_removed.emit(id)
 
 
 func _on_respawned(soldier: Node) -> void:
@@ -375,13 +398,18 @@ func _send_snapshots() -> void:
 		ids.append(id)
 		seqs.append(int(_remote[id].last_seq) if _remote.has(id) else 0)
 		var a = s.arsenal
-		var flags := (SNAP_ON_FLOOR if s.is_on_floor() else 0) | (SNAP_SPRINTING if s.sprinting else 0) \
-				| (SNAP_AIMING if s.weapon.aim_held else 0) | (SNAP_ALIVE if s.alive else 0)
+		var bot := is_bot(s)
+		var aiming: bool = s.brain.is_fighting() if bot else s.weapon.aim_held
+		var sprinting: bool = false if bot else s.sprinting
+		var pitch: float = s.aim_pitch if bot else s.head.rotation.x
+		var aim_rel: float = wrapf(s.aim_yaw - s.rotation.y, -PI, PI) if bot else 0.0
+		var flags := (SNAP_ON_FLOOR if s.is_on_floor() else 0) | (SNAP_SPRINTING if sprinting else 0) \
+				| (SNAP_AIMING if aiming else 0) | (SNAP_ALIVE if s.alive else 0)
 		var p: Vector3 = s.global_position
 		var v: Vector3 = s.velocity
-		data.append_array([p.x, p.y, p.z, v.x, v.y, v.z, s.rotation.y, s.head.rotation.x, s.crouch_amount(),
+		data.append_array([p.x, p.y, p.z, v.x, v.y, v.z, s.rotation.y, pitch, s.crouch_amount(),
 				flags, WeaponData.WEAPONS.keys().find(a.weapon_id()), a.reload_left, a.switch_left, a.current,
-				a.mag(), a.reserve(), a.grenades, s.health])
+				a.mag(), a.reserve(), a.grenades, s.health, aim_rel])
 	var t := now()
 	last_snapshot_t = t
 	var size := var_to_bytes([t, ids, seqs, data]).size()
@@ -503,8 +531,11 @@ func _spawn_one(e: Dictionary) -> void:
 		return
 	var puppet := NetPuppet.new()
 	puppet.setup(id, String(e.get("name", "?")), int(e.get("team", 0)), xform, String(e.get("weapon_id", "rifle")))
+	puppet.is_bot = bool(e.get("bot", false)) and id < 0
 	main.level.add_child(puppet)
 	puppets[id] = puppet
+	if not bool(e.get("alive", true)):
+		puppet.die()
 
 
 func _place_local(xform: Transform3D) -> void:
@@ -570,7 +601,7 @@ static func decode(data: PackedFloat32Array, i: int) -> Dictionary:
 			"reload_left": data[o + 11], "reloading": data[o + 11] > 0.0,
 			"switch_left": data[o + 12], "switching": data[o + 12] > 0.0, "slot": int(data[o + 13]),
 			"mag": int(data[o + 14]), "reserve": int(data[o + 15]), "grenades": int(data[o + 16]),
-			"health": int(data[o + 17])}
+			"health": int(data[o + 17]), "aim_yaw": data[o + 18]}
 
 
 ## Compares the host's state after command `ack` with what was predicted then; if

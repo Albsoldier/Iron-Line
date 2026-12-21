@@ -4,7 +4,7 @@ A modern military first-person shooter, made with **Godot 4.4.1**. Play single p
 against bots at four difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
-**Status: offline-first, Phase 5 (LAN combat) of [docs/ROADMAP.md](docs/ROADMAP.md).**
+**Status: offline-first, Phase 6 (bots in LAN matches) of [docs/ROADMAP.md](docs/ROADMAP.md).**
 Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
@@ -77,7 +77,8 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 **LAN game** on the main menu (not in the browser) opens the LAN screen:
 
 - **Host a game:** opens your lobby. You choose the mode, map, team size or bot count,
-  bot skill, time limit and score limit; only the host can change them. Others see the
+  whether bots fill the empty places, bot skill, time limit and score limit; only the
+  host can change them. A match holds at most 12 soldiers, players and bots together. Others see the
   same lobby, with who is in it, who hosts, and how many places are left.
 - **Games on your network:** found automatically. Pick one and press **Join**.
 - **Join by address:** type the host's IP address (shown in the host's lobby), like
@@ -85,9 +86,10 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 - **Start match** (host only): everyone in the lobby fights in the same arena, team
   deathmatch or free-for-all, with their own main weapon (chosen in their menu from
   their own unlocks), the pistol and grenades. Kills, deaths, scores and the timer are
-  the same on every screen (Tab shows the scoreboard). There are no bots in LAN matches
-  yet. When the match ends, everyone sees the result, and each computer adds it to its
-  own profile.
+  the same on every screen (Tab shows the scoreboard). Bots fill the places players
+  don't (unless the host turns them off); the host's computer runs them, and everyone
+  sees them marked as bots. When the match ends, everyone sees the result, and each
+  computer adds it to its own profile.
 
 The host runs the match: each player's computer sends its controls (including the
 trigger), and the host moves every player, fires every weapon, decides every hit and
@@ -169,6 +171,8 @@ game tells you when that happens.
 | `game/tools/net_sync_unit_test.gd` | interpolation with lost and late snapshots, command checks (CI) |
 | `game/scripts/net_combat.gd`, `net_match_view.gd` | LAN combat: shot, damage, kill, score and grenade events, lag compensation; the client's match view |
 | `game/tools/lan_combat_test.gd` | LAN combat with a host and three client processes, three matches (CI) |
+| `game/tools/lan_bots_test.gd` | bots in LAN matches with a host and two client processes (CI) |
+| `game/tools/lan_bots_bench.gd` | LAN performance with bots, four match sizes (for tuning; not in CI) |
 | `game/scripts/game_authority.gd` | decides all combat: shots, reloads, grenades, damage, deaths, respawns (single player now, the LAN host later) |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md` | how the game works and the offline-first design |
 | `docs/LAN_MULTIPLAYER_PLAN.md` | the LAN multiplayer design |
@@ -225,6 +229,10 @@ godot --headless --path game --script res://tools/net_sync_unit_test.gd
 
 ```bash
 godot --headless --path game --script res://tools/lan_combat_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_bots_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes

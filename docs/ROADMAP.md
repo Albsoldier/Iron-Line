@@ -281,7 +281,12 @@ tested: two real Windows PCs.
 
 ### Phase 6 — Multiplayer bot integration
 
-Status: next (needs approval)
+Status: **built, awaiting review** (branch `claude/phase-6-multiplayer-bots`). Built:
+host-run bots in LAN matches (the single-player AI, unchanged), the lobby's `bots`
+setting and bot plan, match-scoped bot ids, bots in snapshots, combat and the
+scoreboard, bots forgetting players who leave. Tests: `lan_bots_test.gd` (host plus two
+client processes, three matches); measurements: `lan_bots_bench.gd`. Not tested: two
+real Windows PCs.
 
 **Objectives**
 
@@ -311,7 +316,7 @@ Status: next (needs approval)
 
 ### Phase 7 — Match results and local persistence
 
-Status: planned
+Status: next (needs approval)
 
 **Objectives**
 

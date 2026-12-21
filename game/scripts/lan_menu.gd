@@ -314,8 +314,9 @@ func _build_lobby() -> void:
 		_text("Connected to %s. The host chooses the settings and starts the match." % network.joined_address, 15, DIM)
 
 	var list: Array = lobby.players()
-	_text("Players  %d / %d  ·  this match has %d places; bots fill the other %d" % [list.size(), lobby.max_players(),
-			lobby.capacity(), lobby.bot_count()], 18, INK)
+	var bots: int = lobby.bot_count()
+	_text("Players  %d / %d  ·  %s" % [list.size(), lobby.max_players(),
+			("%d bots join them" % bots) if bots > 0 else "no bots"], 18, INK)
 	var tdm: bool = lobby.settings().get("mode", "tdm") == "tdm"
 	var my_id: int = network.my_id()
 	for p in list:
@@ -341,7 +342,7 @@ func _build_lobby() -> void:
 	_text("Match settings" + ("" if host else " (chosen by the host)"), 20, INK)
 	_settings_rows(host)
 	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 15, DIM)
-	_text("No bots in LAN matches yet: they arrive in the next update. Each player keeps their own progress.", 14, WARN)
+	_text("Bots are run by the host. Each player keeps their own progress.", 14, DIM)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	_box.add_child(bottom)
@@ -361,11 +362,12 @@ func _settings_rows(editable: bool) -> void:
 	var rows := [
 		["Mode", "mode", MatchSettings.MODES.map(func(m: String) -> Array: return [MatchSettings.MODE_LABELS[m], m])],
 		["Map", "map", LanLobby.MAPS.keys().map(func(m: String) -> Array: return [LanLobby.MAPS[m], m])],
-		["Teams" if tdm else "Bots", "team_size" if tdm else "ffa_bots",
+		["Teams" if tdm else "Bot count", "team_size" if tdm else "ffa_bots",
 				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n]) if tdm
 				else MatchSettings.FFA_BOTS.map(func(n: int) -> Array: return ["%d bots" % n, n])],
 		["Score limit", "score_limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n])],
 		["Time limit", "time_limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n])],
+		["Bots", "bots", [["Fill empty places", "fill"], ["None", "none"]]],
 		["Bot skill", "difficulty", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l])],
 	]
 	for r in rows:

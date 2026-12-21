@@ -28,7 +28,7 @@ const CombatPresenter := preload("res://scripts/combat_presenter.gd")
 const LocalInput := preload("res://scripts/local_input.gd")
 const NetMatch := preload("res://scripts/net_match.gd")
 const NetCombat := preload("res://scripts/net_combat.gd")
-const LAN_NOTE := "LAN match: no bots yet (they arrive in the next update)."
+const LAN_NOTE := "LAN match: bots are run by the host."
 ## LAN: after a respawn, other players can't hurt you for this long (seconds).
 const LAN_SPAWN_PROTECTION := 1.0
 
@@ -166,10 +166,13 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 		if lan_role == "host":
 			add_child(net_match)
 			others = net_match.host_spawn_remotes(_lan_config, level)
-			skirmish.spawn_bots = false  # bots join LAN matches in Phase 6
+			# The bots the lobby approved, by team; the host runs them (Phase 6).
+			skirmish.bot_plan = _lan_config.get("bots", [])
+			skirmish.spawn_bots = not skirmish.bot_plan.is_empty()
 		skirmish.setup(level, player, arena_settings, others)
 		add_child(skirmish)
 		if lan_role == "host":
+			net_match.host_register_bots(skirmish.bots)
 			add_child(net_combat)
 			net_combat.bind_skirmish(skirmish)  # first, so clients hear the result before teardown
 		skirmish.match_over.connect(_on_match_over)

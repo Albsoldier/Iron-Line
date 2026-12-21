@@ -19,6 +19,8 @@ const BUFFER_SIZE := 20
 
 var peer_id := 0
 var player_name := ""
+## A bot run by the host (match-scoped negative id): marked as such, never run here.
+var is_bot := false
 var team := 0
 var body: BotModel
 
@@ -67,7 +69,7 @@ func _ready() -> void:
 	body.build(team, _weapon_at_start)
 	add_child(body)
 	var label := Label3D.new()
-	label.text = player_name
+	label.text = ("%s  [bot]" % player_name) if is_bot else player_name
 	label.position.y = 2.15
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true
@@ -181,7 +183,7 @@ func render(render_time: float, delta: float) -> void:
 		die()  # in case the death event is still on its way
 	if not alive:
 		return
-	body.pose_net(delta, {"aim_yaw": 0.0, "pitch": st.pitch, "crouch": st.crouch,
+	body.pose_net(delta, {"aim_yaw": float(st.get("aim_yaw", 0.0)), "pitch": st.pitch, "crouch": st.crouch,
 			"speed": Vector2((st.vel as Vector3).x, (st.vel as Vector3).z).length(), "on_floor": st.on_floor,
 			"aiming": st.aiming, "weapon_id": st.weapon_id, "reloading": st.reloading, "switching": st.switching})
 

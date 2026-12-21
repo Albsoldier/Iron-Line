@@ -64,6 +64,7 @@ var _visuals := {}  # projectile id -> node
 ## Client measurements: seconds from a predicted shot to the host's shot event.
 var shot_latency: Array = []
 var events_received := 0
+var projectiles_received := 0
 var _started_at := 0.0
 
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 		auth.exploded.connect(func(pos: Vector3, radius: float, _a: Node) -> void: _send_reliable("_explosion", [pos, radius]))
 		auth.trace_rewind = _rewind
 		net_match.peer_ready.connect(_on_peer_ready)
+		net_match.soldier_removed.connect(func(_id: int) -> void: _send_scores())  # their row goes
 		for id in net_match.soldiers:
 			var s = net_match.soldiers[id]
 			if id != 1:
@@ -154,7 +156,7 @@ func _rows() -> Array:
 	var out := []
 	for r in skirmish.scoreboard():
 		out.append({"id": net_match._id_of(r.soldier), "name": String(r.name), "team": int(r.team), "kills": int(r.kills),
-				"deaths": int(r.deaths), "headshots": int(r.headshots), "score": int(r.score)})
+				"deaths": int(r.deaths), "headshots": int(r.headshots), "score": int(r.score), "bot": bool(r.get("bot", false))})
 	return out
 
 
@@ -206,6 +208,9 @@ func _physics_process(delta: float) -> void:
 	if not is_host:
 		return
 	var t: float = net_match.now()
+	for s in _history.keys():
+		if not is_instance_valid(s):
+			_history.erase(s)  # someone who left
 	for id in net_match.soldiers:
 		var s = net_match.soldiers[id]
 		if not is_instance_valid(s):
@@ -391,6 +396,7 @@ func _projectile(pid, kind, from, velocity) -> void:
 		node = Explosives.throw_grenade(main.level, from, velocity, null, WeaponData.GRENADE)
 	node.visual_only = true  # shows the flight; the host's explosion arrives as an event
 	_visuals[int(pid)] = node
+	projectiles_received += 1
 
 
 @rpc("authority", "reliable")
