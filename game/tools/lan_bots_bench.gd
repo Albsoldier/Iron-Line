@@ -15,6 +15,7 @@ const BotScript := preload("res://scripts/bot.gd")
 
 const PORT := 28101
 const CONFIGS := [
+	{"label": "2 players, no bots", "clients": 1, "settings": {"mode": "tdm", "team_size": 2, "bots": "none"}},
 	{"label": "2 players + 4 bots", "clients": 1, "settings": {"mode": "tdm", "team_size": 3}},
 	{"label": "2 players + 8 bots", "clients": 1, "settings": {"mode": "tdm", "team_size": 5}},
 	{"label": "4 players + 6 bots", "clients": 3, "settings": {"mode": "tdm", "team_size": 5}},
@@ -98,7 +99,13 @@ func _bench(cfg: Dictionary, port: int) -> void:
 	await _until(func() -> bool: return main.lan_match_running() and main.net_match != null \
 			and main.net_match._ready_peers.size() == int(cfg.clients), 30.0)
 	await _until(func() -> bool: return false, 2.0)
-	var bot_id: int = main.net_match.soldiers.keys().filter(func(id: int) -> bool: return id < 0)[0]
+	# Watch a bot, or with none the other player.
+	var others: Array = main.net_match.soldiers.keys().filter(func(id: int) -> bool: return id < 0)
+	if others.is_empty():
+		others = main.net_match.soldiers.keys().filter(func(id: int) -> bool: return id != 1 and id != _ids.P0)
+	if others.is_empty():
+		others = [1]
+	var bot_id: int = others[0]
 	for name in _ids:
 		if name != "Host":
 			ctl.act.rpc_id(_ids[name], "strafe", [SECONDS + 2.0])

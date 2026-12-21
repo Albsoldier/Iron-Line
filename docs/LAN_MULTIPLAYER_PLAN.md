@@ -463,7 +463,18 @@ show misses, add a 250 ms history of hitbox positions on the host and trace at
 | The host quits from the menu | sends `match_over` with reason `host_quit` first, then closes the peer | same as "the host left", but with the final scoreboard |
 
 ENet detects a lost peer after its timeout, about 5 to 30 s by default.
-**Recommendation:** set `ENetPacketPeer.set_timeout()` to about 3 to 8 s for LAN.
+**Built (Phase 8):** `set_timeout(32, 6000, 10000)` on every LAN connection. With 2.5
+to 5 s, a 2 s interruption dropped every client (measured with `lan_net_bench.gd`);
+with 4 to 8 s, a 3 s one still did. At 6 to 10 s, 2 and 3 s interruptions are ridden
+out, and a crashed computer is noticed after about 10 to 15 s. A game that closes
+normally (Quit or the window's close button) sends its goodbye at once
+(`network_manager.gd` `shutdown_now()`), so the others see it immediately; a client
+leaving a running match that way counts it as abandoned.
+
+**Loading (Phase 8):** a client that hasn't finished loading the match 30 s after it
+starts is removed by the host with a message (its soldier would otherwise stand frozen
+in the match), and leaves the lobby at once; a client the host never answers gives up
+after 35 s with "Couldn't load the match". `NetMatch.load_timeout`.
 
 ---
 

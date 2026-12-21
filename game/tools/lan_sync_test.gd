@@ -84,11 +84,19 @@ func _open_yaw(soldier, distance := 9.0) -> float:
 	for i in 24:
 		var yaw: float = soldier.rotation.y + i * TAU / 24.0
 		var dir := Basis.from_euler(Vector3(0, yaw, 0)) * Vector3.FORWARD
+		# A sphere as wide as the soldier, swept along the way (a thin ray from the
+		# centre missed corners and other players at the edge of the capsule).
 		var clear := true
-		for h in [0.3, 1.0, 1.6]:
-			var from: Vector3 = soldier.global_position + Vector3(0, h, 0)
-			var q := PhysicsRayQueryParameters3D.create(from, from + dir * distance, 1 | 2, [soldier.get_rid()])
-			if not space.intersect_ray(q).is_empty():
+		var ball := SphereShape3D.new()
+		ball.radius = 0.55
+		for h in [0.6, 1.3]:
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = ball
+			q.transform = Transform3D(Basis.IDENTITY, soldier.global_position + Vector3(0, h, 0))
+			q.motion = dir * distance
+			q.collision_mask = 1 | 2
+			q.exclude = [soldier.get_rid()]
+			if space.cast_motion(q)[0] < 1.0:
 				clear = false
 		if clear:
 			return wrapf(yaw, -PI, PI)

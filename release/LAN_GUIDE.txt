@@ -1,0 +1,59 @@
+IRON LINE {VERSION}: PLAYING ON A LOCAL NETWORK (LAN)
+=====================================================
+
+Two to twelve soldiers in one match: players on PCs on the same network, and bots
+for the empty places. One player hosts; everyone else joins. No internet needed.
+
+BEFORE YOU START
+  - Every PC needs the SAME version of Iron Line (this is {VERSION}). A different
+    version is refused with a message.
+  - All PCs on the same network (the same router or Wi-Fi). Guest Wi-Fi networks
+    often block PCs from seeing each other: use the main network.
+  - Windows Firewall: the first time each PC hosts or joins, Windows may ask whether
+    Iron Line may use the network. Allow PRIVATE networks. If you clicked Cancel,
+    open "Allow an app through Windows Firewall" and tick Iron Line for Private.
+  - Your network should be set to Private in Windows (Settings > Network &
+    internet > your connection > Private network).
+
+HOST A GAME (one PC)
+  1. Main menu > LAN game > Host a game.
+  2. Choose the mode (team deathmatch or free-for-all), team size or bot count,
+     whether bots fill empty places, bot difficulty, time limit and score limit.
+     Only the host can change these.
+  3. Your lobby shows your IP address (for example 192.168.1.20). Tell the others
+     if they can't find your game.
+  4. When everyone is in, press Start match.
+
+JOIN A GAME (the other PCs)
+  1. Main menu > LAN game.
+  2. Games on your network appear in the list after a moment. Pick one, press Join.
+  3. If it doesn't appear: type the host's address under "Join by address", for
+     example 192.168.1.20 (or 192.168.1.20:7777).
+  Teams in team deathmatch alternate as players join.
+
+AFTER A MATCH
+  Everyone sees the results. Each PC saves its own XP, rank and statistics.
+  Players press Return to lobby; the host presses Play again (the same settings) or
+  Return to lobby (to change them). Leaving a match before it ends earns no XP.
+
+PORTS (UDP)
+  7777  the game        7778  finding games on the network
+  Both can be changed: IronLine.exe -- --iron-line-port=7777
+  --iron-line-discovery-port=7778 (every PC must use the same ports).
+
+TROUBLESHOOTING
+  "No LAN games found"         firewall (allow Private), same network, or join by
+                               address.
+  "Couldn't connect"           wrong address, the host's firewall, or the host
+                               closed the lobby.
+  "The lobby is full"          12 soldiers is the most a match allows; fewer bots or
+                               a smaller team size makes room.
+  "Different version"          install the same Iron Line version on every PC.
+  "The host closed the game"   the host left: the match can't continue (there is no
+                               host migration); you are back in single player.
+  Lag or jumping players: use a wired connection for the host if you can.
+
+ABOUT
+  The host's PC runs the match: it moves every player and bot and decides every
+  hit. A host with 12 soldiers uses about 25% of one CPU core and sends about 25 KB/s
+  to each player.

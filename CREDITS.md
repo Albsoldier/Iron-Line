@@ -77,3 +77,14 @@ Gunshots, explosions, reloads and hit markers are still synthesised in code
 The player's first-person arms and gloved hands (`game/scripts/viewmodel_arms.gd`),
 the training-range targets, the launcher, the 1 m grid floor of the training ground
 and the remaining blocks are made in code.
+
+## The Windows launcher and the release package
+
+- `launcher/` (IronLineLauncher.exe) is adapted from the launcher the owner wrote for
+  their game Last Light (same owner, same code base); no third-party code. It uses
+  Iron Line's own icon and a system font (no font file is bundled).
+- The Windows package ships the Godot Engine's licence and its third-party notices in
+  `LICENSES/` (written by `tools/godot_licenses.gd` from the engine itself), as the
+  engine's MIT licence requires, and this file as `CREDITS.md`.
+- `game/icon.ico` and `launcher/icon.ico` are made from `game/icon.svg` (Iron Line's
+  own icon).

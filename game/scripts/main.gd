@@ -73,6 +73,7 @@ var lan_view
 var lan_client_match := false
 ## How long the last profile save took (ms), for measurements.
 var last_save_msec := 0.0
+var _quitting := false
 
 
 func _ready() -> void:
@@ -233,7 +234,7 @@ func record_match(report: Dictionary) -> Dictionary:
 	last_save_msec = (Time.get_ticks_usec() - started) / 1000.0
 	res.note = "" if res.saved else (
 			"Progress isn't saved: this profile belongs to a newer version of Iron Line." if profile.read_only
-			else "Your progress couldn't be saved.")
+			else "Your progress couldn't be saved: Iron Line can't write to its save folder (%APPDATA%\\IronLine). Check the disk isn't full and the folder isn't read-only.")
 	return res
 
 
@@ -491,8 +492,21 @@ func pause() -> void:
 
 
 func quit_game() -> void:
-	Settings.save_settings()
+	_before_quit()
 	get_tree().quit()
+
+
+## Closing the game (Quit, or the window's close button): a LAN match left before
+## its end counts as abandoned, the others are told at once, settings are saved.
+func _before_quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	if (lan_client_match and lan_view != null and not lan_view.over) or lan_match_running():
+		_abandon_lan_match()
+	if network != null and network.is_online():
+		network.shutdown_now()
+	Settings.save_settings()
 
 
 func _set_state(state: String) -> void:
@@ -544,5 +558,5 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing:
 		pause()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
-		Settings.save_settings()
+		_before_quit()
 

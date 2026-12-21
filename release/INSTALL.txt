@@ -1,0 +1,52 @@
+INSTALLING IRON LINE {VERSION} ON WINDOWS
+==========================================
+
+Needs: Windows 10 or 11, 64-bit, a graphics card with OpenGL 3.3, about 250 MB of
+disk space. Nothing else: no Godot, no development tools, no internet.
+
+INSTALL
+  1. Right-click IronLine-{VERSION}-windows.zip > Extract All...
+     Choose any folder you can write to, for example
+       C:\Games\Iron Line
+     or your Desktop. Paths with spaces or non-English letters are fine.
+     (Don't run it from inside the ZIP: extract it first.)
+  2. Open the extracted folder and double-click IronLineLauncher.exe.
+     (Or double-click IronLine.exe to start the game directly.)
+  3. If Windows says "Windows protected your PC": More info > Run anyway.
+     Iron Line isn't code-signed yet.
+  Optional: right-click IronLineLauncher.exe > Send to > Desktop (create shortcut).
+
+CHECK OR FIX THE INSTALLATION
+  In the launcher, press Verify: it checks IronLine.exe and IronLine.pck against
+  this version's checksums (manifest.json).
+  If something is damaged or missing, press Repair... and choose the
+  IronLine-{VERSION}-windows.zip you installed from. Only the two game files are
+  replaced, after checking them; a backup is kept until the repair is complete.
+
+UPDATING TO A NEW VERSION
+  For now, updates are manual:
+  1. Close Iron Line and the launcher.
+  2. Extract the new version's ZIP over this folder (choose "Replace the files"),
+     or into a new folder and delete the old one.
+  Your profile and settings are in %APPDATA%\IronLine, not in this folder, so
+  they are kept. A newer version converts an older profile automatically and keeps
+  a copy of the original (profile.v1.json, profile.v2.json).
+  The launcher can also download and install updates by itself once an Iron Line
+  update server is set up; it isn't yet.
+
+MOVING TO ANOTHER FOLDER OR PC
+  The game folder can be moved or copied anywhere. Each PC keeps its own profile in
+  its own %APPDATA%\IronLine. To take your progress to another PC, copy
+  %APPDATA%\IronLine\profile.json there (into the same place) while Iron Line is
+  closed.
+
+UNINSTALL
+  Delete the game folder. To also delete your profile and settings, delete
+  %APPDATA%\IronLine (and %APPDATA%\IronLineLauncher for the launcher's own
+  settings).
+
+IF THE GAME DOESN'T START
+  - Make sure IronLine.pck is beside IronLine.exe (the launcher says so if not).
+  - Update your graphics driver (Iron Line needs OpenGL 3.3).
+  - Run IronLine.exe from a command prompt to see its messages; the log is also in
+    %APPDATA%\IronLine\logs.

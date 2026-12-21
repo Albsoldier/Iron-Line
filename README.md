@@ -48,10 +48,37 @@ grenades at where they last saw you.
 ## Play the development build
 
 - **In Godot:** open `game/project.godot` in Godot 4.4.1 and press F5.
-- **From CI:** every push builds a browser version (`iron-line-web`) and a Windows
-  version (`iron-line-windows`). Download them from the run's artifacts on the
-  repository's Actions tab. The Windows build is unsigned; Windows SmartScreen may warn
-  before it starts.
+- **From CI:** every push builds a browser version (`iron-line-web`) and the Windows
+  release package (`iron-line-windows-release`: the portable ZIP with the game and the
+  launcher, the update package, `manifest.json`, `SHA256SUMS`). Download them from the
+  run's artifacts on the repository's Actions tab. The Windows build is unsigned;
+  Windows SmartScreen may warn before it starts.
+
+## Windows release (0.1.0)
+
+`IronLine-<version>-windows.zip` is a portable package: extract it anywhere (paths with
+spaces or non-English letters are fine) and open `IronLineLauncher.exe` (Play,
+installed version, Verify, Repair) or `IronLine.exe`. No Godot or other tools needed.
+Saves stay in `%APPDATA%\IronLine`, outside the game folder, so extracting a new
+version over it keeps them. Details: `INSTALL.txt` and `LAN_GUIDE.txt` in the package
+(from `release/`), and [docs/PHASE_8_WINDOWS_RELEASE.md](docs/PHASE_8_WINDOWS_RELEASE.md).
+
+Build it (Godot 4.4.1 with export templates; node with `resedit@2.0.3` and
+`pe-library@1.0.1` on `NODE_PATH`, to stamp the version into the `.exe`):
+
+```bash
+tools/build_windows.sh release
+```
+
+```bash
+tools/build_launcher_windows.sh release
+```
+
+```bash
+tools/package_windows.sh
+```
+
+The result is in `build/release/`. Nothing is uploaded or signed.
 
 ## Controls
 
@@ -106,7 +133,10 @@ After respawning you can't be hurt for a second.
 Both can be changed when starting the game:
 `IronLine.exe -- --iron-line-port=7777 --iron-line-discovery-port=7778`. The host can
 also set how often it sends player positions (5 to 60 a second, default 20):
-`-- --iron-line-snapshot-rate=30`. A LAN match uses about 6 KB/s per player.
+`-- --iron-line-snapshot-rate=30`. The host sends each player about 4 KB/s with no
+bots and about 25 KB/s in a full match of 12 soldiers; each player sends about 7 KB/s.
+A connection that stops answering is dropped after 6 to 10 s (a short interruption of
+2 to 3 s is ridden out); a game that closes normally tells the others at once.
 
 **Windows Firewall:** the first time you host, Windows asks whether Iron Line may use the
 network. Allow it on **private networks**, or others can't find or join your game. If a
@@ -180,7 +210,13 @@ game tells you when that happens.
 | `game/scripts/net_combat.gd`, `net_match_view.gd` | LAN combat: shot, damage, kill, score and grenade events, lag compensation; the client's match view |
 | `game/tools/lan_combat_test.gd` | LAN combat with a host and three client processes, three matches (CI) |
 | `game/tools/lan_bots_test.gd` | bots in LAN matches with a host and two client processes (CI) |
-| `game/tools/lan_bots_bench.gd` | LAN performance with bots and at the match end, four match sizes (for tuning; not in CI) |
+| `game/tools/lan_bots_bench.gd` | LAN performance with bots and at the match end, five match sizes (for tuning; not in CI) |
+| `game/tools/lan_stability_test.gd` | LAN stability: a full lobby, crashed, slow and stuck clients, closing the game, consecutive matches (CI) |
+| `game/tools/lan_net_bench.gd`, `udp_netem.py` | LAN under simulated latency, packet loss and outages (not in CI) |
+| `launcher/` | the Windows launcher (its own Godot project; tests in `launcher/tools/`) |
+| `tools/` | Windows release builds and packaging (`build_windows.sh`, `build_launcher_windows.sh`, `package_windows.sh`, `release_check.py`) |
+| `release/` | the guides shipped in the Windows package |
+| `docs/PHASE_8_WINDOWS_RELEASE.md` | Phase 8: the Windows release, launcher, measurements, testing on real PCs |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |
@@ -253,6 +289,10 @@ godot --headless --path game --fixed-fps 60 --script res://tools/results_test.gd
 
 ```bash
 godot --headless --path game --script res://tools/lan_results_test.gd
+```
+
+```bash
+godot --headless --path game --script res://tools/lan_stability_test.gd
 ```
 
 `--fixed-fps 60` runs game time as fast as the machine allows (a whole match takes
