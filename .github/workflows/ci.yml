@@ -140,6 +140,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_sync.log; then exit 1; fi
           grep -q "lan sync test passed" lan_sync.log
 
+      - name: LAN combat test (host and three client processes, three matches)
+        run: |
+          set -o pipefail
+          timeout 480 godot --headless --path game --script res://tools/lan_combat_test.gd 2>&1 | tee lan_combat.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_combat.log; then exit 1; fi
+          grep -q "lan combat test passed" lan_combat.log
+
       - name: Match test (includes a whole bots-only 4v4 match)
         run: |
           set -o pipefail

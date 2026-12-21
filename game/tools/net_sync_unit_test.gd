@@ -70,19 +70,22 @@ func _run() -> void:
 	_check(p.body.playing() == "Run", "a moving player shows the running animation (%s)" % p.body.playing())
 
 	# Commands.
-	var ok := PackedFloat32Array([5, 0.3, -1, 3, 1.2, 0.4, 1, 2])
+	var ok := PackedFloat32Array([5, 0.3, -1, 3 | 16, 1.2, 0.4, 1, 2, 1, 12.5])
 	_check(NetMatch.valid_command(ok), "a normal command is valid")
 	var bad := {
 		"wrong size": PackedFloat32Array([1, 0, 0]),
-		"NaN": PackedFloat32Array([1, NAN, 0, 0, 0, 0, 0, 0]),
-		"infinite": PackedFloat32Array([1, 0, INF, 0, 0, 0, 0, 0]),
-		"sequence 0": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0]),
-		"fractional sequence": PackedFloat32Array([1.5, 0, 0, 0, 0, 0, 0, 0]),
-		"move 50": PackedFloat32Array([1, 50, 0, 0, 0, 0, 0, 0]),
-		"unknown flags": PackedFloat32Array([1, 0, 0, 99, 0, 0, 0, 0]),
-		"pitch 9": PackedFloat32Array([1, 0, 0, 0, 0, 9, 0, 0]),
-		"slot -1": PackedFloat32Array([1, 0, 0, 0, 0, 0, -1, 0]),
-		"slot 2.5": PackedFloat32Array([1, 0, 0, 0, 0, 0, 2.5, 0]),
+		"NaN": PackedFloat32Array([1, NAN, 0, 0, 0, 0, 0, 0, 0, 0]),
+		"infinite": PackedFloat32Array([1, 0, INF, 0, 0, 0, 0, 0, 0, 0]),
+		"sequence 0": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+		"fractional sequence": PackedFloat32Array([1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+		"move 50": PackedFloat32Array([1, 50, 0, 0, 0, 0, 0, 0, 0, 0]),
+		"unknown flags": PackedFloat32Array([1, 0, 0, 99, 0, 0, 0, 0, 0, 0]),
+		"grenades -1": PackedFloat32Array([1, 0, 0, 0, 0, 0, 0, 0, -1, 0]),
+		"fractional grenades": PackedFloat32Array([1, 0, 0, 0, 0, 0, 0, 0, 1.5, 0]),
+		"negative view time": PackedFloat32Array([1, 0, 0, 0, 0, 0, 0, 0, 0, -3]),
+		"pitch 9": PackedFloat32Array([1, 0, 0, 0, 0, 9, 0, 0, 0, 0]),
+		"slot -1": PackedFloat32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 0]),
+		"slot 2.5": PackedFloat32Array([1, 0, 0, 0, 0, 0, 2.5, 0, 0, 0]),
 	}
 	var accepted := []
 	for why in bad:
@@ -92,12 +95,13 @@ func _run() -> void:
 
 	# Snapshot encoding.
 	var pistol: int = load("res://scripts/weapon_data.gd").WEAPONS.keys().find("pistol")
-	var data := PackedFloat32Array([1, 2, 3, 4, 5, 6, 0.5, -0.3, 1.0, 1 | 4 | 8, pistol, 0.7, 0.0, 1])
+	var data := PackedFloat32Array([1, 2, 3, 4, 5, 6, 0.5, -0.3, 1.0, 1 | 4 | 8, pistol, 0.7, 0.0, 1, 9, 36, 2, 64])
 	var st := NetMatch.decode(data, 0)
 	_check(st.pos == Vector3(1, 2, 3) and st.vel == Vector3(4, 5, 6) and st.on_floor and st.aiming and st.alive and not st.sprinting,
 			"a snapshot decodes")
 	_check(st.weapon_id == "pistol" and st.reloading and not st.switching and st.slot == 1, "with the weapon state (%s)" % st.weapon_id)
-	var odd := NetMatch.decode(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 0, 0, 0]), 0)
+	_check(st.mag == 9 and st.reserve == 36 and st.grenades == 2 and st.health == 64, "ammunition, grenades and health")
+	var odd := NetMatch.decode(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 0, 0, 0, 0, 0, 0, 0]), 0)
 	_check(odd.weapon_id == "rifle", "an unknown weapon falls back to the rifle")
 
 	print("")

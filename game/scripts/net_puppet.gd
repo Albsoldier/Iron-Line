@@ -6,6 +6,9 @@
 extends CharacterBody3D
 
 const BotModel := preload("res://scripts/bot_model.gd")
+const Effects := preload("res://scripts/effects.gd")
+const Sfx := preload("res://scripts/sfx.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 ## How far behind the newest snapshot remote players are shown (seconds): two
 ## snapshot intervals at 20 per second, so one lost snapshot is bridged.
@@ -32,6 +35,11 @@ var shown := {}
 
 var _weapon_at_start := "rifle"
 var _shown_time := -1.0
+## Alive as the host last said (death events and snapshots).
+var alive := true
+var health := 100
+var _col: CollisionShape3D
+var _label: Label3D
 
 
 ## Call before adding it to the tree.
@@ -54,6 +62,7 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.9
 	add_child(col)
+	_col = col
 	body = BotModel.new()
 	body.build(team, _weapon_at_start)
 	add_child(body)
@@ -67,6 +76,42 @@ func _ready() -> void:
 	label.outline_size = 6
 	label.modulate = Color(0.95, 0.94, 0.88)
 	add_child(label)
+	_label = label
+
+
+func display_name() -> String:
+	return player_name
+
+
+## The host says this player died: the death animation, no collider, no nameplate.
+func die() -> void:
+	if not alive:
+		return
+	alive = false
+	health = 0
+	body.fall(0.0)
+	_col.disabled = true
+	_label.visible = false
+
+
+## The host brought this player back.
+func revive() -> void:
+	alive = true
+	health = 100
+	body.reset()
+	_col.disabled = false
+	_label.visible = true
+
+
+## A shot this player fired, as the host reported it: tracer, flash, gunshot.
+func present_shot(ends: Array) -> void:
+	var muzzle_pos: Vector3 = body.muzzle.global_position
+	var fx_parent := get_parent()
+	if not ends.is_empty():
+		Effects.tracer(fx_parent, muzzle_pos, ends[0])
+	Effects.flash(fx_parent, muzzle_pos)
+	var wid := String(shown.get("weapon_id", _weapon_at_start))
+	Sfx.play_3d(fx_parent, String(WeaponData.WEAPONS.get(wid, WeaponData.WEAPONS.rifle).sound), muzzle_pos, -1.0)
 
 
 ## A snapshot from the host. Older than what's already shown, or a repeat: ignored.
@@ -131,8 +176,11 @@ func render(render_time: float, delta: float) -> void:
 	delay_samples += 1
 	global_position = st.pos
 	rotation.y = float(st.yaw)
-	visible = bool(st.alive)
 	shown = st
+	if not bool(st.alive) and alive:
+		die()  # in case the death event is still on its way
+	if not alive:
+		return
 	body.pose_net(delta, {"aim_yaw": 0.0, "pitch": st.pitch, "crouch": st.crouch,
 			"speed": Vector2((st.vel as Vector3).x, (st.vel as Vector3).z).length(), "on_floor": st.on_floor,
 			"aiming": st.aiming, "weapon_id": st.weapon_id, "reloading": st.reloading, "switching": st.switching})

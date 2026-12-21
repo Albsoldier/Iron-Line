@@ -77,6 +77,24 @@ func _converges(who: String, id: int, target: Callable, tolerance: float, second
 	return [d, (Time.get_ticks_msec() - start) / 1000.0]
 
 
+## A direction with `distance` metres of open ground in front of `soldier` (from the
+## host's world), so movement checks don't walk into cover. Returns a yaw.
+func _open_yaw(soldier, distance := 9.0) -> float:
+	var space: PhysicsDirectSpaceState3D = soldier.get_world_3d().direct_space_state
+	for i in 24:
+		var yaw: float = soldier.rotation.y + i * TAU / 24.0
+		var dir := Basis.from_euler(Vector3(0, yaw, 0)) * Vector3.FORWARD
+		var clear := true
+		for h in [0.3, 1.0, 1.6]:
+			var from: Vector3 = soldier.global_position + Vector3(0, h, 0)
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * distance, 1 | 2, [soldier.get_rid()])
+			if not space.intersect_ray(q).is_empty():
+				clear = false
+		if clear:
+			return wrapf(yaw, -PI, PI)
+	return soldier.rotation.y
+
+
 func _soldier(who: String):
 	return main.net_match.soldiers.get(_ids.get(who, -1))
 
@@ -191,6 +209,8 @@ func _spawning() -> void:
 
 func _movement() -> void:
 	var a = _soldier("A")
+	await _act("A", "turn", [_open_yaw(a), 0.0])
+	await _wait(0.3)
 	var start: Vector3 = a.global_position
 	await _act("B", "watch", [_ids.A, 2.2])
 	var peak := [0.0]
@@ -230,6 +250,8 @@ func _movement() -> void:
 
 	# Running.
 	var c = _soldier("C")
+	await _act("C", "turn", [_open_yaw(c, 10.0), 0.0])
+	await _wait(0.3)
 	_max_remote_speed = 0.0
 	var top_speed := [0.0]
 	var peak_c := func() -> void: top_speed[0] = maxf(top_speed[0], c.horizontal_speed())
@@ -293,7 +315,7 @@ func _animation_state() -> void:
 	var w: Dictionary = rb.watch[_ids.A]
 	_check(rb.puppets[_ids.A].weapon == "pistol" and "pistol" in w.weapons and "rifle" in w.weapons, "B sees A change weapon (%s)" % str(w.weapons))
 	_check(w.switching and w.reloading, "and the switching and reloading")
-	_check(not main.authority.combat_enabled, "shooting is off in LAN matches for now")
+	_check(main.authority.combat_enabled, "shooting is on in LAN matches (Phase 5)")
 
 
 # --- Prediction and correction ------------------------------------------------------------
@@ -306,7 +328,8 @@ func _prediction() -> void:
 	await _act("A", "nudge", [1.5])  # A's own prediction goes wrong by 1.5 m
 	await _wait(0.6)
 	var after := await _report("A")
-	_check(int(after.stats.corrections) > corrections0, "a wrong prediction is corrected (%d corrections)" % int(after.stats.corrections))
+	_check(int(after.stats.corrections) > corrections0, "a wrong prediction is corrected (%d corrections before it, %d after)" % [
+			corrections0, int(after.stats.corrections)])
 	_check((after.pos as Vector3).distance_to(a.global_position) < 0.1, "A ends up where the host says (%.3f m)" %
 			(after.pos as Vector3).distance_to(a.global_position))
 	_check(int(after.stats.reconcile_checks) > 100, "the host confirms A's commands continuously (%d checks)" % int(after.stats.reconcile_checks))

@@ -158,7 +158,7 @@ static func parse_address(text: String, default_port: int) -> Dictionary:
 
 ## Starts hosting on `game_port` for up to `max_players` players (the host included).
 ## Returns OK, or an error if LAN play isn't available or the port is taken.
-func host(player_name: String, settings: Dictionary) -> Error:
+func host(player_name: String, settings: Dictionary, primary := "rifle") -> Error:
 	if not is_supported():
 		return ERR_UNAVAILABLE
 	if is_online():
@@ -173,7 +173,7 @@ func host(player_name: String, settings: Dictionary) -> Error:
 	_peer = peer
 	multiplayer.multiplayer_peer = peer
 	_set_status(Status.HOSTING)
-	lobby.open_as_host(player_name, settings)
+	lobby.open_as_host(player_name, settings, primary)
 	discovery.discovery_port = discovery_port
 	discovery.start_answering(lobby.discovery_info)
 	return OK
@@ -181,7 +181,7 @@ func host(player_name: String, settings: Dictionary) -> Error:
 
 ## Joins the game at `address` ("192.168.1.20", "host:port"). The result comes later:
 ## the lobby fills in, or `connection_failed` is emitted.
-func join(address: String, player_name: String) -> Error:
+func join(address: String, player_name: String, primary := "rifle") -> Error:
 	if not is_supported():
 		return ERR_UNAVAILABLE
 	if is_online():
@@ -196,7 +196,7 @@ func join(address: String, player_name: String) -> Error:
 	_peer = peer
 	joined_address = "%s:%d" % [target.host, target.port]
 	multiplayer.multiplayer_peer = peer
-	lobby.prepare_as_client(player_name)
+	lobby.prepare_as_client(player_name, primary)
 	_connect_left = CONNECT_TIMEOUT
 	_set_status(Status.CONNECTING)
 	return OK

@@ -10,6 +10,7 @@ extends CanvasLayer
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const INK := Color(0.95, 0.94, 0.88)
 const DIM := Color(0.8, 0.78, 0.68)
@@ -145,7 +146,7 @@ func _set_status(text: String, warn := false) -> void:
 # --- Actions -----------------------------------------------------------------------
 
 func host_game() -> String:
-	var err: Error = network.host(main.profile.name, LanLobby.from_match_settings(main.match_settings))
+	var err: Error = network.host(main.profile.name, LanLobby.from_match_settings(main.match_settings), main.lan_primary())
 	if err != OK:
 		var why := "Couldn't host on port %d: it may be in use by another program (error %d)." % [network.game_port, err]
 		_set_status(why, true)
@@ -161,7 +162,7 @@ func join_address(text: String) -> String:
 		var why := "That isn't an address. Type the host's IP address, like 192.168.1.20 (or 192.168.1.20:7777)."
 		_set_status(why, true)
 		return why
-	var err: Error = network.join("%s:%d" % [target.host, target.port], main.profile.name)
+	var err: Error = network.join("%s:%d" % [target.host, target.port], main.profile.name, main.lan_primary())
 	if err != OK:
 		var why := "Couldn't start joining (error %d)." % err
 		_set_status(why, true)
@@ -328,6 +329,10 @@ func _build_lobby() -> void:
 		var team := _label(row, 16)
 		team.text = TEAM_NAMES.get(int(p.team), "") if tdm else "Free-for-all"
 		team.custom_minimum_size = Vector2(140, 0)
+		var gun := _label(row, 15)
+		gun.text = String(WeaponData.WEAPONS.get(String(p.get("primary", "rifle")), WeaponData.WEAPONS.rifle).name)
+		gun.custom_minimum_size = Vector2(150, 0)
+		gun.add_theme_color_override("font_color", DIM)
 		var tag := _label(row, 16)
 		tag.text = "HOST" if p.host else ""
 		tag.custom_minimum_size = Vector2(70, 0)
@@ -336,7 +341,7 @@ func _build_lobby() -> void:
 	_text("Match settings" + ("" if host else " (chosen by the host)"), 20, INK)
 	_settings_rows(host)
 	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 15, DIM)
-	_text("LAN matches: everyone moves together; shooting each other and bots arrive in the next updates.", 14, WARN)
+	_text("No bots in LAN matches yet: they arrive in the next update. Each player keeps their own progress.", 14, WARN)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	_box.add_child(bottom)

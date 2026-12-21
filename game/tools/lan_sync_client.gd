@@ -16,6 +16,16 @@ var _name := "?"
 var _result_path := ""
 var _watch := {}  # id -> {until, max_y, min_y, airborne, anims, reloading, switching, weapons, max_step, last}
 var _done := false
+## Combat helpers (lan_combat_test.gd).
+var _aim_at := 0  # puppet id to keep aiming at
+var _aim_part := "chest"
+var _fire_until := 0
+var _strafe_until := 0
+var _strafe_dir := 1.0
+var _strafe_switch := 0
+var _hits := 0
+var _damage_taken := 0
+var _forge_fire_until := 0
 
 
 func _initialize() -> void:
@@ -26,6 +36,9 @@ func _initialize() -> void:
 			_result_path = arg.get_slice("=", 1)
 	Settings.file = "user://test_sync_%s_settings.cfg" % _name
 	Profile.file = "user://test_sync_%s_profile.json" % _name
+	for path in [Settings.file, Profile.file]:
+		for ext in ["", ".tmp", ".bak"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ext))  # a fresh player each run
 	create_timer(170.0).timeout.connect(func() -> void: _finish({"error": "timed out"}))
 	_run.call_deferred()
 
@@ -43,6 +56,61 @@ func _run() -> void:
 	main.network.session_ended.connect(func(reason: String) -> void: _ended.call_deferred(reason))
 	main.lan_menu.join_address("127.0.0.1")
 	physics_frame.connect(_on_physics)
+	physics_frame.connect(_combat_frame)
+
+
+## Each match builds a new player: count its hits and damage.
+func _hook_player() -> void:
+	var p = _player()
+	if p != null and not p.has_meta("hooked"):
+		p.set_meta("hooked", true)
+		p.weapon.hit.connect(func(_info: Dictionary) -> void: _hits += 1)
+		p.damaged.connect(func(amount: int, _f: Vector3, _a) -> void: _damage_taken += amount)
+
+
+func _puppet_point(id: int) -> Vector3:
+	var nm = main.net_match
+	var pp = nm.puppets.get(id) if nm != null else null
+	if pp == null or not is_instance_valid(pp):
+		return Vector3.ZERO
+	return pp.global_position + Vector3(0, 1.55 if _aim_part == "head" else 1.0, 0)
+
+
+func _combat_frame() -> void:
+	if main == null or main.net_match == null:
+		return
+	_hook_player()
+	var p = _player()
+	var t := Time.get_ticks_msec()
+	if _aim_at != 0:
+		var at := _puppet_point(_aim_at)
+		if at != Vector3.ZERO:
+			p.look_at_point(at)
+	if _fire_until > 0:
+		p.weapon.scripted = true
+		p.weapon.trigger_held = t < _fire_until
+		if t >= _fire_until:
+			_fire_until = 0
+	if _strafe_until > 0:
+		p.scripted = true
+		if t >= _strafe_until:
+			_strafe_until = 0
+			p.move_input = Vector2.ZERO
+		else:
+			if t >= _strafe_switch:
+				_strafe_switch = t + 700
+				_strafe_dir = -_strafe_dir
+			p.move_input = Vector2(_strafe_dir, 0)
+	if _forge_fire_until > 0:
+		var nm = main.net_match
+		if t >= _forge_fire_until:
+			_forge_fire_until = 0
+		else:
+			# Ten commands a frame, all with the trigger down, as fast as possible.
+			for i in 10:
+				nm._seq += 1
+				nm.send_commands(PackedFloat32Array([nm._seq, 0, 0, 16, p.rotation.y, p.head.rotation.x,
+						p.arsenal.current, nm._reloads, nm._grenades, 0]))
 
 
 func _player():
@@ -83,25 +151,56 @@ func _act(action: String, args: Array) -> void:
 		"bad_commands":
 			# Wrong size, not numbers, out of range, a sequence far ahead, then a flood.
 			nm.send_commands(PackedFloat32Array([1, 2, 3]))
-			nm.send_commands(PackedFloat32Array([999999, NAN, 0, 0, 0, 0, 0, 0]))
-			nm.send_commands(PackedFloat32Array([999999, 50, -50, 0, 0, 0, 0, 0]))
-			nm.send_commands(PackedFloat32Array([999999, 0, -1, 99, 0, 0, 0, 0]))
-			nm.send_commands(PackedFloat32Array([nm._seq + 5000, 0, -1, 2, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([999999, NAN, 0, 0, 0, 0, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([999999, 50, -50, 0, 0, 0, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([999999, 0, -1, 99, 0, 0, 0, 0, 0, 0]))
+			nm.send_commands(PackedFloat32Array([nm._seq + 5000, 0, -1, 2, 0, 0, 0, 0, 0, 0]))
 			for i in 120:
 				var s: int = nm._seq + 1 + i
-				nm.send_commands(PackedFloat32Array([s, 0, -1, 2, 0, 0, 0, 0]))
+				nm.send_commands(PackedFloat32Array([s, 0, -1, 2, 0, 0, 0, 0, 0, 0]))
 			nm._seq += 121
 			main.multiplayer.send_bytes(PackedByteArray([1, 2, 3]))  # raw junk
 		"impersonate":
 			# Pretend to be the host: move another player, remove the host's player.
 			var victim := int(args[0])
 			var far := Transform3D(Basis.IDENTITY, Vector3(0, 40, 0))
-			nm._teleport.rpc_id(1, victim, far)
-			nm._teleport.rpc_id(victim, victim, far)
+			nm._respawn.rpc_id(1, victim, far)
+			nm._respawn.rpc_id(victim, victim, far)
 			nm._despawn.rpc_id(victim, 1)
 			nm._spawn_all.rpc_id(victim, [{"id": 4242, "name": "Fake", "team": 1, "xform": far, "weapon_id": "rifle"}])
 			nm._snap.rpc_id(victim, 1.0e9, PackedInt32Array([victim]), PackedInt32Array([1]),
-					PackedFloat32Array([0, 40, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0]))
+					PackedFloat32Array([0, 40, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 30, 90, 2, 100]))
+		"aim":
+			_aim_at = int(args[0])
+			_aim_part = String(args[1]) if args.size() > 1 else "chest"
+		"stop_aim":
+			_aim_at = 0
+		"fire":
+			_fire_until = Time.get_ticks_msec() + int(float(args[0]) * 1000.0)
+		"fire_once":
+			# Down for two physics ticks (a rendered frame may have none), then up.
+			p.weapon.scripted = true
+			p.weapon.trigger_held = true
+			await physics_frame
+			await physics_frame
+			await physics_frame
+			p.weapon.trigger_held = false
+		"throw_at":
+			p.look_at_point(Vector3(args[0], args[1], args[2]))
+			p.weapon.throw_grenade()
+		"strafe":
+			_strafe_until = Time.get_ticks_msec() + int(float(args[0]) * 1000.0)
+			_strafe_switch = 0
+		"forge_fire":
+			_forge_fire_until = Time.get_ticks_msec() + int(float(args[0]) * 1000.0)
+		"forge_events":
+			# Pretend to be the host: damage someone, and announce a kill.
+			var victim := int(args[0])
+			main.net_combat._damage.rpc_id(1, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
+			main.net_combat._damage.rpc_id(victim, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
+			main.net_combat._kill.rpc_id(victim, 999999, main.multiplayer.get_unique_id(), victim, true)
+		"back_to_menu":
+			main.back_to_menu()
 		"quit":
 			main.network.leave()
 			return
@@ -132,6 +231,30 @@ func _report() -> Dictionary:
 				"pitch": st.get("pitch", 0.0), "crouch": st.get("crouch", 0.0), "weapon": st.get("weapon_id", ""),
 				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size()}
 	out.puppets = puppets
+	out.health = p.health
+	out.alive = p.alive
+	out.mag = p.arsenal.mag()
+	out.reserve = p.arsenal.reserve()
+	out.grenades = p.arsenal.grenades
+	out.weapon = p.arsenal.weapon_id()
+	out.reloading = p.arsenal.is_reloading()
+	out.hits = _hits
+	out.damage_taken = _damage_taken
+	out.feed = main.hud.kill_feed_lines()
+	out.end_screen = main.hud.is_end_screen_open()
+	out.progress = main.last_match_progress.duplicate()
+	out.lan_matches = main.profile.lan_matches
+	out.matches = main.profile.matches
+	out.xp = main.profile.xp
+	var v = main.lan_view
+	if v != null:
+		out.view = {"over": v.over, "time_left": v.time_left, "rows": v.rows, "team_scores": v.team_scores,
+				"kills": v.player_kills, "deaths": v.player_deaths, "killer": v.last_killer_name,
+				"result": {"reason": v.result.get("reason", ""), "player_won": v.result.get("player_won", false),
+						"draw": v.result.get("draw", false), "winner_team": v.result.get("winner_team", -1)},
+				"mode": v.mode}
+	if main.net_combat != null:
+		out.combat = main.net_combat.stats()
 	out.watch = {}
 	for id in _watch:
 		var w: Dictionary = _watch[id].duplicate()

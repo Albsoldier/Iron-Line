@@ -44,6 +44,59 @@ Clients only need outgoing traffic, which Windows allows by default. If a game i
 found, check the firewall on the host and that both PCs are on the same network, or
 join by address. Guest Wi-Fi often blocks traffic between devices.
 
+## Built in Phase 5 (multiplayer combat)
+
+| Part | File | What it does |
+|---|---|---|
+| Combat events and lag compensation | `scripts/net_combat.gd` (`Main/NetCombat` on every computer) | host: tells clients about shots, damage, deaths, kills, scores, grenades, rockets, explosions, pickups, loadouts, the clock and the result; rewinds hitboxes for clients' shots |
+| Client match view | `scripts/net_match_view.gd` | the HUD's scores, scoreboard, timer, kill feed, death screen and result on a client |
+| Hooks in the authority | `scripts/game_authority.gd` | `request_sink` now also takes fire and grenade; `trace_rewind`; `spawn_protection`; `projectile_spawned` |
+
+- **No shot request message.** The trigger is a flag in each movement command (with a
+  grenade counter and the client's view time). The host's own copy of the player's
+  weapon (`weapon.gd`, `scripted`) fires from it with the host's spread and bloom, fire
+  rate, ammunition, reload and switch state, from the host's eye position, along the
+  view angles in the command. A client never sends an origin, a target or a hit. A
+  press seen in any command of a tick counts, so a quick tap isn't lost; a flood of
+  trigger commands can't fire faster than the weapon (the arsenal's cooldown).
+- **Validation on the host:** the sender is the connection's peer id; dead players'
+  commands are zeroed; the weapon must be ready (`Arsenal.fire_blocker()`: reloading,
+  switching, empty, cooldown); a weapon switch must be to a slot the player carries; a
+  grenade needs a grenade and no throw cooldown and is aimed by the host.
+- **Weapons:** each player brings the main weapon chosen in their own menu, from their
+  own unlocks (`LanLobby.PROTOCOL` 2 adds `primary` to the hello). The host only checks
+  it is one of the game's primaries; it can't see another computer's progression.
+  Remote players' loadouts and pickups follow the host (`_loadout`, `_pickups`).
+- **Prediction (client):** the first-person weapon shows the shot at once (flash,
+  sound, recoil, ammunition count) through `request_sink`; hits, damage and kills come
+  only from the host. Ammunition, spare rounds, grenades and health are in each
+  snapshot and correct the client, except for 0.3 s after a predicted shot or throw.
+- **Hit registration:** the host traces hitscan shots (`GameAuthority.trace_shot()`),
+  applies weapon and zone damage and the friendly-fire rule, and announces the result.
+- **Lag compensation:** clients see others about 100 ms in the past. For a client's
+  shot, the host moves the other players' hitboxes (in the physics server only) to
+  where they were at the client's view time: at most 250 ms back, and never later
+  than the newest snapshot the host had sent that client. Positions are kept for
+  0.6 s. Measured: shooting at a strafing player as seen on the client hit 2 or 3 of 12
+  shots without it and 12 of 12 with it (average rewind about 140 ms on this machine).
+- **Events:** shots and impacts unreliable (channel 3); damage, kills, scores, grenades
+  and rockets (spawn and removal), explosions, pickups, loadouts and the result
+  reliable, with a sequence number so a repeat is ignored; the match clock every
+  second, unreliable. Clients show grenades and rockets as visual copies that never
+  explode on their own (`visual_only`).
+- **Deaths and respawns:** the host decides; the death and the killer reach everyone;
+  respawns (`_respawn`) restore health and the loadout on every computer. Spawn
+  protection: 1 s in LAN matches (off in single player).
+- **Scores:** the host's match rules (`skirmish.gd`) count kills, deaths, team and
+  free-for-all scores, the timer and the score limit; the scoreboard (with a Score
+  column: 100 a kill, 50 more for a headshot kill) goes out on each kill, the clock
+  every second. Only the host ends a match; each computer records it in its own
+  profile (as a LAN match).
+- **Measured (one computer, four players):** combat events about 2 a second (about
+  0.2 KB/s), shot events about 3.4 a second (about 0.35 KB/s) during the test, snapshots
+  about 7 KB/s per client, a client's shot confirmed by the host about 21 ms after it
+  fired (median). Not measured on two real Windows PCs yet.
+
 ## Built in Phase 4 (player synchronisation)
 
 | Part | File | What it does |
@@ -89,8 +142,8 @@ host simulates every player from their commands, and clients predict their own p
 - **Reliable events:** spawning everyone (`_spawn_all`, when a client says it's
   ready, which covers clients that finish loading late), respawn positions
   (`_teleport`) and removal (`_despawn`).
-- **No shooting yet:** `GameAuthority.combat_enabled` is off in LAN matches (Phase 5),
-  and LAN matches have no bots (Phase 6). LAN matches don't pause.
+- **Shooting:** added in Phase 5 (above). LAN matches have no bots yet (Phase 6) and
+  don't pause.
 - **Leaving:** a client that disconnects is removed on the host and on every client.
   When the host leaves, clients tear down the match and return to the games list.
   Rejoining a match in progress is refused (Phase 3), so a reconnect waits for the

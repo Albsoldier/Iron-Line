@@ -18,22 +18,30 @@
 ##   with where it had predicted; if they differ it takes the host's state, replays
 ##   the commands after N, and lets the view glide over the difference.
 ## - Shows everyone else as net_puppet.gd, interpolated between snapshots.
-## Shooting isn't synchronised yet (Phase 5): the authority has combat off.
+## Combat (Phase 5): the trigger is part of each command, so the host's own copy of the
+## player's weapon fires, with the host's spread, fire rate and ammunition, from where
+## the host has the player. Clients predict only how their own shot looks and feels.
+## Hits, damage, deaths, grenades and scores come back as events (net_combat.gd).
 extends Node
 
 const PlayerScript := preload("res://scripts/player.gd")
 const NetPuppet := preload("res://scripts/net_puppet.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 
+## Host: a client finished loading the match and has been sent everyone.
+signal peer_ready(id: int)
+
 const DEFAULT_SNAPSHOT_RATE := 20.0
-## One command: [sequence, move x, move y, flags, yaw, pitch, weapon slot, reloads asked].
-const CMD_SIZE := 8
+## One command: [sequence, move x, move y, flags, yaw, pitch, weapon slot, reloads asked,
+## grenades thrown, view time (the host time of what the player saw)].
+const CMD_SIZE := 10
 ## Each packet repeats this many of the latest commands, so a lost packet costs nothing.
 const CMD_REDUNDANCY := 3
 const FLAG_JUMP := 1
 const FLAG_SPRINT := 2
 const FLAG_CROUCH := 4
 const FLAG_AIM := 8
+const FLAG_FIRE := 16
 ## Host limits per client.
 const MAX_QUEUE := 10
 const MAX_STEPS_PER_TICK := 2
@@ -43,8 +51,9 @@ const MAX_SEQ_JUMP := 600
 ## A client that sends nothing for this many ticks has its soldier stand still (gravity still applies).
 const STARVE_TICKS := 6
 ## Snapshot of one soldier: position, velocity, yaw, pitch, crouch, flags, weapon,
-## reload and switch time left, current slot.
-const ENTRY_SIZE := 14
+## reload and switch time left, current slot, rounds in the magazine, spare rounds,
+## grenades, health.
+const ENTRY_SIZE := 18
 const SNAP_ON_FLOOR := 1
 const SNAP_SPRINTING := 2
 const SNAP_AIMING := 4
@@ -66,6 +75,8 @@ var soldiers := {}
 var _remote := {}  # peer id -> {queue, last_queued, last_seq, starved, tokens, reloads, last}
 var _ready_peers := {}
 var _snapshot_left := 0.0
+## Host time of the newest snapshot sent: no client can have seen later than this.
+var last_snapshot_t := 0.0
 ## Host measurements.
 var snapshots_sent := 0
 var snapshot_bytes := 0
@@ -90,6 +101,13 @@ var _render_t := -1.0
 var _desired_slot := -1
 var _desired_at := 0.0
 var _reloads := 0
+var _grenades := 0
+## When this client last fired or threw (predicted): the host's ammunition count is
+## trusted again once its confirmation has had time to arrive.
+var _predicted_at := -10.0
+## Combat measurements (client): time from a predicted shot to the host's events.
+var shots_predicted := 0
+var _shot_times: Array = []
 ## Client measurements.
 var commands_sent := 0
 var command_bytes := 0
@@ -156,13 +174,14 @@ func host_spawn_remotes(config: Dictionary, level: Node) -> Array:
 		s.scripted = true
 		s.player_name = String(p.name)
 		s.team = int(p.team)
-		s.loadout = WeaponData.loadout("rifle")
+		s.loadout = WeaponData.loadout(String(p.get("primary", "rifle")))
 		s.position = level.spawn_point
 		level.add_child(s)
 		s.weapon.scripted = true
 		soldiers[id] = s
 		_remote[id] = {"queue": [], "last_queued": 0, "last_seq": 0, "starved": 0, "tokens": COMMAND_BURST,
-				"reloads": 0, "last": PackedFloat32Array()}
+				"reloads": 0, "grenades": 0, "trigger": false, "pressed": false, "view_t": -1.0,
+				"last": PackedFloat32Array()}
 		out.append(s)
 	return out
 
@@ -202,7 +221,7 @@ func _on_respawned(soldier: Node) -> void:
 	if id == 0:
 		return
 	for peer in _ready_peers:
-		_teleport.rpc_id(peer, id, soldier.global_transform)
+		_respawn.rpc_id(peer, id, soldier.global_transform)
 
 
 @rpc("any_peer", "reliable")
@@ -218,6 +237,7 @@ func _client_ready() -> void:
 		entries.append(_spawn_entry(sid))
 	_spawn_all.rpc_id(id, entries)
 	spawns_sent += 1
+	peer_ready.emit(id)
 
 
 # --- Host: commands ---------------------------------------------------------------
@@ -264,10 +284,10 @@ static func valid_command(c: PackedFloat32Array) -> bool:
 	for v in c:
 		if is_nan(v) or is_inf(v):
 			return false
-	for k in [0, 3, 6, 7]:
+	for k in [0, 3, 6, 7, 8]:
 		if c[k] != floorf(c[k]):
 			return false
-	if c[0] < 1.0 or c[3] < 0.0 or c[3] > 15.0 or c[6] < 0.0 or c[6] > 15.0 or c[7] < 0.0:
+	if c[0] < 1.0 or c[3] < 0.0 or c[3] > 31.0 or c[6] < 0.0 or c[6] > 15.0 or c[7] < 0.0 or c[8] < 0.0 or c[9] < 0.0:
 		return false
 	if absf(c[1]) > 1.5 or absf(c[2]) > 1.5 or absf(c[4]) > 10.0 or absf(c[5]) > 3.0:
 		return false
@@ -295,7 +315,12 @@ func _host_tick(delta: float) -> void:
 			if int(r.starved) > STARVE_TICKS:
 				s.move_input = Vector2.ZERO
 				s.jump_pressed = false
+				r.trigger = false
 				s.step_movement(delta, false)
+		# The weapon (weapon.gd, run by the host) fires from this: a press seen in any
+		# command this tick counts, so a quick tap is never lost.
+		s.weapon.trigger_held = s.alive and (bool(r.pressed) or bool(r.trigger))
+		r.pressed = false
 	_snapshot_left -= delta
 	if _snapshot_left <= 0.0 and network.is_online():
 		_snapshot_left += 1.0 / maxf(snapshot_rate, 1.0)
@@ -311,6 +336,10 @@ func _apply_command(s: Node, r: Dictionary, c: PackedFloat32Array) -> void:
 		move = Vector2.ZERO
 		flags = 0
 	s.move_input = move
+	r.trigger = flags & FLAG_FIRE != 0
+	if r.trigger:
+		r.pressed = true
+	r.view_t = c[9]
 	s.jump_pressed = flags & FLAG_JUMP != 0
 	s.sprint_held = flags & FLAG_SPRINT != 0
 	s.crouch_held = flags & FLAG_CROUCH != 0
@@ -324,6 +353,12 @@ func _apply_command(s: Node, r: Dictionary, c: PackedFloat32Array) -> void:
 	if reloads > int(r.reloads):
 		r.reloads = reloads
 		main.authority.request_reload(s)
+	var grenades := int(c[8])
+	if grenades > int(r.grenades):
+		# One throw per new count, aimed by the host from where it has the player.
+		r.grenades = grenades
+		if s.alive:
+			s.weapon.throw_grenade()
 	r.last = c
 
 
@@ -345,8 +380,10 @@ func _send_snapshots() -> void:
 		var p: Vector3 = s.global_position
 		var v: Vector3 = s.velocity
 		data.append_array([p.x, p.y, p.z, v.x, v.y, v.z, s.rotation.y, s.head.rotation.x, s.crouch_amount(),
-				flags, WeaponData.WEAPONS.keys().find(a.weapon_id()), a.reload_left, a.switch_left, a.current])
+				flags, WeaponData.WEAPONS.keys().find(a.weapon_id()), a.reload_left, a.switch_left, a.current,
+				a.mag(), a.reserve(), a.grenades, s.health])
 	var t := now()
+	last_snapshot_t = t
 	var size := var_to_bytes([t, ids, seqs, data]).size()
 	for peer in _ready_peers:
 		_snap.rpc_id(peer, t, ids, seqs, data)
@@ -367,11 +404,14 @@ func _client_tick() -> void:
 	var p = main.player
 	if not spawned or p == null or not is_instance_valid(p):
 		return
+	if main.lan_view != null and main.lan_view.over:
+		return  # the match is over: nothing more to send
 	_seq += 1
 	var flags := (FLAG_JUMP if p.jump_pressed else 0) | (FLAG_SPRINT if p.sprint_held else 0) \
-			| (FLAG_CROUCH if p.crouch_held else 0) | (FLAG_AIM if p.weapon.aim_held else 0)
+			| (FLAG_CROUCH if p.crouch_held else 0) | (FLAG_AIM if p.weapon.aim_held else 0) \
+			| (FLAG_FIRE if p.weapon.trigger_held and p.alive else 0)
 	var c := PackedFloat32Array([_seq, p.move_input.x, p.move_input.y, flags, p.rotation.y, p.head.rotation.x,
-			_desired_slot if _desired_slot >= 0 else p.arsenal.current, _reloads])
+			_desired_slot if _desired_slot >= 0 else p.arsenal.current, _reloads, _grenades, maxf(_render_t, 0.0)])
 	_pending.append({"seq": _seq, "cmd": c})
 	while _pending.size() > HISTORY:
 		_pending.pop_front()
@@ -402,9 +442,31 @@ func _after_physics(delta: float) -> void:
 
 
 ## The local weapon asked the authority for something it can't do here: pass it on.
-func _on_request(kind: String, _soldier: Node, value) -> void:
-	var a = main.player.arsenal
+## Firing and throwing are predicted for the look and feel only; the trigger and the
+## grenade count travel in the commands, and the host decides what really happens.
+func _on_request(kind: String, _soldier: Node, value):
+	var p = main.player
+	var a = p.arsenal
 	match kind:
+		"fire":
+			var why: String = a.fire_blocker() if p.alive and spawned else "dead"
+			if why != "":
+				return {"ok": false, "reason": why, "hits": [], "best": {}}
+			a.consume_shot()
+			_predicted_at = now()
+			shots_predicted += 1
+			_shot_times.append(now())
+			if _shot_times.size() > 64:
+				_shot_times.pop_front()
+			return {"ok": true, "reason": "predicted", "hits": [], "best": {}}
+		"grenade":
+			if not p.alive or a.grenades <= 0 or a.throw_cooldown > 0.0:
+				return false
+			_grenades += 1
+			a.grenades -= 1
+			a.throw_cooldown = 0.9
+			_predicted_at = now()
+			return true
 		"switch":
 			var i := int(value)
 			if i >= 0 and i < a.slots.size() and i != a.current:
@@ -453,14 +515,17 @@ func _place_local(xform: Transform3D) -> void:
 	_history.clear()
 
 
+## The host (re)spawned a player: full health, its loadout, at `xform`.
 @rpc("authority", "reliable")
-func _teleport(id, xform) -> void:
+func _respawn(id, xform) -> void:
 	if is_host or not xform is Transform3D:
 		return
 	if int(id) == my_id:
+		main.player.net_respawn(xform)
 		_place_local(xform)
 	elif puppets.has(int(id)):
 		puppets[int(id)].teleport(xform)
+		puppets[int(id)].revive()
 
 
 @rpc("authority", "reliable")
@@ -503,7 +568,9 @@ static func decode(data: PackedFloat32Array, i: int) -> Dictionary:
 			"aiming": flags & SNAP_AIMING != 0, "alive": flags & SNAP_ALIVE != 0,
 			"weapon_id": keys[w] if w >= 0 and w < keys.size() else "rifle",
 			"reload_left": data[o + 11], "reloading": data[o + 11] > 0.0,
-			"switch_left": data[o + 12], "switching": data[o + 12] > 0.0, "slot": int(data[o + 13])}
+			"switch_left": data[o + 12], "switching": data[o + 12] > 0.0, "slot": int(data[o + 13]),
+			"mag": int(data[o + 14]), "reserve": int(data[o + 15]), "grenades": int(data[o + 16]),
+			"health": int(data[o + 17])}
 
 
 ## Compares the host's state after command `ack` with what was predicted then; if
@@ -563,6 +630,14 @@ func _mirror_weapon(p: Node, st: Dictionary) -> void:
 	if float(st.reload_left) > 0.0 and not a.is_reloading():
 		a.reload_total = maxf(float(st.reload_left), 0.1)
 	a.reload_left = float(st.reload_left)
+	# Ammunition and grenades are the host's; a just-predicted shot or throw keeps the
+	# local count until the host has seen it.
+	if now() - _predicted_at > 0.3 and slot == a.current:
+		a.slots[a.current].mag = int(st.mag)
+		a.slots[a.current].reserve = int(st.reserve)
+		a.grenades = int(st.grenades)
+	if p.alive and int(st.health) > 0:
+		p.health = int(st.health)
 
 
 func _process(delta: float) -> void:

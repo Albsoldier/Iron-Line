@@ -29,6 +29,9 @@ signal damage_applied(victim: Node, amount: int, zone: String, from: Vector3, at
 signal soldier_died(victim: Node, killer: Node, headshot: bool)
 signal soldier_respawned(soldier: Node)
 signal grenade_thrown(thrower: Node, from: Vector3, velocity: Vector3)
+## A grenade or rocket was created (`kind` "grenade" or "rocket"); LAN hosts show it
+## to clients.
+signal projectile_spawned(kind: String, node: Node, from: Vector3, velocity: Vector3)
 ## An explosion went off at `pos`.
 signal exploded(pos: Vector3, radius: float, attacker: Node)
 
@@ -49,6 +52,15 @@ var combat_enabled := true
 ## callable (kind: String, soldier: Node, value) set by net_match.gd. The host
 ## carries them out; the client never does.
 var request_sink := Callable()
+## LAN host: called as trace_rewind.call(shooter, true) before a shot's traces and
+## (shooter, false) after, to put the other players where the shooter saw them
+## (net_combat.gd). Unset in single player.
+var trace_rewind := Callable()
+## Seconds after a respawn during which a soldier can't be hurt by others (0: off,
+## as in single player).
+var spawn_protection := 0.0
+## Damage refused because of spawn protection (tests).
+var protected_hits := 0
 ## Registered soldiers (player.gd and bot.gd): their arsenals and health are run here.
 var soldiers: Array = []
 
@@ -97,6 +109,9 @@ func _physics_process(delta: float) -> void:
 ## of each shotgun pellet. Returns {ok, reason, hits, best}: `best` is the hit to
 ## report (a kill first, then a headshot), with `damage` totalled over the pellets.
 func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pellet_cone: float) -> Dictionary:
+	var forwarded = _forward("fire", shooter, null)
+	if forwarded != null:
+		return forwarded if forwarded is Dictionary else {"ok": false, "reason": "forwarded", "hits": [], "best": {}}
 	var refused := _check_shooter(shooter)
 	if refused == "" and not combat_enabled:
 		refused = "combat off"
@@ -116,17 +131,22 @@ func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pel
 	if String(s.get("projectile", "")) == "rocket":
 		arsenal.rockets_fired += 1
 		var from := origin + aim * 0.6
-		Explosives.fire_rocket(_world_parent(shooter), from, aim, shooter, s, shooter.hitbox_rids())
+		var rocket := Explosives.fire_rocket(_world_parent(shooter), from, aim, shooter, s, shooter.hitbox_rids())
+		projectile_spawned.emit("rocket", rocket, from, aim * float(s.projectile_speed))
 		ends.append(from)
 		# Out of rockets: the launcher is dropped.
 		if arsenal.mag() == 0 and arsenal.reserve() == 0 and not arsenal.infinite_reserve:
 			arsenal.drop.call_deferred(weapon_index)
 	else:
+		if trace_rewind.is_valid():
+			trace_rewind.call(shooter, true)
 		for i in int(s.get("pellets", 1)):
 			var r := trace_shot(shooter, origin, spread(aim, pellet_cone, shooter.rng), s)
 			ends.append(r.end)
 			if r.has("target"):
 				hits.append(r)
+		if trace_rewind.is_valid():
+			trace_rewind.call(shooter, false)
 	var best := {}
 	var total := 0
 	for r in hits:
@@ -141,7 +161,7 @@ func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pel
 
 
 func request_reload(soldier: Node) -> bool:
-	if _forward("reload", soldier, null):
+	if _forward("reload", soldier, null) != null:
 		return false
 	if _check_shooter(soldier) != "":
 		return false
@@ -149,7 +169,7 @@ func request_reload(soldier: Node) -> bool:
 
 
 func request_switch(soldier: Node, index: int) -> bool:
-	if _forward("switch", soldier, index):
+	if _forward("switch", soldier, index) != null:
 		return false
 	if _check_shooter(soldier) != "":
 		return false
@@ -162,6 +182,9 @@ func request_switch(soldier: Node, index: int) -> bool:
 
 ## A soldier throws a grenade from `from` at `velocity` (it aimed the throw itself).
 func request_grenade(thrower: Node, from: Vector3, velocity: Vector3) -> bool:
+	var forwarded = _forward("grenade", thrower, null)
+	if forwarded != null:
+		return forwarded == true
 	if _check_shooter(thrower) != "" or not combat_enabled:
 		return false
 	var arsenal = thrower.arsenal
@@ -173,8 +196,9 @@ func request_grenade(thrower: Node, from: Vector3, velocity: Vector3) -> bool:
 	arsenal.grenades_thrown += 1
 	arsenal.throw_cooldown = GRENADE_COOLDOWN
 	arsenal.reload_left = 0.0
-	Explosives.throw_grenade(_world_parent(thrower), from, velocity, thrower, WeaponData.GRENADE)
+	var g := Explosives.throw_grenade(_world_parent(thrower), from, velocity, thrower, WeaponData.GRENADE)
 	grenade_thrown.emit(thrower, from, velocity)
+	projectile_spawned.emit("grenade", g, from, velocity)
 	return true
 
 
@@ -187,11 +211,12 @@ func give_weapon(soldier: Node, id: String) -> bool:
 
 
 ## Not the authority but a request sink is set (a LAN client): pass the request on.
-func _forward(kind: String, soldier: Node, value) -> bool:
+## Returns null if not forwarded, otherwise the sink's answer (true if it gave none).
+func _forward(kind: String, soldier: Node, value):
 	if is_authority or not request_sink.is_valid():
-		return false
-	request_sink.call(kind, soldier, value)
-	return true
+		return null
+	var answer = request_sink.call(kind, soldier, value)
+	return true if answer == null else answer
 
 
 func _check_shooter(shooter: Node) -> String:
@@ -272,9 +297,13 @@ func can_damage(attacker, victim) -> bool:
 func apply_damage(victim: Node, amount: int, zone: String, from: Vector3, attacker: Node) -> bool:
 	if not is_authority or amount <= 0 or victim == null or not victim.has_method("auth_take_damage"):
 		return false
-	if attacker != null and not is_instance_valid(attacker):
+	if not is_instance_valid(attacker):  # also catches a thrower that has since been freed
 		attacker = null
 	if "alive" in victim and not victim.alive:
+		return false
+	if spawn_protection > 0.0 and attacker != victim and "spawned_at" in victim \
+			and Time.get_ticks_msec() - int(victim.spawned_at) < int(spawn_protection * 1000.0):
+		protected_hits += 1
 		return false
 	if "since_damage" in victim:
 		victim.since_damage = 0.0
@@ -305,7 +334,7 @@ func _regen(s: Node, delta: float) -> void:
 func explode(pos: Vector3, radius: float, damage: float, attacker, self_mult := 0.6) -> int:
 	if not is_authority or not is_inside_tree():
 		return 0
-	if attacker != null and not is_instance_valid(attacker):
+	if not is_instance_valid(attacker):  # also catches a thrower that has since been freed
 		attacker = null
 	var space := get_viewport().find_world_3d().direct_space_state
 	var sphere := SphereShape3D.new()
@@ -350,6 +379,8 @@ func respawn(soldier: Node, xform: Transform3D) -> void:
 		return
 	soldier.auth_respawn(xform)
 	soldier.arsenal.refill()
+	if "spawned_at" in soldier:
+		soldier.spawned_at = Time.get_ticks_msec()
 	soldier_respawned.emit(soldier)
 
 

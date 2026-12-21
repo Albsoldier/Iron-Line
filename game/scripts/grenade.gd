@@ -11,6 +11,8 @@ var radius := 6.5
 var damage := 115.0
 var self_mult := 0.6
 var exploded := false
+## A LAN client's copy: it only shows the throw; the host's grenade explodes.
+var visual_only := false
 
 
 func _ready() -> void:
@@ -42,5 +44,7 @@ func _physics_process(delta: float) -> void:
 	fuse -= delta
 	if fuse <= 0.0 and not exploded:
 		exploded = true
+		if visual_only:
+			return  # the host's explosion arrives as an event; net_combat.gd removes this
 		load(EXPLOSIVES_PATH).explode(get_parent(), global_position, radius, damage, thrower, self_mult)
 		queue_free()

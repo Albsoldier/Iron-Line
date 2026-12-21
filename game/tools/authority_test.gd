@@ -48,6 +48,7 @@ func _run() -> void:
 	await _ammo_and_reload()
 	await _grenades_and_damage()
 	await _client_runs_nothing()
+	await _lan_boundaries()
 	await _bots_at_every_difficulty()
 	main.queue_free()
 	await process_frame
@@ -81,7 +82,7 @@ func _no_networking_in_gameplay() -> void:
 	var texts := _script_texts()
 	# Networking lives only in the LAN session, discovery, lobby, its screen, and the
 	# match synchronisation.
-	var network_files := ["network_manager.gd", "lan_discovery.gd", "lan_lobby.gd", "lan_menu.gd", "net_match.gd", "net_puppet.gd"]
+	var network_files := ["network_manager.gd", "lan_discovery.gd", "lan_lobby.gd", "lan_menu.gd", "net_match.gd", "net_puppet.gd", "net_combat.gd"]
 	for f in texts:
 		if f not in network_files and re.search(texts[f]) != null:
 			found.append(f)
@@ -304,6 +305,80 @@ func _client_runs_nothing() -> void:
 			"and requests are refused: they would go to the host")
 	_check(main.skirmish.bots.map(func(b) -> String: return b.brain.state_name()) == states, "and no bot changes its mind")
 	auth.is_authority = true
+
+
+# --- What a LAN client's requests and a LAN host's hooks can and can't do --------------------
+
+func _lan_boundaries() -> void:
+	await _start_match({"mode": "tdm", "allies": 1, "enemies": 2, "difficulty": "easy", "score_limit": 30, "time_limit": 600})
+	_freeze_bots()
+	var auth = main.authority
+	var p = main.player
+	p.scripted = true
+	p.weapon.scripted = true
+	await _frames(40)
+	var a = p.arsenal
+
+	# A client: not the authority. With no host link, requests are simply refused.
+	auth.is_authority = false
+	var mag0: int = a.mag()
+	var res: Dictionary = auth.request_fire(p, p.eye_position(), -p.camera.global_basis.z, 0.0, 0.0)
+	_check(not res.ok and a.mag() == mag0, "a client without a host link can't fire")
+	_check(not auth.request_grenade(p, p.eye_position(), Vector3(0, 5, -5)), "or throw")
+	# With a link (net_match.gd), requests go to it; nothing is applied here.
+	var asked := []
+	auth.request_sink = func(kind: String, _s: Node, _v): asked.append(kind); return {"ok": true, "reason": "predicted", "hits": [], "best": {}} if kind == "fire" else true
+	res = auth.request_fire(p, p.eye_position(), -p.camera.global_basis.z, 0.0, 0.0)
+	var g0: int = a.grenades
+	auth.request_grenade(p, p.eye_position(), Vector3(0, 5, -5))
+	auth.request_reload(p)
+	auth.request_switch(p, 1)
+	_check(asked == ["fire", "grenade", "reload", "switch"], "a client's fire, grenade, reload and switch go to the host link (%s)" % str(asked))
+	_check(res.ok and res.reason == "predicted" and res.hits.is_empty() and a.mag() == mag0 and a.grenades == g0 and a.current == 0,
+			"and nothing is decided or changed by the authority on the client")
+	auth.request_sink = Callable()
+	auth.is_authority = true
+
+	# The lag-compensation hook wraps exactly the traces of a hitscan shot.
+	var calls := []
+	auth.trace_rewind = func(shooter: Node, on: bool) -> void: calls.append([shooter, on])
+	await _frames(20)
+	res = auth.request_fire(p, p.eye_position(), -p.camera.global_basis.z, 0.0, 0.0)
+	_check(res.ok and calls == [[p, true], [p, false]], "the host's rewind hook is called before and after a shot's trace")
+	auth.trace_rewind = Callable()
+
+	# Grenades are announced as projectiles (a LAN host shows them to clients).
+	var spawned := []
+	auth.projectile_spawned.connect(func(kind: String, node: Node, _f: Vector3, _v: Vector3) -> void: spawned.append([kind, node]))
+	await _frames(60)
+	_check(auth.request_grenade(p, p.eye_position(), Vector3(0, 5, -5)) and spawned.size() == 1 and spawned[0][0] == "grenade"
+			and is_instance_valid(spawned[0][1]), "a thrown grenade is announced with its node")
+
+	# Spawn protection: off in single player; on, it stops others' damage but not your own.
+	var enemy = main.skirmish.bots.filter(func(b) -> bool: return b.team != p.team)[0]
+	_check(auth.spawn_protection == 0.0, "single player has no spawn protection")
+	auth.spawn_protection = 1.0
+	p.health = 100
+	p.spawned_at = Time.get_ticks_msec()
+	_check(not p.take_damage(30, "body", enemy.global_position, enemy) and p.health == 100 and auth.protected_hits >= 1,
+			"just respawned: an enemy's damage is refused")
+	_check(not p.take_damage(10, "blast", p.global_position, p) and p.health == 90, "your own blast still counts")
+	p.spawned_at = Time.get_ticks_msec() - 2000
+	p.take_damage(30, "body", enemy.global_position, enemy)
+	_check(p.health == 60, "after the protection time, damage counts")
+	auth.spawn_protection = 0.0
+	p.health = 100
+	p.scripted = false
+	p.weapon.scripted = false
+
+	# Lag-compensation history: positions in between are interpolated; never further back than kept.
+	var NetCombat = load("res://scripts/net_combat.gd")
+	var nc = NetCombat.new()
+	nc._history[p] = [[10.0, Vector3(0, 0, 0)], [10.1, Vector3(1, 0, 0)], [10.2, Vector3(2, 0, 0)]]
+	_check((nc.position_at(p, 10.15) as Vector3).is_equal_approx(Vector3(1.5, 0, 0)), "a past position is interpolated between records")
+	_check((nc.position_at(p, 9.0) as Vector3) == Vector3.ZERO and (nc.position_at(p, 11.0) as Vector3) == Vector3(2, 0, 0),
+			"and held at the ends of what is kept")
+	nc.free()
 
 
 # --- Bots at every difficulty --------------------------------------------------------------

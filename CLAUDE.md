@@ -33,8 +33,9 @@ status: `docs/ROADMAP.md`.
     `profile_store_test.gd` (`profile store test passed`) and `authority_test.gd`
     (`authority test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
-    passed`), `lan_sync_test.gd` (`lan sync test passed`) and `net_sync_unit_test.gd`
-    (`net sync unit test passed`), without `--fixed-fps`;
+    passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
+    (`net sync unit test passed`) and `lan_combat_test.gd` (`lan combat test passed`),
+    without `--fixed-fps`;
   - `--fixed-fps 60` makes them fast; measure time in frames, not with the real clock;
   - `npm test` in `server/` (CI still runs it while the folder is kept);
   - a successful web export.
@@ -50,8 +51,12 @@ status: `docs/ROADMAP.md`.
   browser and `network_manager.gd` refuses to start there. Never load the LAN scripts
   from code that runs in the browser before checking `NetworkManager.is_supported()`.
 - **LAN:** networking code lives only in `network_manager.gd`, `lan_discovery.gd`,
-  `lan_lobby.gd`, `lan_menu.gd`, `net_match.gd` and `net_puppet.gd` (the authority test
-  checks this). In a match the host simulates every player from validated commands
+  `lan_lobby.gd`, `lan_menu.gd`, `net_match.gd`, `net_puppet.gd` and `net_combat.gd` (the
+  authority test checks this). Combat: clients never send shots, targets or hits, only
+  the trigger in their commands; the host's weapon fires and the host's authority
+  decides hits, damage, deaths and scores, then tells clients with numbered reliable
+  events (visual shots unreliable). Lag compensation rewinds hitboxes only, at most
+  250 ms, never past what the host sent. Don't change weapon balance for networking. In a match the host simulates every player from validated commands
   (identity = the connection's peer id, never a value in a message); clients only
   predict their own player and show the rest. Keep one movement function,
   `player.gd` `step_movement()`, for local play, the host and client replays. Frequent

@@ -84,7 +84,9 @@ func _ready() -> void:
 	var arsenal = player.arsenal
 	arsenal.loadout_changed.connect(_sync_models)
 	arsenal.equipped.connect(_on_equipped)
-	arsenal.reload_started.connect(func(_seconds: float) -> void: Sfx.play(self, "reload", -4.0))
+	arsenal.reload_started.connect(func(_seconds: float) -> void:
+		if player.local:
+			Sfx.play(self, "reload", -4.0))
 	_sync_models()
 	_on_equipped(arsenal.current)
 
@@ -228,7 +230,7 @@ func _physics_process(delta: float) -> void:
 	var s := stats()
 	if _cycle_sound_left > 0.0:
 		_cycle_sound_left -= delta
-		if _cycle_sound_left <= 0.0:
+		if _cycle_sound_left <= 0.0 and player.local:
 			Sfx.play(self, "bolt" if weapon_id() == "sniper" else "pump", -6.0)
 	_since_shot += delta
 	_bloom = move_toward(_bloom, 0.0, float(s.spread_recover) * delta)
@@ -242,7 +244,8 @@ func _physics_process(delta: float) -> void:
 			if player.arsenal.fire_blocker() == "":
 				_fire()
 		elif pulled and not is_reloading():
-			Sfx.play(self, "dry", -6.0)
+			if player.local:
+				Sfx.play(self, "dry", -6.0)
 			reload()
 	_trigger_was = trigger_held
 
@@ -271,6 +274,12 @@ func _fire() -> void:
 	if id in ["shotgun", "sniper"]:
 		_cycle_sound_left = 0.35  # pump or work the bolt
 	_bloom = minf(_bloom + float(s.spread_per_shot), float(s.spread_max))
+	if not player.local:
+		# A LAN host firing for someone else: their own computer shows the kick, flash
+		# and sound (its view angles arrive with its commands); others see the shot
+		# from outside.
+		fired.emit()
+		return
 	var kick := lerpf(1.0, 0.65, _aim)
 	player.add_recoil(deg_to_rad(float(s.recoil_pitch) * kick), deg_to_rad(_rng.randf_range(-1.0, 1.0) * float(s.recoil_yaw) * kick))
 	_kick = 1.0
@@ -324,7 +333,8 @@ func _on_equipped(index: int) -> void:
 	var muzzle: Vector3 = model.get_meta("muzzle")
 	_flash.position = muzzle
 	_flash_light.position = muzzle
-	Sfx.play(self, "equip", -8.0)
+	if player.local:
+		Sfx.play(self, "equip", -8.0)
 
 
 func _process(delta: float) -> void:

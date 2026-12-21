@@ -19,6 +19,7 @@ const Arsenal := preload("res://scripts/arsenal.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
+const Effects := preload("res://scripts/effects.gd")
 const Stairs := preload("res://scripts/stairs.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
@@ -62,6 +63,8 @@ var local := true
 var player_name := "You"
 ## LAN host: moved only by net_match.gd, one step per command from its owner.
 var net_driven := false
+## When it last (re)spawned (msec), for spawn protection in LAN matches.
+var spawned_at := 0
 ## The third-person body (players that aren't `local`).
 var body: BotModel
 ## False while the game is paused or waiting for the click that captures the mouse.
@@ -313,6 +316,47 @@ func step_movement(delta: float, presentation := true) -> void:
 		_footsteps(delta)
 	if global_position.y < KILL_HEIGHT and presentation:
 		respawn()
+
+
+## Shows a shot from outside (a LAN host's copy of someone else's player): tracer,
+## muzzle flash and the gunshot where it happened. This computer's own player shows
+## its shots through the first-person weapon instead.
+func present_shot(ends: Array) -> void:
+	if local or body == null:
+		return
+	var fx_parent := get_parent()
+	var muzzle_pos: Vector3 = body.muzzle.global_position
+	if not ends.is_empty():
+		Effects.tracer(fx_parent, muzzle_pos, ends[0])
+	Effects.flash(fx_parent, muzzle_pos)
+	Sfx.play_3d(fx_parent, String(arsenal.stats().sound), muzzle_pos, -1.0)
+
+
+## LAN client: the host changed this computer's player's health (net_combat.gd).
+## Only the host decides; this shows it: the HUD's hurt flash and damage direction.
+func net_set_health(new_health: int, amount: int, from: Vector3, attacker: Node) -> void:
+	health = clampi(new_health, 0, max_health)
+	if amount > 0:
+		damaged.emit(amount, from, attacker)
+
+
+## LAN client: the host says this computer's player died.
+func net_die(killer: Node, headshot: bool) -> void:
+	if alive:
+		health = 0
+		_die(killer, headshot)
+
+
+## LAN client: the host brought this computer's player back.
+func net_respawn(xform: Transform3D) -> void:
+	auth_respawn(xform)
+	arsenal.refill()
+	spawned_at = Time.get_ticks_msec()
+
+
+## The hitbox areas (the host moves them back in time for lag compensation).
+func hitbox_areas() -> Array:
+	return [_body_box, _head_box]
 
 
 ## Movement state a LAN client corrects to: {pos, vel, crouch}.

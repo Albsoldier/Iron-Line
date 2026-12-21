@@ -251,7 +251,7 @@ func _build_end_panel(root: Control) -> void:
 
 func _score_grid(parent: Control) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -259,13 +259,13 @@ func _score_grid(parent: Control) -> GridContainer:
 	return grid
 
 
-## Fills a score grid: name, team, kills, deaths; the player's row highlighted.
+## Fills a score grid: name, team, kills, deaths, score; the player's row highlighted.
 func _fill_score_grid(grid: GridContainer, rows: Array) -> void:
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
 	var team_mode: bool = skirmish != null and skirmish.is_team_mode()
-	for h in ["Soldier", "Team" if team_mode else "", "Kills", "Deaths"]:
+	for h in ["Soldier", "Team" if team_mode else "", "Kills", "Deaths", "Score"]:
 		var l := _label(grid, 15, HORIZONTAL_ALIGNMENT_LEFT)
 		l.text = h
 		l.modulate = Color(0.75, 0.73, 0.65)
@@ -273,7 +273,8 @@ func _fill_score_grid(grid: GridContainer, rows: Array) -> void:
 		var color := Color(1.0, 0.85, 0.4) if r.is_player else INK
 		if team_mode and not r.is_player:
 			color = Color(0.6, 0.85, 0.55) if int(r.team) == int(player.team) else Color(0.95, 0.55, 0.45)
-		var cells := [String(r.name), skirmish.team_name(int(r.team)) if team_mode else "", str(r.kills), str(r.deaths)]
+		var cells := [String(r.name), skirmish.team_name(int(r.team)) if team_mode else "", str(r.kills), str(r.deaths),
+				str(r.get("score", int(r.kills) * 100))]
 		for c in cells:
 			var l := _label(grid, 17, HORIZONTAL_ALIGNMENT_LEFT)
 			l.text = c
@@ -582,6 +583,9 @@ func _process(delta: float) -> void:
 			if _scoreboard_refresh <= 0.0:
 				_scoreboard_refresh = 0.25
 				_scoreboard_title.text = MatchSettings.describe(skirmish.settings)
+				if int(skirmish.settings.time_limit) > 0 and not skirmish.over:
+					var left := ceili(maxf(skirmish.time_left, 0.0))
+					_scoreboard_title.text += "   ·   %d:%02d left" % [left / 60, left % 60]
 				_fill_score_grid(_scoreboard_grid, skirmish.scoreboard())
 		else:
 			_scoreboard_refresh = 0.0

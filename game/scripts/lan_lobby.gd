@@ -13,6 +13,7 @@ extends Node
 
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 ## The lobby changed: players, settings, or lobby/in-match.
 signal changed
@@ -25,7 +26,7 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 1
+const PROTOCOL := 2  # 2: players bring their main weapon (Phase 5)
 ## The maps a match can be played on (arena_level.gd is the Compound).
 const MAPS := {"compound": "Compound"}
 const NAME_MAX := 16
@@ -50,6 +51,13 @@ var last_match_config := {}
 var refused_requests := 0
 
 var _my_name := ""
+var _my_primary := "rifle"
+
+
+## A main weapon a player may bring: one of the game's primaries, else the rifle.
+## (Unlocks are each computer's own progression: the menu only offers unlocked ones.)
+static func clean_primary(id) -> String:
+	return String(id) if id is String and String(id) in WeaponData.PRIMARIES else "rifle"
 var _pending := {}  # host: peer id -> seconds left to say hello
 
 
@@ -190,7 +198,8 @@ func reset() -> void:
 
 # --- Host ---------------------------------------------------------------------------
 
-func open_as_host(player_name: String, start_settings: Dictionary) -> void:
+func open_as_host(player_name: String, start_settings: Dictionary, primary := "rifle") -> void:
+	_my_primary = clean_primary(primary)
 	_my_name = clean_name(player_name)
 	if _my_name.is_empty():
 		_my_name = "Host"
@@ -199,7 +208,7 @@ func open_as_host(player_name: String, start_settings: Dictionary) -> void:
 	refused_requests = 0
 	lobby = {"host_name": _my_name, "state": "lobby", "settings": v.settings if v.ok else default_settings(),
 			"max_players": network.max_players, "version": game_version(),
-			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true}]}
+			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true, "primary": _my_primary}]}
 	joined = true
 	changed.emit()
 
@@ -349,7 +358,8 @@ func _say(text: String) -> void:
 
 # --- Client -------------------------------------------------------------------------
 
-func prepare_as_client(player_name: String) -> void:
+func prepare_as_client(player_name: String, primary := "rifle") -> void:
+	_my_primary = clean_primary(primary)
 	_my_name = clean_name(player_name)
 	if _my_name.is_empty():
 		_my_name = "Player"
@@ -359,7 +369,8 @@ func prepare_as_client(player_name: String) -> void:
 
 
 func send_hello() -> void:
-	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name})
+	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name,
+			"primary": _my_primary})
 
 
 ## Asks the host to change settings: the host refuses (only it may), and says so.
@@ -406,7 +417,8 @@ func _hello(info) -> void:
 		player_name = "Player"
 	player_name = _unique_name(player_name)
 	_pending.erase(id)
-	players().append({"id": id, "name": player_name, "team": 0, "host": false})
+	players().append({"id": id, "name": player_name, "team": 0, "host": false,
+			"primary": clean_primary(info.get("primary"))})
 	_assign_teams()
 	_broadcast()
 	_say("%s joined." % player_name)
