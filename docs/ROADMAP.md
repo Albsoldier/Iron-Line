@@ -244,7 +244,13 @@ Windows PCs.
 
 ### Phase 5 — Multiplayer combat
 
-Status: next (needs approval)
+Status: **built, awaiting review** (branch `claude/phase-5-multiplayer-combat`). Built:
+`net_combat.gd`, `net_match_view.gd`; the trigger, grenades and view time in the
+commands; host-run weapons, hit registration, damage, deaths, respawns with spawn
+protection, grenades and rockets, scores, the clock and the result; bounded lag
+compensation; each player's own main weapon. Tests: `lan_combat_test.gd` (host plus
+three client processes, three matches) and new checks in `authority_test.gd`. Not
+tested: two real Windows PCs.
 
 **Objectives**
 
@@ -275,7 +281,7 @@ Status: next (needs approval)
 
 ### Phase 6 — Multiplayer bot integration
 
-Status: planned
+Status: next (needs approval)
 
 **Objectives**
 

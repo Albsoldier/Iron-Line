@@ -292,12 +292,20 @@ func _physics_process(delta: float) -> void:
 			authority.respawn(s, pick_spawn(s.team))
 
 
-## Rows for the scoreboard, best first: {name, team, kills, deaths, is_player, is_human}.
+## A soldier's score: 100 a kill, 50 more for a headshot kill.
+static func score_of(kills: int, headshots: int) -> int:
+	return kills * 100 + headshots * 50
+
+
+## Rows for the scoreboard, best first: {name, team, kills, deaths, headshots, score,
+## is_player, is_human}.
 func scoreboard() -> Array:
 	var rows := []
 	for s in soldiers:
 		rows.append({"name": s.display_name(), "team": s.team, "kills": int(stats[s].kills),
-				"deaths": int(stats[s].deaths), "is_player": s == player, "is_human": s in humans})
+				"deaths": int(stats[s].deaths), "headshots": int(stats[s].headshots),
+				"score": score_of(int(stats[s].kills), int(stats[s].headshots)),
+				"is_player": s == player, "is_human": s in humans, "soldier": s})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.kills != b.kills:
 			return a.kills > b.kills

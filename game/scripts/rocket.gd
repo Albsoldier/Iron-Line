@@ -14,6 +14,8 @@ var radius := 5.0
 var damage := 125.0
 var exclude: Array = []
 var exploded := false
+## A LAN client's copy: it only shows the flight; the host's rocket explodes.
+var visual_only := false
 var _age := 0.0
 
 
@@ -90,5 +92,9 @@ func _physics_process(delta: float) -> void:
 
 func _explode(at: Vector3) -> void:
 	exploded = true
+	if visual_only:
+		global_position = at
+		visible = false  # the host's explosion arrives as an event
+		return
 	load(EXPLOSIVES_PATH).explode(get_parent(), at, radius, damage, shooter, 0.6)
 	queue_free()

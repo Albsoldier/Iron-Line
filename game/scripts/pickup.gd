@@ -81,6 +81,13 @@ func try_take(body: Node) -> bool:
 	return true
 
 
+## LAN client: the host says whether the weapon is there (a client never decides).
+func net_set_available(is_available: bool) -> void:
+	available = is_available
+	_display.visible = is_available
+	_respawn_left = INF if not is_available else 0.0
+
+
 func _physics_process(delta: float) -> void:
 	if not available:
 		_respawn_left -= delta
