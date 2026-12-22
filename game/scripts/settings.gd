@@ -26,6 +26,11 @@ static var gamepad_sensitivity := 3.2
 ## at the sides, not less at the top ("Hor+").
 static var fov := 90.0
 static var invert_y := false
+## Graphics quality: "low", "medium", "high" or (Windows) "ultra" (graphics.gd). "" until chosen: the
+## default then depends on the platform (Graphics.default_quality()).
+static var graphics_quality := ""
+## The look of the Compound arena: "upgraded" (Phase 9) or "classic" (the original).
+static var environment_style := "upgraded"
 static var volume := 0.8
 ## Last chosen bot difficulty (see bot_skill.gd).
 static var difficulty := "normal"
@@ -51,6 +56,14 @@ static func load_settings(path := "") -> void:
 		gamepad_sensitivity = clampf(float(cfg.get_value("input", "gamepad_sensitivity", gamepad_sensitivity)), 0.5, 10.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", invert_y))
 		fov = clampf(float(cfg.get_value("video", "fov", fov)), FOV_MIN, FOV_MAX)
+		# (Added in Phase 9: older files simply don't have them, and older versions of
+		# the game ignore them.)
+		var q := String(cfg.get_value("video", "quality", graphics_quality))
+		if q in ["low", "medium", "high", "ultra"]:
+			graphics_quality = q
+		var style := String(cfg.get_value("video", "environment", environment_style))
+		if style in ["upgraded", "classic"]:
+			environment_style = style
 		volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
 		var level := String(cfg.get_value("game", "difficulty", difficulty))
 		if level in ["easy", "normal", "hard", "nightmare"]:
@@ -78,6 +91,9 @@ static func save_settings(path := "") -> void:
 	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
 	cfg.set_value("video", "fov", fov)
+	if graphics_quality != "":
+		cfg.set_value("video", "quality", graphics_quality)
+	cfg.set_value("video", "environment", environment_style)
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("game", "difficulty", difficulty)
 	cfg.set_value("game", "match", match_settings)

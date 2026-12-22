@@ -9,6 +9,8 @@ extends Node3D
 
 const LevelKit := preload("res://scripts/level_kit.gd")
 const Pickup := preload("res://scripts/pickup.gd")
+const EnvironmentKit := preload("res://scripts/environment_kit.gd")
+const Graphics := preload("res://scripts/graphics.gd")
 
 const HALF := 30.0
 
@@ -50,6 +52,47 @@ func _ready() -> void:
 	launcher_pickup.weapon_id = "launcher"
 	launcher_pickup.position = Vector3(0, 0, 0)
 	add_child(launcher_pickup)
+	apply_environment()
+
+
+## Phase 9: the look (upgraded or classic materials, and the visual-only dressing) for
+## the current graphics settings. Called again when they change. It never adds or
+## changes a collider: the layout, navigation and spawns stay as built above.
+func apply_environment() -> void:
+	# Until the upgraded assets are loaded (seconds, on a cold start), the original look:
+	# the level itself is ready at once, and the look follows (_process).
+	var pending := Graphics.style() == "upgraded" and not EnvironmentKit.assets_ready()
+	EnvironmentKit.apply_style(self, func(kind: String) -> Material: return LevelKit.mat(kind), pending)
+	var spawns: Array = []
+	for side in team_spawns:
+		spawns.append_array(side)
+	EnvironmentKit.dress_compound(self, blocker_boxes(), spawns, pending)
+	environment_pending = pending
+	set_process(pending)
+
+
+## The upgraded look is waiting for its assets.
+var environment_pending := false
+
+
+func _process(_delta: float) -> void:
+	if environment_pending and EnvironmentKit.assets_ready():
+		apply_environment()
+
+
+## Every collider's bounds (world), except the ground: where nothing is drawn on the
+## ground.
+func blocker_boxes() -> Array:
+	var out := []
+	for cs: CollisionShape3D in nav_region.find_children("*", "CollisionShape3D", true, false):
+		var box := cs.shape as BoxShape3D
+		if box == null:
+			continue
+		var b := cs.global_transform * AABB(-box.size * 0.5, box.size)
+		if b.size.x > 60.0 or b.end.y < 0.05:
+			continue  # the ground block
+		out.append(b)
+	return out
 
 
 func _build() -> void:

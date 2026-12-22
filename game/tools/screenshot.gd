@@ -10,6 +10,7 @@ var _dir := ""
 
 
 func _initialize() -> void:
+	load("res://scripts/environment_kit.gd").synchronous = true  # the full look, at once
 	# Use a separate settings file: never touch the player's own settings.
 	Settings.file = "user://test_screenshot_settings.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.file))

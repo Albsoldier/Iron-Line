@@ -28,6 +28,9 @@ const CombatPresenter := preload("res://scripts/combat_presenter.gd")
 const LocalInput := preload("res://scripts/local_input.gd")
 const NetMatch := preload("res://scripts/net_match.gd")
 const NetCombat := preload("res://scripts/net_combat.gd")
+const Graphics := preload("res://scripts/graphics.gd")
+const EnvironmentKit := preload("res://scripts/environment_kit.gd")
+const Benchmark := preload("res://scripts/benchmark.gd")
 const LAN_NOTE := "LAN match: bots are run by the host."
 ## LAN: after a respawn, other players can't hurt you for this long (seconds).
 const LAN_SPAWN_PROTECTION := 1.0
@@ -39,6 +42,9 @@ var difficulty := "normal"
 ## The arena match's settings (match_settings.gd).
 var match_settings: Dictionary = MatchSettings.defaults()
 var level: Node3D
+## The world's environment and sun (graphics.gd adjusts them).
+var environment: Environment
+var sun: DirectionalLight3D
 ## Decides all combat (game_authority.gd); rebuilt with each mode.
 var authority: GameAuthority
 var presenter: CombatPresenter
@@ -91,6 +97,11 @@ func _ready() -> void:
 	hud.name = "Hud"
 	hud.main = self
 	add_child(hud)
+	EnvironmentKit.preload_assets()
+	if Benchmark.requested():
+		var bench := Benchmark.new()  # `-- --iron-line-benchmark`: measure, report, quit
+		bench.main = self
+		add_child(bench)
 	load_mode("range")
 	_set_state("start")
 
@@ -462,8 +473,9 @@ func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
+	environment = env
 
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(35.0), 0.0)
 	sun.light_energy = 0.95
 	sun.light_color = Color(1.0, 0.96, 0.88)
@@ -472,6 +484,21 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 70.0
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	apply_graphics()
+
+
+## Phase 9: graphics quality and the Compound's look (graphics.gd), applied now: the
+## window (MSAA, shadow map), the sun's shadows, sky and atmosphere, shared
+## materials, and the arena's dressing if it is loaded.
+func apply_graphics() -> void:
+	if sun == null:
+		return
+	Graphics.apply_viewport(get_viewport())
+	Graphics.apply_sun_shadows(sun)
+	Graphics.apply_atmosphere(environment, sun)
+	EnvironmentKit.apply_quality()
+	if level != null and is_instance_valid(level) and level.has_method("apply_environment"):
+		level.apply_environment()
 
 
 func start_playing() -> void:

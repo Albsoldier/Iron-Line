@@ -56,6 +56,16 @@ func _cpu_seconds() -> float:
 	return (int(fields[11]) + int(fields[12])) / 100.0  # utime + stime, in clock ticks
 
 
+## `--clients-environment=classic` runs the clients with the classic look (so the
+## host's own cost can be measured on one machine, without the clients loading the
+## high-detail assets at the same time).
+func _client_args() -> Array:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--clients-environment="):
+			return ["--iron-line-environment=" + a.get_slice("=", 1)]
+	return []
+
+
 func _run() -> void:
 	print("configuration                                | host CPU | physics ms/frame | bot AI ms/s | snapshots/s per client | KB/s per client | client delay | client p95 m/s")
 	var port := PORT
@@ -84,7 +94,7 @@ func _bench(cfg: Dictionary, port: int) -> void:
 	for i in int(cfg.clients):
 		_pids.append(OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
 				"--script", "res://tools/lan_sync_client.gd", "--", "--iron-line-port=%d" % port,
-				"--iron-line-discovery-port=%d" % (port + 1), "--name=P%d" % i]))
+				"--iron-line-discovery-port=%d" % (port + 1), "--name=P%d" % i] + _client_args()))
 	var lobby = main.network.lobby
 	await _until(func() -> bool: return lobby.players().size() == int(cfg.clients) + 1, 60.0)
 	_ids.clear()

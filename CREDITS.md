@@ -88,3 +88,44 @@ and the remaining blocks are made in code.
   engine's MIT licence requires, and this file as `CREDITS.md`.
 - `game/icon.ico` and `launcher/icon.ico` are made from `game/icon.svg` (Iron Line's
   own icon).
+
+## The upgraded Compound (Phase 9): Poly Haven, CC0
+
+All from [Poly Haven](https://polyhaven.com), released under **CC0 1.0** (public
+domain): free for any use, no attribution required. Credited anyway, with each
+asset's authors as Poly Haven lists them. Downloaded on 2026-12-21.
+
+Textures (`game/textures/env_hq/`: Windows, 2K, the first two at 4K, with ARM maps;
+`game/textures/env/`: browser, 1K and smaller, with roughness maps). Re-encoded as
+JPEG; nothing else changed.
+
+| Texture | Authors | Used for |
+|---|---|---|
+| [Dry Ground 01](https://polyhaven.com/a/dry_ground_01) | Rob Tuytel | ground (cracked earth); sandbag tint base |
+| [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | ground (paths, around the building) |
+| [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni | ground (grassy patches); sandbags |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | ground (stony patches); pebbles |
+| [Preconcrete Wall 001](https://polyhaven.com/a/preconcrete_wall_001) | Dimitrios Savva, Rico Cilliers | the perimeter wall |
+| [Concrete Wall 003](https://polyhaven.com/a/concrete_wall_003) | Dimitrios Savva, Rico Cilliers | the building, platforms, barriers |
+| [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron) | Jenelle van Heerden, Dimitrios Savva | shipping containers (tinted) |
+| [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | platform parapets |
+
+Models (`game/models/nature_hq/`: Windows, Poly Haven's full-detail models with 2K
+textures; `game/models/nature/`: browser and distant copies, simplified with
+glTF-Transform (MIT) to about 900 to 1,600 triangles with 512 px textures). For the
+bush, Poly Haven's separate alpha map was merged into the colour texture (PNG) and
+its leaves set to alpha masking; the quiver tree 01's solid leaves were made opaque.
+
+| Model | Authors |
+|---|---|
+| [Quiver Tree 01](https://polyhaven.com/a/quiver_tree_01) | James Ray Cock, Dario Barresi, Rico Cilliers |
+| [Quiver Tree 02](https://polyhaven.com/a/quiver_tree_02) | Dario Barresi, Rico Cilliers |
+| [Dead Quiver Trunk](https://polyhaven.com/a/dead_quiver_trunk) | James Ray Cock, Dario Barresi, Rico Cilliers |
+| [Wild Rooibos Bush](https://polyhaven.com/a/wild_rooibos_bush) | James Ray Cock, Jenelle van Heerden |
+| [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02) | Greg Zaal, Rico Cilliers |
+| [Namaqualand Boulder 04](https://polyhaven.com/a/namaqualand_boulder_04) | Jenelle van Heerden |
+| [Rock 07](https://polyhaven.com/a/rock_07) | Jenelle van Heerden |
+
+Made in code (Phase 9): the terrain blend shader (`game/shaders/terrain.gdshader`),
+the grass tufts and their shader (`game/shaders/grass.gdshader`), the pebbles, and the
+land and hills outside the walls (`game/scripts/environment_kit.gd`).

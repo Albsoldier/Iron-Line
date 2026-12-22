@@ -383,6 +383,21 @@ an update server.
 
 - A Windows release that strangers on one LAN can install, host, find, join and finish matches with, with no internet.
 
+### Phase 9 — Environment graphics and realism
+
+Status: **built, awaiting review** (branch `claude/phase-9-environment-upgrade`).
+Windows is the primary platform, the browser secondary. Built:
+- the upgraded Compound: PBR materials, a blended terrain, grass, pebbles, hills,
+  Poly Haven trees, bushes and boulders;
+- Windows high-detail assets (2K/4K textures, full-detail models with distance
+  switching) and browser copies, kept apart by the export filters;
+- Low/Medium/High (+ Ultra on Windows);
+- a Classic switch, a built-in benchmark, and `environment_test.gd`.
+
+Layout, collision, navigation and gameplay are unchanged. Details:
+[PHASE_9_ENVIRONMENT_UPGRADE.md](PHASE_9_ENVIRONMENT_UPGRADE.md). **Not done:**
+measurements on real GPUs (needs the benchmark on a Windows PC).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

@@ -24,6 +24,10 @@ status: `docs/ROADMAP.md`.
 | `tools/build_windows.sh`, `tools/build_launcher_windows.sh` | Windows builds of the game and launcher, version-stamped (`tools/set_exe_resources.cjs`) |
 | `tools/package_windows.sh`, `tools/release_check.py`, `tools/godot_licenses.gd` | the portable release package, manifest and checksums; release content checks; Godot's licence texts |
 | `release/` | the player guides shipped in the package (`{VERSION}` is filled in) |
+| `game/scripts/graphics.gd`, `environment_kit.gd`, `benchmark.gd`, `game/shaders/` | Phase 9: graphics quality and platform asset sets, the upgraded Compound (materials, terrain, visual-only dressing), the built-in benchmark |
+| `game/textures/env_hq/`, `game/models/nature_hq/` | **Windows-only** high-detail assets (2K/4K PBR, full-detail Poly Haven models); excluded from the Web export |
+| `game/textures/env/`, `game/models/nature/` | the browser's optimised assets (and Windows' distant copies of the models) |
+| `docs/PHASE_9_ENVIRONMENT_UPGRADE.md` | Phase 9: platforms, assets, settings, measurements |
 | `docs/PHASE_8_WINDOWS_RELEASE.md` | the Windows release: package, launcher, installing, updating, LAN testing on real PCs, measurements |
 
 ## Development
@@ -36,7 +40,8 @@ status: `docs/ROADMAP.md`.
     and `weapons_test.gd` (`weapons test passed`);
   - the same for `progress_test.gd` (`progress test passed`),
     `profile_store_test.gd` (`profile store test passed`), `authority_test.gd`
-    (`authority test passed`) and `results_test.gd` (`results test passed`);
+    (`authority test passed`), `results_test.gd` (`results test passed`) and
+    `environment_test.gd` (`environment test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
@@ -94,6 +99,15 @@ status: `docs/ROADMAP.md`.
   `main.record_match()` → `profile.apply_match()`, which refuses a `match_id` already
   in the history. In LAN the host alone decides results and XP; clients never send them.
   See `docs/PHASE_7_MATCH_PROGRESSION.md`.
+- **Platforms and graphics:** Windows is the primary platform (best look, Low to
+  Ultra, high-detail assets); the browser is secondary (optimised assets, Low to
+  High). Don't reduce Windows quality for the browser's sake: give the browser its own
+  copy instead, and keep Windows-only assets out of the Web export
+  (`export_presets.cfg`; `environment_test.gd` checks it). Environment dressing must
+  never have collision, and the upgraded look must never change colliders, spawns or
+  the navigation mesh (`environment_test.gd`). A match must never wait for visual
+  assets (`EnvironmentKit.assets_ready()`): a stalled main thread can drop a LAN
+  connection.
 - **Windows release:** never publish, upload or sign anything without the owner's
   explicit approval. The launcher never touches player data (`%APPDATA%\IronLine`); it
   writes only `IronLine.exe`/`.pck` in the game folder and its own

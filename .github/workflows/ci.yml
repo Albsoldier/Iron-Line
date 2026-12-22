@@ -39,7 +39,7 @@ jobs:
   game:
     name: Smoke test and exports
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -160,6 +160,13 @@ jobs:
           timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/match_test.gd 2>&1 | tee match.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " match.log; then exit 1; fi
           grep -q "match test passed" match.log
+
+      - name: Environment test (the upgraded Compound plays exactly like the original)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/environment_test.gd 2>&1 | tee environment.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " environment.log; then exit 1; fi
+          grep -q "environment test passed" environment.log
 
       - name: Results test (XP, ranks, history, the results screen)
         run: |
