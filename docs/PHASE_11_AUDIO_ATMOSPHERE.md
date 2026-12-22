@@ -289,8 +289,17 @@ processed 14.1 snapshots/s instead of about 19.
   processes), and in 2 of 4 runs with sound.
 - So the test is sensitive to CPU contention, and the audio isn't what makes it fail.
 
+**Headless processes play no sound.**
+- A headless process has no audio output, so nobody can hear it.
+- On CI, `lan_sync` failed in both runs of this PR, never on `main`: a client process
+  stalled for about a second. That test runs four game processes at once, and with
+  Phase 11 each of them mixed sound nobody heard.
+- So the game plays nothing when headless. A player's game window always has sound.
+- `audio_test.gd` and `audio_bench.gd` turn sound on explicitly, so all the audio code
+  is still tested.
+
 **No-sound switch:** `--iron-line-no-sound`, or `IRON_LINE_NO_SOUND=1` in the
-environment, silences every sound, ambience included.
+environment, silences every sound, ambience included, in a normal game window too.
 
 **Run in parallel:** `lan_results` failed once when run beside other multi-process
 suites, and passed alone. `authority_test` hit its time limit once beside nine other

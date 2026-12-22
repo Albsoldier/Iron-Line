@@ -18,6 +18,7 @@ var main
 
 
 func _initialize() -> void:
+	Sfx.enabled = true  # (headless plays no sound unless asked: this test asks)
 	Settings.file = "user://test_audio_settings.cfg"
 	Profile.file = "user://test_audio_profile.json"
 	for f in [Settings.file, Profile.file]:
