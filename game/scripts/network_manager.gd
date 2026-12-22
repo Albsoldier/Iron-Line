@@ -39,6 +39,8 @@ const CONNECT_TIMEOUT := 6.0
 ## Measured in docs/PHASE_8_WINDOWS_RELEASE.md (tools/lan_net_bench.gd).
 const PEER_TIMEOUT_MIN_MS := 6000
 const PEER_TIMEOUT_MS := 10000
+## How often ENet re-measures the connection for its throttle (its default).
+const THROTTLE_INTERVAL_MS := 5000
 
 ## Ports and size: change them before hosting or joining. The command line can set
 ## the ports too: `-- --iron-line-port=7777 --iron-line-discovery-port=7778`.
@@ -268,10 +270,16 @@ func _process(delta: float) -> void:
 # --- Events ----------------------------------------------------------------------
 
 ## A LAN drops a dead peer after a few seconds instead of ENet's default 30.
+## And ENet's packet throttle is held at full: by default, when the measured round trip
+## jumps (a busy PC, busy Wi-Fi), ENet drops a share of unreliable packets, up to all of
+## them for a while. Here those are the snapshots and the movement commands, each
+## superseding the last, at about 25 KB/s a player: dropping them saves nothing on a LAN
+## and makes players jump or stall (it made lan_sync_test.gd fail on busy machines).
 func _short_timeout(id: int) -> void:
 	var p: Object = (_peer as Object).get_peer(id) if _peer != null else null
 	if p != null:
 		p.set_timeout(32, PEER_TIMEOUT_MIN_MS, PEER_TIMEOUT_MS)
+		p.throttle_configure(THROTTLE_INTERVAL_MS, 2, 0)  # (never slows down: deceleration 0)
 
 
 func _on_peer_connected(id: int) -> void:

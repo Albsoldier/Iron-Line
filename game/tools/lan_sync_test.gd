@@ -136,6 +136,7 @@ func _run() -> void:
 		return
 	for p in lobby.players():
 		_ids[String(p.name)] = int(p.id)
+	physics_frame.connect(_sample_throttle)
 	_check(lobby.set_settings({"team_size": 2, "time_limit": 300, "bots": "none"}) == "", "2v2, five minutes")
 	main.lan_menu.start()
 	_check(await _until(func() -> bool: return main.lan_match_running() and main.net_match != null, 10.0), "the host starts the match")
@@ -238,7 +239,12 @@ func _movement() -> void:
 	_check(other[0] < 0.25, "B sees A arrive there too (%.3f m, %.2f s)" % other)
 	var rb := await _report("B")
 	var w: Dictionary = rb.watch[_ids.A]
-	_check(float(w.p95) < PlayerScript.WALK_SPEED * 1.3 and int(w.frames) > 30,
+	# The host moves A one physics tick per command it gets. On a busy PC commands come
+	# bunched, so a snapshot (3 ticks at 60 ticks/s and 20 snapshots/s) can carry 4 ticks
+	# of walking: 4/3 of the speed. With the render clock's catch-up (up to +10%), even
+	# walking shows within 1.5 times walking speed. The jumps this check exists for were
+	# far beyond: 25 to 216 m/s when ENet throttled snapshots (network_manager.gd).
+	_check(float(w.p95) < PlayerScript.WALK_SPEED * 1.5 and int(w.frames) > 30,
 			"B sees A move smoothly: 95%% of frames within walking speed (95th percentile %.2f m/s, fastest %.2f m/s)" % [
 			float(w.p95), float(w.max_step)])
 	_check("Run" in w.anims and "Idle" in w.anims, "B sees A's walking and standing animations (%s)" % str(w.anims))
@@ -371,7 +377,24 @@ func _security() -> void:
 
 # --- Measurements -----------------------------------------------------------------------
 
+## The lowest ENet packet throttle seen on any of the host's connections (full is
+## ENetPacketPeer.PACKET_THROTTLE_SCALE: below it, ENet drops unreliable packets).
+var _min_throttle := ENetPacketPeer.PACKET_THROTTLE_SCALE
+
+
+func _sample_throttle() -> void:
+	var mp: MultiplayerPeer = main.multiplayer.multiplayer_peer
+	if not (mp is ENetMultiplayerPeer):
+		return
+	for id in _ids.values():
+		var ep: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(int(id)) if int(id) != 1 else null
+		if ep != null:
+			_min_throttle = mini(_min_throttle, int(ep.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
+
+
 func _measurements() -> void:
+	_check(_min_throttle == ENetPacketPeer.PACKET_THROTTLE_SCALE,
+			"ENet never throttles (drops) snapshots to a client (lowest throttle %d of %d)" % [_min_throttle, ENetPacketPeer.PACKET_THROTTLE_SCALE])
 	var hs: Dictionary = main.net_match.stats()
 	var cs: Dictionary = (await _report("B")).stats
 	print("  info host: %.1f snapshots/s to 3 clients, %.0f bytes/s (%.0f B/s per client), players %d" % [
