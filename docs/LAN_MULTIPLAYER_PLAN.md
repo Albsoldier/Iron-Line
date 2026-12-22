@@ -168,6 +168,15 @@ host simulates every player from their commands, and clients predict their own p
   5 to 60), unreliable-ordered on channel 2: each soldier's position, velocity, yaw,
   pitch, crouch, flags (on floor, sprinting, aiming, alive), weapon, reload and switch
   time left, slot, and the last command the host applied for that player.
+- **No ENet throttling:** every connection holds ENet's packet throttle at full
+  (`network_manager.gd`, `throttle_configure` with deceleration 0).
+  - By default, ENet drops a share of unreliable packets whenever the measured round
+    trip jumps, for example on a busy PC or busy Wi-Fi. For a while it can drop all of
+    them.
+  - Here that dropped snapshots and commands, with gaps of up to 1.5 s: other players
+    jumped at 25–216 m/s, and the host stopped moving a player. At about 25 KB/s per
+    player, nothing was gained.
+  - `lan_sync_test.gd` checks that the throttle never falls below full.
 - **Prediction and correction:** a client moves its player at once and keeps what it
   predicted after each command (180 commands of history). When a snapshot says where
   the host put it after command N and that's more than 5 cm away, the client takes the
