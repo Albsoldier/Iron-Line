@@ -42,12 +42,9 @@ static var skipped := 0
 static var active := 0
 static var peak_active := 0
 static var _active_kind := {}
-## False plays nothing, ambience included: a headless process (no audio output, nobody
-## to hear it; the LAN tests run four at once on small CI runners, where mixing sound
-## nobody hears cost them their timing), the --iron-line-no-sound launch option, or
-## IRON_LINE_NO_SOUND=1. Tests and benchmarks that measure sound set it to true.
-static var enabled: bool = not (DisplayServer.get_name() == "headless"
-		or "--iron-line-no-sound" in OS.get_cmdline_user_args()
+## False plays nothing, ambience included: the --iron-line-no-sound launch option or
+## IRON_LINE_NO_SOUND=1 (troubleshooting; the benchmarks compare with and without sound).
+static var enabled: bool = not ("--iron-line-no-sound" in OS.get_cmdline_user_args()
 		or OS.get_environment("IRON_LINE_NO_SOUND") == "1")
 
 
