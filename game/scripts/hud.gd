@@ -73,6 +73,7 @@ func bind(the_player, the_skirmish) -> void:
 
 
 func _ready() -> void:
+	get_tree().node_added.connect(_click_on_press)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_version = String(ProjectSettings.get_setting("application/config/version", ""))
@@ -368,10 +369,28 @@ func _build_pause_panel(root: Control) -> void:
 			Settings.gamepad_sensitivity, func(v: float) -> void: Settings.gamepad_sensitivity = v)
 	_slider(box, "Field of view", Settings.FOV_MIN, Settings.FOV_MAX, 1.0,
 			Settings.fov, func(v: float) -> void: Settings.fov = v)
-	_slider(box, "Volume", 0.0, 1.0, 0.05, Settings.volume,
-			func(v: float) -> void:
-				Settings.volume = v
-				Settings.apply_audio())
+	# Audio (Phase 11): a level per bus, mute, and the defaults back.
+	for row in [["Master volume", "volume"], ["Effects", "sfx_volume"], ["Ambience", "ambience_volume"], ["Interface", "ui_volume"]]:
+		var key: String = row[1]
+		audio_sliders[key] = _slider(box, row[0], 0.0, 1.0, 0.05, _audio_get(key), func(v: float) -> void:
+			_audio_set(key, v)
+			Settings.apply_audio())
+	var audio_row := HBoxContainer.new()
+	box.add_child(audio_row)
+	mute_box = CheckBox.new()
+	mute_box.text = "Mute"
+	mute_box.button_pressed = Settings.muted
+	mute_box.toggled.connect(func(on: bool) -> void:
+		Settings.muted = on
+		Settings.apply_audio())
+	audio_row.add_child(mute_box)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	audio_row.add_child(spacer)
+	var defaults := Button.new()
+	defaults.text = "Restore audio defaults"
+	defaults.pressed.connect(restore_audio_defaults)
+	audio_row.add_child(defaults)
 	var invert := CheckBox.new()
 	invert.text = "Invert look up/down"
 	invert.button_pressed = Settings.invert_y
@@ -408,6 +427,50 @@ func _build_pause_panel(root: Control) -> void:
 
 ## For tests: the graphics buttons, by label.
 var graphics_buttons := {}
+## The audio sliders (by settings key) and the mute box.
+var audio_sliders := {}
+var mute_box: CheckBox
+
+
+func restore_audio_defaults() -> void:
+	Settings.restore_audio_defaults()
+	for key in audio_sliders:
+		(audio_sliders[key] as HSlider).set_value_no_signal(_audio_get(key))
+		audio_sliders[key].value_changed.emit(_audio_get(key))  # (updates the number shown)
+	mute_box.set_pressed_no_signal(Settings.muted)
+	Settings.save_settings()
+
+
+static func _audio_get(key: String) -> float:
+	match key:
+		"sfx_volume":
+			return Settings.sfx_volume
+		"ambience_volume":
+			return Settings.ambience_volume
+		"ui_volume":
+			return Settings.ui_volume
+	return Settings.volume
+
+
+static func _audio_set(key: String, v: float) -> void:
+	match key:
+		"sfx_volume":
+			Settings.sfx_volume = v
+		"ambience_volume":
+			Settings.ambience_volume = v
+		"ui_volume":
+			Settings.ui_volume = v
+		_:
+			Settings.volume = v
+
+
+## Every button in the game clicks (UI bus), whenever it's made.
+func _click_on_press(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("clicks"):
+		n.set_meta("clicks", true)
+		(n as BaseButton).pressed.connect(func() -> void:
+			if is_inside_tree():
+				Sfx.ui(self, "ui_click"))
 
 
 func _graphics_changed() -> void:
@@ -437,7 +500,7 @@ func _choice_row(parent: Control, text: String, labels: Array, selected: int, on
 		graphics_buttons[labels[i]] = b
 
 
-func _slider(parent: Control, text: String, lo: float, hi: float, step: float, value: float, on_change: Callable) -> void:
+func _slider(parent: Control, text: String, lo: float, hi: float, step: float, value: float, on_change: Callable) -> HSlider:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
 	var name_label := Label.new()
@@ -460,6 +523,7 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, v
 	slider.value_changed.connect(func(v: float) -> void:
 		on_change.call(v)
 		value_label.text = str(snappedf(v, step)))
+	return slider
 
 
 ## state: "start" (main menu), "playing" or "paused".
@@ -502,7 +566,7 @@ func _on_hit(info: Dictionary) -> void:
 		_hit_kind = "headshot"
 	else:
 		_hit_kind = "hit"
-	Sfx.play(self, _hit_kind, -6.0, 0.0)
+	Sfx.ui(self, _hit_kind, -6.0)
 
 
 func _on_damaged(_amount: int, from: Vector3, _attacker) -> void:

@@ -31,6 +31,8 @@ const NetCombat := preload("res://scripts/net_combat.gd")
 const Graphics := preload("res://scripts/graphics.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
 const Benchmark := preload("res://scripts/benchmark.gd")
+const Ambience := preload("res://scripts/ambience.gd")
+const Sfx := preload("res://scripts/sfx.gd")
 const LAN_NOTE := "LAN match: bots are run by the host."
 ## LAN: after a respawn, other players can't hurt you for this long (seconds).
 const LAN_SPAWN_PROTECTION := 1.0
@@ -86,6 +88,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Settings.load_settings()
 	Settings.ensure_input_map()
+	Sfx.load_all()  # (about 25 ms, once: no loading in the middle of a fight)
 	match_settings = MatchSettings.sanitize(Settings.match_settings)
 	match_settings.player_plays = true
 	if Settings.match_settings.is_empty():
@@ -137,6 +140,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	level.name = "Level"
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
+	level.add_child(Ambience.new(mode == "arena"))  # wind, room tone, the generator (Phase 11)
 
 	presenter = CombatPresenter.new()
 	presenter.name = "Presenter"
@@ -192,6 +196,8 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 			net_combat.bind_skirmish(skirmish)  # first, so clients hear the result before teardown
 		skirmish.match_over.connect(_on_match_over)
 	hud.bind(player, lan_view if lan_role == "client" else skirmish)
+	if mode == "arena":
+		Sfx.ui(hud, "notify_start")
 	_set_state("playing" if playing else "start")
 
 

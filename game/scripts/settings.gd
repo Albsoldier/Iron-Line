@@ -31,7 +31,15 @@ static var invert_y := false
 static var graphics_quality := ""
 ## The look of the Compound arena: "upgraded" (Phase 9) or "classic" (the original).
 static var environment_style := "upgraded"
+## Master volume (0 to 1; the [audio] volume key, as before Phase 11).
 static var volume := 0.8
+## Phase 11: per-bus volumes and mute (audio.gd). Older settings files don't have them
+## and get these defaults; older versions of the game ignore them.
+static var sfx_volume := 1.0
+static var ambience_volume := 0.7
+static var ui_volume := 0.8
+static var muted := false
+const AUDIO_DEFAULTS := {"volume": 0.8, "sfx_volume": 1.0, "ambience_volume": 0.7, "ui_volume": 0.8, "muted": false}
 ## Last chosen bot difficulty (see bot_skill.gd).
 static var difficulty := "normal"
 ## Last match settings (see match_settings.gd); checked again when used.
@@ -65,6 +73,10 @@ static func load_settings(path := "") -> void:
 		if style in ["upgraded", "classic"]:
 			environment_style = style
 		volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+		ambience_volume = clampf(float(cfg.get_value("audio", "ambience", ambience_volume)), 0.0, 1.0)
+		ui_volume = clampf(float(cfg.get_value("audio", "ui", ui_volume)), 0.0, 1.0)
+		muted = bool(cfg.get_value("audio", "muted", muted))
 		var level := String(cfg.get_value("game", "difficulty", difficulty))
 		if level in ["easy", "normal", "hard", "nightmare"]:
 			difficulty = level
@@ -95,6 +107,10 @@ static func save_settings(path := "") -> void:
 		cfg.set_value("video", "quality", graphics_quality)
 	cfg.set_value("video", "environment", environment_style)
 	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("audio", "sfx", sfx_volume)
+	cfg.set_value("audio", "ambience", ambience_volume)
+	cfg.set_value("audio", "ui", ui_volume)
+	cfg.set_value("audio", "muted", muted)
 	cfg.set_value("game", "difficulty", difficulty)
 	cfg.set_value("game", "match", match_settings)
 	SafeFile.write_text(path, cfg.encode_to_text(), func(t: String) -> bool: return _is_config_text(t))
@@ -111,6 +127,7 @@ static func to_dict() -> Dictionary:
 	return {
 		"mouse_sensitivity": mouse_sensitivity, "gamepad_sensitivity": gamepad_sensitivity,
 		"fov": fov, "invert_y": invert_y, "volume": volume, "difficulty": difficulty,
+		"sfx_volume": sfx_volume, "ambience_volume": ambience_volume, "ui_volume": ui_volume, "muted": muted,
 		"match": match_settings,
 	}
 
@@ -122,6 +139,10 @@ static func from_dict(d: Dictionary) -> void:
 	fov = clampf(float(d.get("fov", fov)), FOV_MIN, FOV_MAX)
 	invert_y = bool(d.get("invert_y", invert_y))
 	volume = clampf(float(d.get("volume", volume)), 0.0, 1.0)
+	sfx_volume = clampf(float(d.get("sfx_volume", sfx_volume)), 0.0, 1.0)
+	ambience_volume = clampf(float(d.get("ambience_volume", ambience_volume)), 0.0, 1.0)
+	ui_volume = clampf(float(d.get("ui_volume", ui_volume)), 0.0, 1.0)
+	muted = bool(d.get("muted", muted))
 	var level := String(d.get("difficulty", difficulty))
 	if level in ["easy", "normal", "hard", "nightmare"]:
 		difficulty = level
@@ -135,7 +156,17 @@ static func vertical_fov(horizontal: float) -> float:
 
 
 static func apply_audio() -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	load("res://scripts/audio.gd").apply_volumes(volume, sfx_volume, ambience_volume, ui_volume, muted)
+
+
+## The audio settings back to their defaults (and applied).
+static func restore_audio_defaults() -> void:
+	volume = AUDIO_DEFAULTS.volume
+	sfx_volume = AUDIO_DEFAULTS.sfx_volume
+	ambience_volume = AUDIO_DEFAULTS.ambience_volume
+	ui_volume = AUDIO_DEFAULTS.ui_volume
+	muted = AUDIO_DEFAULTS.muted
+	apply_audio()
 
 
 ## Registers every action the game uses. Bound to physical keys, so WASD stays in the

@@ -105,6 +105,36 @@ func _run() -> void:
 	var odd := NetMatch.decode(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 0, 0, 0, 0, 0, 0, 0, 0]), 0)
 	_check(odd.weapon_id == "rifle", "an unknown weapon falls back to the rifle")
 
+	# Footsteps from the replicated movement (Phase 11): walking makes steps, crouching or
+	# being in the air makes none.
+	var w := NetPuppet.new()
+	w.setup(9, "Cy", 0, Transform3D.IDENTITY, "rifle")
+	root.add_child(w)
+	await process_frame
+	for i in 60:
+		w.push(_snap(i * 0.05, i * 0.25))
+	for i in 50:
+		w.render(i * 0.05, 0.05)
+	var walking := w.steps_played
+	w.snapshots.clear()
+	w.steps_played = 0
+	for i in 60:
+		var c := _snap(3.0 + i * 0.05, i * 0.25)
+		c.crouch = 1.0
+		w.push(c)
+	for i in 50:
+		w.render(3.0 + i * 0.05, 0.05)
+	var crouched := w.steps_played
+	w.snapshots.clear()
+	for i in 60:
+		var j := _snap(6.0 + i * 0.05, i * 0.25)
+		j.on_floor = false
+		w.push(j)
+	for i in 50:
+		w.render(6.0 + i * 0.05, 0.05)
+	_check(walking >= 4 and crouched == 0 and w.steps_played == 0,
+			"a remote player's footsteps: %d walking 12 m, none crouched or in the air" % walking)
+
 	print("")
 	if _failed:
 		print("NET SYNC UNIT TEST FAILED")

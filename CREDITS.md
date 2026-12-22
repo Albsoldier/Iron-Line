@@ -56,21 +56,38 @@ From [Poly Haven](https://polyhaven.com), CC0 1.0. Colour (and two normal) maps 
 | `game/textures/metal.jpg` | Rusty Metal 02 (`rusty_metal_02`), 512 px | Poly Haven |
 | `game/textures/wood.jpg` | Wood Planks Dirt (`wood_planks_dirt`), 512 px | Poly Haven |
 
-### Sounds: Kenney
+### Sounds (Phase 11)
 
-From the same `@netforge/asset-library-files` bundle, `library/audio/sfx/`. Its
-`NOTICE` lists them as Kenney sound packs (https://kenney.nl), each archive's
-`License.txt` reading "Creative Commons Zero, CC0".
+Every sound in `game/sounds/win/` and `game/sounds/web/` is made by
+`tools/audio/build_audio.py` from the CC0 sources below, cut, layered and
+mixed. Details: [docs/PHASE_11_AUDIO_ATMOSPHERE.md](docs/PHASE_11_AUDIO_ATMOSPHERE.md).
 
-| File | Used for |
-|---|---|
-| `game/sounds/step.ogg` | footsteps (player and bots) |
-| `game/sounds/land.ogg` | landing from a jump or fall |
-| `game/sounds/hurt.ogg` | taking damage |
-| `game/sounds/impact.ogg` | bullets hitting metal |
+**SFX Kit by Wyzowl** (https://github.com/wyzowl/sfx-kit), through npm
+`@fastmotion/sfx@0.7.0`, whose `LICENSE-SOUNDS` is CC0 1.0. Used for: impacts
+(concrete, dirt), weapon mechanisms (reload, pump, bolt, dry fire, equip), whooshes
+(throw, launcher), booms (explosions), fabric foley, button clicks, notifications.
 
-Gunshots, explosions, reloads and hit markers are still synthesised in code
-(`game/scripts/sfx.gd`): no CC0 gun recordings were found on the sources available.
+**Freesound recordings**, through npm `com.mavrodiev.asset-library@1.4.0`; each is
+marked CC0 in the package's `Third Party Notices.md`:
+
+| Freesound | Author | Used for |
+|---|---|---|
+| #521587 | Fission9 | footsteps on dirt (boots on grass) |
+| #167685 | cris | footsteps on concrete (corridor) |
+| #181801 | keweldog | wind ambience |
+| #352421 | joseph.larralde | wind gusts |
+| #570015 | Sheyvan | indoor room tone |
+| #336387 | moai15 | the generator's hum |
+| #406562 | Anthousai | metal impacts |
+| #504626 | leonelmail | dirt impacts, landing |
+| #703247 | xkeril | explosion debris |
+
+**Kenney** sound packs (https://kenney.nl), through the `@netforge/asset-library-files`
+bundle above, `library/audio/sfx/` ("Creative Commons Zero, CC0"): being hurt,
+landing, metal impacts.
+
+Gunshots, distant gunfire, the explosions' blast and the hit-marker tones are
+synthesised by `build_audio.py`: no CC0 gun recordings were available.
 
 ### Made in code
 

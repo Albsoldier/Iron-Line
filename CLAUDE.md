@@ -108,6 +108,14 @@ status: `docs/ROADMAP.md`.
   the navigation mesh (`environment_test.gd`). A match must never wait for visual
   assets (`EnvironmentKit.assets_ready()`): a stalled main thread can drop a LAN
   connection.
+- **Audio:** sounds are made by `tools/audio/build_audio.py` (CC0 sources only,
+  pinned and credited in `CREDITS.md`). Don't edit `game/sounds/` by hand; change the
+  script and rerun it. Keep the Windows set (`sounds/win/`) and the browser set
+  (`sounds/web/`) apart in the export filters, and keep the high-quality sources out of
+  the repository. Short effects are WAV (QOA): starting an Ogg costs about 0.7 ms.
+  Sounds only follow events that already exist: never add a sound that reveals
+  something a player couldn't otherwise know, nor ambience that resembles gunfire. See
+  `docs/PHASE_11_AUDIO_ATMOSPHERE.md`.
 - **Windows release:** never publish, upload or sign anything without the owner's
   explicit approval. The launcher never touches player data (`%APPDATA%\IronLine`); it
   writes only `IronLine.exe`/`.pck` in the game folder and its own

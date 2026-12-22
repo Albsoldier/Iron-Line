@@ -398,6 +398,26 @@ Layout, collision, navigation and gameplay are unchanged. Details:
 [PHASE_9_ENVIRONMENT_UPGRADE.md](PHASE_9_ENVIRONMENT_UPGRADE.md). **Not done:**
 measurements on real GPUs (needs the benchmark on a Windows PC).
 
+### Phase 10 — Character models
+
+Skipped on purpose (owner, 2026-12-22): the current soldiers and animations stay.
+
+### Phase 11 — Sound effects and battlefield atmosphere
+
+Status: **built, awaiting review** (branch `claude/phase-11-audio-atmosphere`).
+Built:
+- real sound files with variations, in a Windows set and a smaller browser set;
+- footsteps and impacts by surface, distant gunfire and explosions;
+- buses with a limiter, a voice cap, and indoor reverb;
+- wind, gusts, room tone and hum, crossfaded indoors;
+- clicks and match notifications; footsteps for remote players;
+- Master, Effects, Ambience and Interface volumes, Mute and Restore defaults;
+- `audio_test.gd`, now in CI.
+
+Gameplay, network messages and saves are unchanged. Details:
+[PHASE_11_AUDIO_ATMOSPHERE.md](PHASE_11_AUDIO_ATMOSPHERE.md). **Not done:**
+listening, and audio-thread measurements, on a Windows PC.
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above
@@ -473,9 +493,9 @@ Still to come: pre-aiming corners.
   the launcher.
 - Mouse look in a real browser still needs a check by hand (automated browsers can't
   simulate a locked mouse).
-- Gunshots and explosions are still synthesised: no CC0 gun recordings were reachable.
-  A recorded file at `game/sounds/<name>.ogg` (for example `rifle.ogg`) replaces a
-  synthesised sound with no code change.
+- Gunshots are still synthesised: no CC0 gun recordings were reachable. They are
+  built by `tools/audio/build_audio.py`; replacing them with recordings is a change
+  there only.
 - The launcher, the range targets and some cover are still simple shapes.
 - The bots are toon soldiers with big helmeted heads; their hitboxes match that shape.
 - The Windows build doesn't yet stamp its version into `IronLine.exe`.

@@ -374,7 +374,7 @@ func _physics_process(delta: float) -> void:
 		_step_distance += hv.length() * delta
 		if _step_distance > 2.0:
 			_step_distance = 0.0
-			Sfx.play_3d(get_parent(), "step", global_position, -6.0 if hv.length() > 3.0 else -14.0, 0.1)
+			Sfx.footstep(get_parent(), global_position, -6.0 if hv.length() > 3.0 else -14.0, false)
 
 
 ## Swings the aim towards aim_target, no faster than this bot's turn speed.

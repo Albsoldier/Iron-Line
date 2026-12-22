@@ -19,8 +19,7 @@ static func impact(parent: Node, pos: Vector3, normal: Vector3, surface: String)
 	if surface != "target" and surface != "flesh":
 		_bullet_hole(parent, pos, normal)
 	_puff(parent, pos, normal, surface)
-	if surface == "metal":
-		Sfx.play_3d(parent, "impact", pos, -14.0, 0.15)
+	Sfx.impact(parent, pos, normal, surface)  # metal, concrete or dirt (Phase 11)
 
 
 static func _bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:
