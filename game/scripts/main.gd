@@ -33,6 +33,7 @@ const EnvironmentKit := preload("res://scripts/environment_kit.gd")
 const Benchmark := preload("res://scripts/benchmark.gd")
 const Ambience := preload("res://scripts/ambience.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const UI := preload("res://scripts/ui_theme.gd")
 const LAN_NOTE := "LAN match: bots are run by the host."
 ## LAN: after a respawn, other players can't hurt you for this long (seconds).
 const LAN_SPAWN_PROTECTION := 1.0
@@ -87,6 +88,8 @@ var _quitting := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Settings.load_settings()
+	Settings.apply_video_at_start()
+	get_window().theme = UI.theme()  # the interface's look, for every screen (Phase 12)
 	Settings.ensure_input_map()
 	Sfx.load_all()  # (about 25 ms, once: no loading in the middle of a fight)
 	match_settings = MatchSettings.sanitize(Settings.match_settings)

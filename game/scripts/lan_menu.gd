@@ -12,9 +12,10 @@ const BotSkill := preload("res://scripts/bot_skill.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 
-const INK := Color(0.95, 0.94, 0.88)
-const DIM := Color(0.8, 0.78, 0.68)
-const WARN := Color(1.0, 0.72, 0.45)
+const UI := preload("res://scripts/ui_theme.gd")
+const INK := UI.INK
+const DIM := UI.DIM
+const WARN := UI.WARN
 const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 ## After this many seconds of looking with nothing found, explain what to check.
 const NOTHING_FOUND_AFTER := 5.0
@@ -42,9 +43,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_panel = ColorRect.new()
-	_panel.color = Color(0.04, 0.05, 0.04, 0.92)
-	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel = UI.backdrop(0.92)
+	_panel.theme = UI.theme()  # (a CanvasLayer doesn't pass the window's theme down)
 	add_child(_panel)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -54,10 +54,12 @@ func _ready() -> void:
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
+	var card := UI.panel(Vector2(30, 22))
+	card.custom_minimum_size = Vector2(1080, 0)
+	center.add_child(card)
 	_box = VBoxContainer.new()
-	_box.custom_minimum_size = Vector2(700, 0)
-	_box.add_theme_constant_override("separation", 8)
-	center.add_child(_box)
+	_box.add_theme_constant_override("separation", 10)
+	card.add_child(_box)
 	visible = false
 	network.lobby.changed.connect(_on_lobby_changed)
 	network.lobby.notice.connect(_add_notice)
@@ -234,7 +236,7 @@ func _rebuild() -> void:
 func _build_browse() -> void:
 	_title("LAN GAME")
 	_text("Play with others on the same network, no internet needed. Your name: %s (change it in Profile)." % main.profile.name, 16, DIM)
-	_button(_box, "Host a game", func() -> void: host_game())
+	_button(_box, "HOST A GAME", func() -> void: host_game(), true)
 	_text("Games on your network", 20, INK)
 	_games_box = VBoxContainer.new()
 	_games_box.add_theme_constant_override("separation", 6)
@@ -305,56 +307,116 @@ func _build_lobby() -> void:
 		_text("Joining...", 18, DIM)
 		return
 	var host: bool = network.is_host()
-	_title("%s's game" % String(lobby.lobby.get("host_name", "?")))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	_box.add_child(head)
+	var title := _label(head, 30)
+	title.text = ("%s's game" % String(lobby.lobby.get("host_name", "?"))).to_upper()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var role := UI.tag("YOU ARE THE HOST" if host else "CONNECTED AS CLIENT", UI.GOLD if host else UI.OLIVE_BRIGHT, 12)
+	role.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(role)
 	if host:
 		var addresses: Array = network.local_addresses()
 		var where := ", ".join(addresses.map(func(a: String) -> String: return "%s:%d" % [a, network.game_port])) if not addresses.is_empty() else "this computer's address, port %d" % network.game_port
-		_text("You are the host. Others on your network find this game in their list, or join at %s." % where, 15, DIM)
+		_text("Others on your network find this game in their list, or join at %s." % where, 15, DIM)
 	else:
 		_text("Connected to %s. The host chooses the settings and starts the match." % network.joined_address, 15, DIM)
 
+	# The match at a glance.
+	var s: Dictionary = lobby.settings()
 	var list: Array = lobby.players()
 	var bots: int = lobby.bot_count()
-	_text("Players  %d / %d  ·  %s" % [list.size(), lobby.max_players(),
-			("%d bots join them" % bots) if bots > 0 else "no bots"], 18, INK)
-	var tdm: bool = lobby.settings().get("mode", "tdm") == "tdm"
-	var my_id: int = network.my_id()
-	for p in list:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		_box.add_child(row)
-		var n := _label(row, 18)
-		n.text = String(p.name) + ("  (you)" if int(p.id) == my_id else "")
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var team := _label(row, 16)
-		team.text = TEAM_NAMES.get(int(p.team), "") if tdm else "Free-for-all"
-		team.custom_minimum_size = Vector2(140, 0)
-		var gun := _label(row, 15)
-		gun.text = String(WeaponData.WEAPONS.get(String(p.get("primary", "rifle")), WeaponData.WEAPONS.rifle).name)
-		gun.custom_minimum_size = Vector2(150, 0)
-		gun.add_theme_color_override("font_color", DIM)
-		var tag := _label(row, 16)
-		tag.text = "HOST" if p.host else ""
-		tag.custom_minimum_size = Vector2(70, 0)
-		tag.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+	var facts := GridContainer.new()
+	facts.columns = 4
+	facts.add_theme_constant_override("h_separation", 34)
+	_box.add_child(facts)
+	for f in [["MAP", String(LanLobby.MAPS.get(s.get("map", ""), "?"))], ["MODE", String(MatchSettings.MODE_LABELS.get(s.get("mode", ""), "?"))],
+			["PLAYERS", "%d / %d" % [list.size(), lobby.max_players()]],
+			["BOTS", ("%d  ·  %s" % [bots, String(BotSkill.SKILLS.get(s.get("difficulty", "normal"), BotSkill.SKILLS.normal).label)]) if bots > 0 else "none"]]:
+		var cell := VBoxContainer.new()
+		cell.add_child(UI.label(f[0], UI.SIZE_SMALL, UI.OLIVE_BRIGHT))
+		cell.add_child(UI.label(f[1], 18, INK))
+		facts.add_child(cell)
 
-	_text("Match settings" + ("" if host else " (chosen by the host)"), 20, INK)
-	_settings_rows(host)
-	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 15, DIM)
-	_text("Bots are run by the host. Each player keeps their own progress.", 14, DIM)
+	# Two columns: the players (left), the match settings (right).
+	var split := HBoxContainer.new()
+	split.add_theme_constant_override("separation", 28)
+	_box.add_child(split)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(400, 0)
+	left.add_theme_constant_override("separation", 8)
+	split.add_child(left)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	split.add_child(right)
+
+	# Players, by team.
+	left.add_child(UI.section("Players"))
+	var tdm: bool = s.get("mode", "tdm") == "tdm"
+	var my_id: int = network.my_id()
+	var cols := VBoxContainer.new()
+	cols.add_theme_constant_override("separation", 12)
+	left.add_child(cols)
+	var teams: Array = [0, 1] if tdm else [-1]
+	for t in teams:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
+		cols.add_child(col)
+		var my_team := -1
+		for p in list:
+			if int(p.id) == my_id:
+				my_team = int(p.team)
+		col.add_child(UI.label(String(TEAM_NAMES.get(t, "")).to_upper() if tdm else "FREE-FOR-ALL", UI.SIZE_SMALL,
+				(UI.ALLY if t == my_team else UI.ENEMY) if tdm else UI.DIM))
+		for p in list:
+			if tdm and int(p.team) != t:
+				continue
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			var plate := UI.panel(Vector2(10, 5), UI.BG_SOFT)
+			plate.add_child(row)
+			col.add_child(plate)
+			var n := _label(row, 17)
+			n.text = String(p.name)
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if p.host:
+				row.add_child(UI.tag("HOST", UI.GOLD, 10))
+			if int(p.id) == my_id:
+				row.add_child(UI.tag("YOU", UI.OLIVE_BRIGHT, 10))
+			var gun := UI.label(String(WeaponData.WEAPONS.get(String(p.get("primary", "rifle")), WeaponData.WEAPONS.rifle).name), UI.SIZE_SMALL, DIM)
+			gun.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(gun)
+	var note := UI.label(("%d bots fill the empty places, run by the host. " % bots if bots > 0 else "") + "Teams are balanced automatically.", 14, DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(note)
+
+	right.add_child(UI.section("Match settings" + ("" if host else "  (chosen by the host)")))
+	_settings_rows(host, right)
+	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 14, DIM)
+	_text("Each player keeps their own progress, on their own computer.", 14, DIM)
 	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
+	bottom.add_theme_constant_override("separation", 10)
 	_box.add_child(bottom)
 	if host:
-		start_button = _button(bottom, "Start match", func() -> void: start())
+		start_button = _button(bottom, "START MATCH", func() -> void: start(), true)
 		start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(bottom, "Leave lobby", func() -> void: leave()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		var wait := UI.label("Waiting for the host to start the match...", UI.SIZE_BODY, UI.OLIVE_BRIGHT)
+		wait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bottom.add_child(wait)
+	var leave_b := _button(bottom, "Leave lobby", func() -> void: leave())
+	leave_b.custom_minimum_size = Vector2(200, 44)
 	for line in _notices:
 		_text(line, 15, DIM)
 
 
-func _settings_rows(editable: bool) -> void:
+func _settings_rows(editable: bool, parent: Control = null) -> void:
+	if parent == null:
+		parent = _box
 	var s: Dictionary = network.lobby.settings()
 	if s.is_empty():
 		return
@@ -372,13 +434,12 @@ func _settings_rows(editable: bool) -> void:
 	]
 	for r in rows:
 		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 6)
-		_box.add_child(row)
-		var name_label := _label(row, 17)
+		parent.add_child(row)
+		var name_label := _label(row, 16)
 		name_label.text = String(r[0])
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		name_label.custom_minimum_size = Vector2(120, 0)
+		name_label.add_theme_color_override("font_color", DIM)
+		name_label.custom_minimum_size = Vector2(100, 0)
 		var key: String = r[1]
 		for opt in r[2]:
 			var b := Button.new()
@@ -386,7 +447,9 @@ func _settings_rows(editable: bool) -> void:
 			b.toggle_mode = true
 			b.button_pressed = s.get(key) == opt[1]
 			b.disabled = not editable
-			b.custom_minimum_size = Vector2(112, 34)
+			b.custom_minimum_size = Vector2(80, 32)
+			b.add_theme_font_size_override("font_size", 15)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.focus_mode = Control.FOCUS_NONE
 			var value = opt[1]
 			b.pressed.connect(func() -> void: (func() -> void: choose(key, value)).call_deferred())
@@ -408,12 +471,8 @@ func _build_match() -> void:
 # --- Widgets (the main menu's look) --------------------------------------------------
 
 func _label(parent: Control, size: int) -> Label:
-	var l := Label.new()
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", INK)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("outline_size", 6)
+	var l := UI.label("", size, INK, HORIZONTAL_ALIGNMENT_LEFT)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	parent.add_child(l)
 	return l
 
@@ -427,15 +486,11 @@ func _text(text: String, size: int, color: Color) -> Label:
 
 
 func _title(text: String) -> void:
-	_label(_box, 40).text = text
+	_label(_box, 30).text = text.to_upper()
 
 
-func _button(parent: Control, text: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, 46)
-	b.add_theme_font_size_override("font_size", 20)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(action)
+func _button(parent: Control, text: String, action: Callable, primary := false) -> Button:
+	var b := UI.button(text, action, primary, 18)
+	b.custom_minimum_size = Vector2(0, 44)
 	parent.add_child(b)
 	return b

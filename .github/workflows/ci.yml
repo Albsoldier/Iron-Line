@@ -175,6 +175,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " audio.log; then exit 1; fi
           grep -q "audio test passed" audio.log
 
+      - name: Interface test (HUD panels, kill feed, minimap, scoreboard, menus, display settings)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/ui_test.gd 2>&1 | tee ui.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " ui.log; then exit 1; fi
+          grep -q "ui test passed" ui.log
+
       - name: Results test (XP, ranks, history, the results screen)
         run: |
           set -o pipefail

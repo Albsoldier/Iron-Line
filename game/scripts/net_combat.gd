@@ -340,6 +340,7 @@ func _damage(event_id, victim_id, attacker_id, amount, health, zone, from, kille
 	var attacker := _node_of(int(attacker_id))
 	if victim == null:
 		return
+	victim.set_meta("last_hit_zone", String(zone))  # (display only: the kill feed)
 	if int(victim_id) == me:
 		main.player.net_set_health(int(health), int(amount), from as Vector3 if from is Vector3 else Vector3.ZERO, attacker)
 		if killed:

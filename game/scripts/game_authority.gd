@@ -308,6 +308,7 @@ func apply_damage(victim: Node, amount: int, zone: String, from: Vector3, attack
 	if "since_damage" in victim:
 		victim.since_damage = 0.0
 	var killed: bool = victim.auth_take_damage(amount, zone, from, attacker)
+	victim.set_meta("last_hit_zone", zone)  # (display only: the kill feed names blast kills)
 	damage_applied.emit(victim, amount, zone, from, attacker, killed)
 	if killed and victim in soldiers:
 		soldier_died.emit(victim, attacker, zone == "head")

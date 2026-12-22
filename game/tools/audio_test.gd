@@ -201,6 +201,11 @@ func _ambience() -> void:
 	_check(amb.wind.bus == &"Ambience" and amb.hum.bus == &"Ambience", "ambience is on the Ambience bus")
 	_check(amb.get_node_or_null("IndoorReverb") != null and amb.get_node("IndoorReverb").collision_layer == Sfx.AUDIO_AREA_LAYER,
 			"the building's reverb area is on its own layer (no gameplay effect)")
+	# The arena's bots stay still meanwhile: one could shoot the player, whose respawn
+	# would move the camera out of the building in the middle of the check (it did on CI).
+	if main.skirmish != null:
+		for b in main.skirmish.bots:
+			b.process_mode = Node.PROCESS_MODE_DISABLED
 	main.player.camera.global_position = Vector3(0, 1.6, 20)
 	main.player.global_position = Vector3(0, 0, 20)
 	await _frames(200)
@@ -209,7 +214,8 @@ func _ambience() -> void:
 	main.player.global_position = Vector3(1, 0, 1)
 	await _frames(150)
 	_check(amb.indoor > 0.95 and amb.wind.volume_db < wind_out - 6.0 and amb.room.volume_db > room_out + 20.0,
-			"walking into the building: wind down, room tone up (%.0f -> %.0f dB, %.0f -> %.0f dB)" % [wind_out, amb.wind.volume_db, room_out, amb.room.volume_db])
+			"walking into the building: wind down, room tone up (%.0f -> %.0f dB, %.0f -> %.0f dB; player %s at %s)" % [wind_out,
+			amb.wind.volume_db, room_out, amb.room.volume_db, "alive" if main.player.alive else "dead", str(main.player.global_position.round())])
 	main.player.global_position = Vector3(1, 0, 8)
 	await _frames(30)
 	_check(amb.indoor > 0.2 and amb.indoor < 0.8, "and smoothly back out (no jump: %.2f half a second later)" % amb.indoor)
