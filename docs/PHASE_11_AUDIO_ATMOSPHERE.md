@@ -296,8 +296,9 @@ client stalled and processed about 14 snapshots/s instead of about 19.
 - Unchanged `main`, run here on 2 cores, shows the exact symptom: client B at 14.6
   snapshots/s, the other player jumping at up to 216 m/s. It failed in 2 of 3 runs,
   as this branch did.
-- The test is fragile on a busy CPU whatever this PR does. Making it robust is a
-  separate fix.
+- **Root cause, fixed in PR 16 (merged into this branch):** ENet's packet throttle was
+  dropping snapshots and commands whenever the measured round trip jumped. Every LAN
+  connection now holds the throttle at full, and `lan_sync_test.gd` checks it.
 
 **No-sound switch:** `--iron-line-no-sound`, or `IRON_LINE_NO_SOUND=1` in the
 environment, silences every sound, ambience included.
