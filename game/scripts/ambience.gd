@@ -20,7 +20,7 @@ var gust: AudioStreamPlayer
 ## 0 outside, 1 inside (eased).
 var indoor := 0.0
 var _gust_in := 8.0
-var _start := 0.0
+var _fade := 0.0
 
 
 func _init(is_arena := true) -> void:
@@ -31,7 +31,11 @@ func _init(is_arena := true) -> void:
 func _ready() -> void:
 	if not Sfx.enabled:
 		set_process(false)
-		return
+
+
+## The loops start on the level's first running frame, not under the main menu (where
+## the level is paused): the menu stays silent.
+func _start() -> void:
 	wind = _loop("amb_wind")
 	room = _loop("amb_room")
 	room.volume_db = -60.0
@@ -50,7 +54,7 @@ func _ready() -> void:
 		hum.play()
 		_reverb_area()
 	_gust_in = randf_range(6.0, 14.0)
-	_start = 0.0
+	_fade = 0.0
 	_mix(0.0)
 
 
@@ -63,6 +67,14 @@ func _loop(sound: String) -> AudioStreamPlayer:
 	# Start somewhere in the loop, so it doesn't sound the same every match.
 	p.play(randf() * maxf(p.stream.get_length() - 1.0, 0.0))
 	return p
+
+
+## Stop the loops as the level goes (or the game quits): a player freed while playing
+## leaves its playback with the audio server, reported as leaked at exit.
+func _exit_tree() -> void:
+	for p in [wind, room, hum, gust]:
+		if p != null and is_instance_valid(p):
+			p.stop()
 
 
 ## Sounds inside the building get a little room reverb (the Indoor bus).
@@ -87,7 +99,9 @@ func _reverb_area() -> void:
 
 
 func _process(delta: float) -> void:
-	_start = minf(_start + delta / 3.0, 1.0)  # fade in over 3 s when the level starts
+	if wind == null:
+		_start()
+	_fade = minf(_fade + delta / 3.0, 1.0)  # fade in over 3 s when the level starts
 	var want := 0.0
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
 	if arena and cam != null and BUILDING.grow(0.3).has_point(cam.global_position):
@@ -98,7 +112,7 @@ func _process(delta: float) -> void:
 	if _gust_in <= 0.0:
 		_gust_in = randf_range(10.0, 24.0)
 		gust.stream = Sfx.stream("amb_gust")
-		gust.volume_db = randf_range(-9.0, -3.0) - indoor * 10.0 + linear_to_db(maxf(_start, 0.001))
+		gust.volume_db = randf_range(-9.0, -3.0) - indoor * 10.0 + linear_to_db(maxf(_fade, 0.001))
 		gust.pitch_scale = randf_range(0.92, 1.06)
 		gust.play()
 
@@ -106,6 +120,6 @@ func _process(delta: float) -> void:
 ## Outside: wind; inside: wind muffled and quieter, room tone up.
 func _mix(inside: float) -> void:
 	var s := smoothstep(0.0, 1.0, inside)
-	var fade_in := linear_to_db(maxf(_start, 0.001))
+	var fade_in := linear_to_db(maxf(_fade, 0.001))
 	wind.volume_db = lerpf(-6.0, -15.0, s) + fade_in
 	room.volume_db = lerpf(-40.0, -10.0, s) + fade_in

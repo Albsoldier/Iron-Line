@@ -550,6 +550,8 @@ func _set_state(state: String) -> void:
 	if player != null:
 		player.input_enabled = playing
 	get_tree().paused = not playing and not lan_live()
+	if state == "start":
+		Sfx.stop_world(self)  # the main menu is silent (and nothing waits, paused, until quit)
 	hud.show_state(state)
 
 
