@@ -53,6 +53,8 @@ static func block(parent: Node, size: Vector3, pos: Vector3, material: Material,
 	if kind == "metal" or kind.begins_with("container"):
 		surface = "metal"
 	body.set_meta("surface", surface)
+	if kind in ["ground", "earth", "sandbag"]:
+		body.set_meta("footstep", "dirt")  # (sound only: sfx.gd footsteps)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size

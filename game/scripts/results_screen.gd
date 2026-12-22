@@ -8,6 +8,7 @@ extends ColorRect
 
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const Progression := preload("res://scripts/progression.gd")
+const Sfx := preload("res://scripts/sfx.gd")
 const LanMaps := {"compound": "Compound"}
 
 const INK := Color(0.95, 0.94, 0.88)
@@ -109,6 +110,8 @@ func close() -> void:
 ## Shows the result. `match` answers like skirmish.gd (the host, single player) or
 ## net_match_view.gd (a LAN client); `player` is this computer's.
 func open(res: Dictionary, match_rules, player) -> void:
+	if not visible:
+		Sfx.ui(self, "notify_end")
 	var started := Time.get_ticks_usec()
 	visible = true
 	var team_mode: bool = match_rules.is_team_mode()
@@ -183,6 +186,7 @@ func show_progress(r: Dictionary) -> void:
 	xp_label.text = text
 	if r.get("promoted", false):
 		promotion_label.text = "PROMOTED TO %s" % String(r.rank_after.name).to_upper()
+		Sfx.ui(self, "notify_promotion")
 	_show_rank(main.profile.xp)
 
 

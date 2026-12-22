@@ -37,6 +37,10 @@ var shown := {}
 
 var _weapon_at_start := "rifle"
 var _shown_time := -1.0
+## Distance walked since the last footstep (Phase 11).
+var _step_distance := 0.0
+## Footsteps heard from this puppet (tests).
+var steps_played := 0
 ## Alive as the host last said (death events and snapshots).
 var alive := true
 var health := 100
@@ -183,9 +187,25 @@ func render(render_time: float, delta: float) -> void:
 		die()  # in case the death event is still on its way
 	if not alive:
 		return
+	_footsteps(st, delta)
 	body.pose_net(delta, {"aim_yaw": float(st.get("aim_yaw", 0.0)), "pitch": st.pitch, "crouch": st.crouch,
 			"speed": Vector2((st.vel as Vector3).x, (st.vel as Vector3).z).length(), "on_floor": st.on_floor,
 			"aiming": st.aiming, "weapon_id": st.weapon_id, "reloading": st.reloading, "switching": st.switching})
+
+
+## Footsteps from the replicated movement (Phase 11), by the same rule as a bot's
+## (bot.gd): louder running, silent crouched, none in the air. Nothing a player can't
+## already see: the movement shown.
+func _footsteps(st: Dictionary, delta: float) -> void:
+	var speed := Vector2((st.vel as Vector3).x, (st.vel as Vector3).z).length()
+	if not bool(st.on_floor) or speed < 0.8 or float(st.crouch) > 0.5:
+		_step_distance = 0.0
+		return
+	_step_distance += speed * delta
+	if _step_distance > 2.0:
+		_step_distance = 0.0
+		steps_played += 1
+		Sfx.footstep(get_parent(), global_position, -6.0 if speed > 3.0 else -14.0, false)
 
 
 ## Average seconds the shown state was behind the newest snapshot.

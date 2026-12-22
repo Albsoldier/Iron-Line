@@ -1,0 +1,227 @@
+{
+ "_comment": "Made by tools/audio/build_audio.py; do not edit. name -> variations, loop, bus.",
+ "sounds": {
+  "amb_gust": {
+   "bus": "Ambience",
+   "count": 3,
+   "ext": "ogg",
+   "loop": false
+  },
+  "amb_hum": {
+   "bus": "Ambience",
+   "count": 1,
+   "ext": "ogg",
+   "loop": true
+  },
+  "amb_room": {
+   "bus": "Ambience",
+   "count": 1,
+   "ext": "ogg",
+   "loop": true
+  },
+  "amb_wind": {
+   "bus": "Ambience",
+   "count": 1,
+   "ext": "ogg",
+   "loop": true
+  },
+  "bolt": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "dry": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "equip": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "explosion": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "explosion_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "headshot": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "hit": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "hurt": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "impact_concrete": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "impact_dirt": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "impact_metal": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "kill": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "land": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "launcher": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "notify_end": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "notify_promotion": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "notify_start": {
+   "bus": "UI",
+   "count": 1,
+   "ext": "wav",
+   "loop": false
+  },
+  "pistol": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "pistol_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "pump": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "reload": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "rifle": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "rifle_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "shotgun": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "shotgun_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "smg": {
+   "bus": "SFX",
+   "count": 4,
+   "ext": "wav",
+   "loop": false
+  },
+  "smg_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "sniper": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "sniper_far": {
+   "bus": "SFX",
+   "count": 2,
+   "ext": "wav",
+   "loop": false
+  },
+  "step_concrete": {
+   "bus": "SFX",
+   "count": 8,
+   "ext": "wav",
+   "loop": false
+  },
+  "step_dirt": {
+   "bus": "SFX",
+   "count": 8,
+   "ext": "wav",
+   "loop": false
+  },
+  "throw": {
+   "bus": "SFX",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  },
+  "ui_click": {
+   "bus": "UI",
+   "count": 3,
+   "ext": "wav",
+   "loop": false
+  }
+ }
+}

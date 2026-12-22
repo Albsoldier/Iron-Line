@@ -228,7 +228,8 @@ func _footsteps(delta: float) -> void:
 	var stride := 2.3 if sprinting else 1.8
 	if _step_distance >= stride:
 		_step_distance -= stride
-		Sfx.play(self, "step", lerpf(-12.0, -22.0, _crouch), 0.08)
+		# Your own steps: on the surface underfoot, louder running, much quieter crouched.
+		Sfx.footstep(self, global_position, lerpf(-12.0, -22.0, _crouch) + (2.0 if sprinting else 0.0), true)
 
 
 ## A nearby explosion shakes the view (0 to 1).

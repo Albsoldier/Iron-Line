@@ -168,6 +168,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " environment.log; then exit 1; fi
           grep -q "environment test passed" environment.log
 
+      - name: Audio test (buses, volumes, sounds per platform, surfaces, voice cap, ambience)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/audio_test.gd 2>&1 | tee audio.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " audio.log; then exit 1; fi
+          grep -q "audio test passed" audio.log
+
       - name: Results test (XP, ranks, history, the results screen)
         run: |
           set -o pipefail

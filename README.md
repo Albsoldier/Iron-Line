@@ -182,8 +182,8 @@ No internet, account or server is needed. Each computer keeps its own profile.
   and sleeves. It is
   saved on this computer only; nothing is sent online.
 
-Settings (mouse sensitivity, gamepad look speed, field of view, volume, invert look)
-are in the pause menu; the match options are on the main menu. On your computer:
+Settings (mouse sensitivity, gamepad look speed, field of view, invert look, the
+master, effects, ambience and interface volumes, mute) are in the pause menu; the match options are on the main menu. On your computer:
 
 | File | Holds |
 |---|---|

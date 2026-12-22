@@ -45,7 +45,8 @@ func _run() -> void:
 	_weapon_data()
 	for sound in Sfx.NAMES:
 		var st: AudioStream = Sfx.stream(sound)
-		_check(st != null and st.get_length() > 0.02, "sound '%s' loads (%.2f s)" % [sound, st.get_length() if st else 0.0])
+		# (A UI click is about 10 ms; anything shorter than 5 ms would be a broken file.)
+		_check(st != null and st.get_length() > 0.005, "sound '%s' loads (%.2f s)" % [sound, st.get_length() if st else 0.0])
 
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
