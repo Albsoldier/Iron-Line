@@ -157,6 +157,10 @@ func _act(action: String, args: Array) -> void:
 			p.weapon.reload()
 		"nudge":
 			p.global_position += Vector3(float(args[0]), 0, 0)  # a wrong prediction
+		"pause":
+			main.pause()  # (the pause menu: the LAN match must keep running)
+		"resume":
+			main.start_playing()
 		"watch":
 			_watch[int(args[0])] = {"until": Time.get_ticks_msec() + int(float(args[1]) * 1000.0), "max_y": -INF, "min_y": INF,
 					"airborne": false, "anims": [], "reloading": false, "switching": false, "weapons": [], "max_step": 0.0,
@@ -252,6 +256,7 @@ func _report() -> Dictionary:
 	var p = _player()
 	var nm = main.net_match
 	var out := {"name": _name, "id": main.multiplayer.get_unique_id(), "client_match": main.lan_client_match,
+			"tree_paused": paused, "pause_menu": main.hud.is_pause_menu_open(),
 			"authority": main.authority.is_authority, "skirmish": main.skirmish != null}
 	var pr = main.profile
 	out.matches = pr.matches

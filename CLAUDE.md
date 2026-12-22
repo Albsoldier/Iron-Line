@@ -108,6 +108,13 @@ status: `docs/ROADMAP.md`.
   the navigation mesh (`environment_test.gd`). A match must never wait for visual
   assets (`EnvironmentKit.assets_ready()`): a stalled main thread can drop a LAN
   connection.
+- **Interface:** one style for every screen: `scripts/ui_theme.gd` (palette, Theme,
+  factories). Set the theme on each CanvasLayer's root Control (a CanvasLayer doesn't
+  pass the window's theme down). HUD panels (`ui_hud_*.gd`) update when their values
+  change, not by rebuilding text every frame. Show only settings that work, and only
+  information the rules allow (the minimap never shows enemies). Keep the names the
+  tests use (`hud.gd`'s `_menu_settings`, `_option_rows`, `LanButton`...). See
+  `docs/PHASE_12_UI_POLISH.md`.
 - **Audio:** sounds are made by `tools/audio/build_audio.py` (CC0 sources only,
   pinned and credited in `CREDITS.md`). Don't edit `game/sounds/` by hand; change the
   script and rerun it. Keep the Windows set (`sounds/win/`) and the browser set

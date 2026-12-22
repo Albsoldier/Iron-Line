@@ -147,6 +147,7 @@ func _run() -> void:
 	await _animation_state()
 	await _prediction()
 	await _security()
+	await _pause_menus()
 	await _measurements()
 	await _leaving()
 	_end()
@@ -390,6 +391,26 @@ func _sample_throttle() -> void:
 		var ep: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(int(id)) if int(id) != 1 else null
 		if ep != null:
 			_min_throttle = mini(_min_throttle, int(ep.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)))
+
+
+## A player's pause menu doesn't pause the LAN match (Phase 12): not on the host, not
+## on a client; others keep moving.
+func _pause_menus() -> void:
+	main.pause()
+	_check(main.hud.is_pause_menu_open() and not paused, "the host's pause menu: the match keeps running")
+	var a = _soldier("A")
+	var start: Vector3 = a.global_position
+	await _act("A", "turn", [_open_yaw(a), 0.0])
+	await _act("A", "move", [0.0, -1.0, false])
+	await _wait(0.6)
+	await _act("A", "stop")
+	_check(_flat(a.global_position - start).length() > 1.0, "others keep moving meanwhile (%.1f m)" % _flat(a.global_position - start).length())
+	main.start_playing()
+	await _act("B", "pause")
+	var rb := await _report("B")
+	_check(bool(rb.get("pause_menu")) and not bool(rb.get("tree_paused")), "a client's pause menu: its game keeps running")
+	await _act("B", "resume")
+	await _wait(0.3)
 
 
 func _measurements() -> void:

@@ -31,6 +31,16 @@ static var invert_y := false
 static var graphics_quality := ""
 ## The look of the Compound arena: "upgraded" (Phase 9) or "classic" (the original).
 static var environment_style := "upgraded"
+## Phase 12, desktop only (the browser sizes its own page): fullscreen (borderless,
+## at the screen's own resolution), the window size when windowed, and VSync. Older
+## settings files don't have them and get these defaults.
+static var fullscreen := false
+static var window_size := Vector2i(1280, 720)
+static var vsync := true
+## True once the player has chosen display settings (saved in the file): only then does
+## the game apply them at startup (not over --resolution, the tests' and tools' sizes).
+static var video_chosen := false
+const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
 ## Master volume (0 to 1; the [audio] volume key, as before Phase 11).
 static var volume := 0.8
 ## Phase 11: per-bus volumes and mute (audio.gd). Older settings files don't have them
@@ -69,6 +79,12 @@ static func load_settings(path := "") -> void:
 		var q := String(cfg.get_value("video", "quality", graphics_quality))
 		if q in ["low", "medium", "high", "ultra"]:
 			graphics_quality = q
+		video_chosen = cfg.has_section_key("video", "window_size")
+		fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
+		vsync = bool(cfg.get_value("video", "vsync", vsync))
+		var ws = cfg.get_value("video", "window_size", window_size)
+		if ws is Vector2i and ws in WINDOW_SIZES:
+			window_size = ws
 		var style := String(cfg.get_value("video", "environment", environment_style))
 		if style in ["upgraded", "classic"]:
 			environment_style = style
@@ -106,6 +122,10 @@ static func save_settings(path := "") -> void:
 	if graphics_quality != "":
 		cfg.set_value("video", "quality", graphics_quality)
 	cfg.set_value("video", "environment", environment_style)
+	if video_chosen:
+		cfg.set_value("video", "fullscreen", fullscreen)
+		cfg.set_value("video", "window_size", window_size)
+		cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("audio", "ambience", ambience_volume)
@@ -230,3 +250,40 @@ static func _axis(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
 	e.axis = axis
 	e.axis_value = value
 	return e
+
+
+## The display (Phase 12): fullscreen or a window of window_size, and VSync. Desktop
+## only: in a browser, or without a window (headless), nothing happens.
+static func apply_video() -> void:
+	if OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	if fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var want := Vector2i(mini(window_size.x, screen.size.x), mini(window_size.y, screen.size.y))
+	DisplayServer.window_set_size(want)
+	DisplayServer.window_set_position(screen.position + (screen.size - want) / 2)
+
+
+## Window sizes that fit this screen (all of them in a browser or headless).
+static func window_sizes() -> Array:
+	if OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		return WINDOW_SIZES.duplicate()
+	var screen := DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+	var out := WINDOW_SIZES.filter(func(v: Vector2i) -> bool: return v.x <= screen.x and v.y <= screen.y)
+	return out if not out.is_empty() else [WINDOW_SIZES[0]]
+
+
+## At startup: the display settings the player chose, unless the command line sets a
+## size or fullscreen itself.
+static func apply_video_at_start() -> void:
+	if not video_chosen:
+		return
+	for a in OS.get_cmdline_args():
+		if a in ["--resolution", "--fullscreen", "-f", "--windowed", "-w"] or a.begins_with("--resolution"):
+			return
+	apply_video()

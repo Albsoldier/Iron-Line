@@ -8,9 +8,12 @@ and in the browser.
 Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
-textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). From the main menu, pick:
+textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). The main menu has
+**Single Player**, **Multiplayer** (LAN, desktop only), **Player Profile**, **Settings**,
+**Credits** and **Exit Game**, with your rank and XP in the corner. Under Single
+Player:
 
-- **Training ground:** a shooting range and a movement course (crates, a crawl
+- **Training Ground:** a shooting range and a movement course (crates, a crawl
   tunnel, a ramp, stairs), with every weapon and unlimited ammo.
 - **Arena match** in "Compound", a walled yard with a central building, containers,
   sandbags and raised platforms:
@@ -22,7 +25,10 @@ textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). From the main m
   - A rocket launcher waits in the central building: walk over it to pick it up. It
     comes back 30 seconds after someone takes it.
 
-  Hold **Tab** for the scoreboard. When you die you respawn after 3 seconds; health
+  In play: your health (bottom left), ammunition, reload, grenades and weapons
+  (bottom right), the kill feed (top left), the score and timer (top), and a minimap
+  of the Compound with you and your teammates (top right; never enemies). Hold
+  **Tab** for the scoreboard. When you die you respawn after 3 seconds; health
   regenerates after 5 seconds without damage. The match ends at the score limit or
   when time is up, with the final scoreboard.
 
@@ -82,7 +88,9 @@ The result is in `build/release/`. Nothing is uploaded or signed.
 
 ## Graphics
 
-Pause menu > **Graphics**: Low, Medium, High and, on Windows, Ultra. **Arena look**:
+Settings > **Graphics** (from the main menu or the pause menu): Low, Medium, High and,
+on Windows, Ultra; on the desktop also Windowed or Fullscreen, the window size and
+VSync. **Arena look**:
 Upgraded (Phase 9: realistic desert terrain, PBR materials, grass, trees and hills
 outside the walls) or Classic (the original look). Windows, the primary platform, uses
 high-detail assets (2K and 4K textures, Poly Haven models at full detail); the browser
@@ -119,7 +127,7 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 
 ## LAN games (Windows)
 
-**LAN game** on the main menu (not in the browser) opens the LAN screen:
+**Multiplayer** on the main menu (not in the browser) opens the LAN screen:
 
 - **Host a game:** opens your lobby. You choose the mode, map, team size or bot count,
   whether bots fill the empty places, bot skill, time limit and score limit; only the
@@ -178,12 +186,16 @@ No internet, account or server is needed. Each computer keeps its own profile.
 - **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
   Longbow (5), and desert, urban and night sleeves (4, 7, 10). The training ground
   always has every weapon.
-- **Profile** on the main menu: your name, rank, level, stats, recent matches, unlocks
+- **Player Profile** on the main menu: your name, rank, level, stats, recent matches, unlocks
   and sleeves. It is
   saved on this computer only; nothing is sent online.
 
-Settings (mouse sensitivity, gamepad look speed, field of view, invert look, the
-master, effects, ambience and interface volumes, mute) are in the pause menu; the match options are on the main menu. On your computer:
+Settings (main menu or pause menu) are in four categories: Graphics (quality, arena
+look, display), Audio (master, effects, ambience and interface volumes, mute),
+Controls (mouse sensitivity, gamepad look speed, invert look, the key bindings) and
+Gameplay (field of view). The pause menu also has Controls, Leave Match and Main Menu
+(both ask first); in a LAN match it never pauses the game for the others. The match
+options are under Single Player. On your computer:
 
 | File | Holds |
 |---|---|

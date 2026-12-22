@@ -418,6 +418,24 @@ Gameplay, network messages and saves are unchanged. Details:
 [PHASE_11_AUDIO_ATMOSPHERE.md](PHASE_11_AUDIO_ATMOSPHERE.md). **Not done:**
 listening, and audio-thread measurements, on a Windows PC.
 
+### Phase 12 — HUD, menus and interface polish
+
+Status: **built, awaiting review** (branch `claude/phase-12-ui-polish`).
+Built:
+- one military theme for every screen;
+- health and ammunition panels with warnings; a minimap of you and your teammates;
+- a kill feed with weapons, team colours and BOT and headshot tags;
+- a new main menu (Single Player, Multiplayer, Player Profile, Settings, Credits,
+  Exit Game; your rank and XP);
+- a pause menu with Controls and confirmations;
+- settings in four categories, with fullscreen, window size and VSync on the desktop;
+- the LAN lobby in two columns with teams; the scoreboard with standings and BOT tags;
+- `ui_test.gd`, now in CI.
+
+No stamina bar: the game has no stamina. Details:
+[PHASE_12_UI_POLISH.md](PHASE_12_UI_POLISH.md). **Not done:** checking it on real
+Windows screens and GPUs.
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

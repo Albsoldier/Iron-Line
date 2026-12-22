@@ -11,13 +11,14 @@ const Progression := preload("res://scripts/progression.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const LanMaps := {"compound": "Compound"}
 
-const INK := Color(0.95, 0.94, 0.88)
-const DIM := Color(0.75, 0.73, 0.65)
-const GOLD := Color(1.0, 0.85, 0.45)
-const WIN := Color(0.6, 0.9, 0.5)
-const LOSS := Color(1.0, 0.5, 0.4)
-const ALLY := Color(0.6, 0.85, 0.55)
-const ENEMY := Color(0.95, 0.55, 0.45)
+const UI := preload("res://scripts/ui_theme.gd")
+const INK := UI.INK
+const DIM := UI.DIM
+const GOLD := UI.GOLD
+const WIN := UI.ALLY
+const LOSS := UI.DANGER
+const ALLY := UI.ALLY
+const ENEMY := UI.ENEMY
 
 var main  # main.gd
 
@@ -39,7 +40,7 @@ var _buttons: HBoxContainer
 
 
 func _ready() -> void:
-	color = Color(0.05, 0.06, 0.04, 0.9)
+	color = Color(UI.BG_DEEP, 0.9)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	# The results scroll; the buttons stay at the bottom, always in view.
@@ -56,10 +57,12 @@ func _ready() -> void:
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
+	var card := UI.panel(Vector2(30, 20))
+	center.add_child(card)
 	_box = VBoxContainer.new()
 	_box.custom_minimum_size = Vector2(760, 0)
 	_box.add_theme_constant_override("separation", 8)
-	center.add_child(_box)
+	card.add_child(_box)
 	title = _label(_box, 52)
 	_sub = _label(_box, 18)
 	_sub.add_theme_color_override("font_color", DIM)
@@ -77,15 +80,10 @@ func _ready() -> void:
 	rank_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rank_bar.show_percentage = false
 	rank_bar.max_value = 1.0
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.78, 0.66, 0.3)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.15, 0.16, 0.12)
-	rank_bar.add_theme_stylebox_override("fill", fill)
-	rank_bar.add_theme_stylebox_override("background", back)
+	rank_bar.add_theme_stylebox_override("fill", UI.box(UI.GOLD.darkened(0.15), Color(0, 0, 0, 0), 0, 2, Vector2.ZERO))
 	_box.add_child(rank_bar)
-	var board_title := _label(_box, 20)
-	board_title.text = "Final scoreboard"
+	var board_title := UI.section("Final scoreboard")
+	_box.add_child(board_title)
 	grid = GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 28)
@@ -250,8 +248,6 @@ func _label(parent: Control, size: int) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if parent == _box else TextServer.AUTOWRAP_OFF
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", INK)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
@@ -264,13 +260,9 @@ func _line(parent: Control, text: String, size: int, c: Color) -> void:
 
 
 func _button(text: String, action: Callable) -> void:
-	var b := Button.new()
-	b.text = text
+	var b := UI.button(text, action, _buttons.get_child_count() == 0, 20)  # (the first is the main action)
 	b.custom_minimum_size = Vector2(0, 48)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 22)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(action)
 	_buttons.add_child(b)
 
 
