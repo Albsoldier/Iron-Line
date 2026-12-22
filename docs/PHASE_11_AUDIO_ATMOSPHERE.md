@@ -282,6 +282,16 @@ dummy audio driver). Nothing here was listened to.
 - These checks don't involve sound. With and without sound the LAN benchmark measures
   the same.
 
+**CI and 2 cores:** the first CI run of this PR failed `lan_sync` the same way: client B
+processed 14.1 snapshots/s instead of about 19.
+- Rerun here on 2 CPU cores (`taskset -c 0,1`), four times each way, it failed in 4 of 4
+  runs **without** any sound (`IRON_LINE_NO_SOUND=1`, inherited by the client
+  processes), and in 2 of 4 runs with sound.
+- So the test is sensitive to CPU contention, and the audio isn't what makes it fail.
+
+**No-sound switch:** `--iron-line-no-sound`, or `IRON_LINE_NO_SOUND=1` in the
+environment, silences every sound, ambience included.
+
 **Run in parallel:** `lan_results` failed once when run beside other multi-process
 suites, and passed alone. `authority_test` hit its time limit once beside nine other
 suites, and passed alone (69 checks).

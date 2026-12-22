@@ -29,6 +29,9 @@ func _init(is_arena := true) -> void:
 
 
 func _ready() -> void:
+	if not Sfx.enabled:
+		set_process(false)
+		return
 	wind = _loop("amb_wind")
 	room = _loop("amb_room")
 	room.volume_db = -60.0

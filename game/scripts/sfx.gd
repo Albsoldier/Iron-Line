@@ -42,9 +42,10 @@ static var skipped := 0
 static var active := 0
 static var peak_active := 0
 static var _active_kind := {}
-## False plays nothing: the --iron-line-no-sound launch option (troubleshooting, and the
-## benchmarks compare a battle with and without sound).
-static var enabled: bool = not ("--iron-line-no-sound" in OS.get_cmdline_user_args())
+## False plays nothing, ambience included: the --iron-line-no-sound launch option or
+## IRON_LINE_NO_SOUND=1 (troubleshooting; the benchmarks compare with and without sound).
+static var enabled: bool = not ("--iron-line-no-sound" in OS.get_cmdline_user_args()
+		or OS.get_environment("IRON_LINE_NO_SOUND") == "1")
 
 
 ## The folder of this platform's sound files.
