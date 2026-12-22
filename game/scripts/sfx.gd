@@ -147,14 +147,19 @@ static func _track(p: Node, sound: String) -> void:
 		p.set_meta("counted", true)
 		active -= 1
 		_active_kind[kind] = int(_active_kind.get(kind, 1)) - 1
-	p.tree_exiting.connect(done)
+	# A player freed while still playing leaves its playback with the audio server
+	# (reported as leaked when the game quits): stop it as it leaves the tree.
+	p.tree_exiting.connect(func() -> void:
+		p.stop()
+		done.call())
 	p.finished.connect(func() -> void:
 		done.call()
 		p.queue_free())
 
 
 static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation := 0.03) -> void:
-	if node == null or not node.is_inside_tree() or not _admit(sound):
+	# (A paused node starts no sound: it would wait, paused, and play late.)
+	if node == null or not node.is_inside_tree() or not node.can_process() or not _admit(sound):
 		return
 	var p := AudioStreamPlayer.new()
 	p.stream = stream(sound)
@@ -173,7 +178,7 @@ static func ui(node: Node, sound: String, volume_db := 0.0) -> void:
 
 ## A sound at a place in the world: quieter with distance, and from its direction.
 static func play_3d(parent: Node, sound: String, pos: Vector3, volume_db := 0.0, pitch_variation := 0.04) -> void:
-	if parent == null or not parent.is_inside_tree():
+	if parent == null or not parent.is_inside_tree() or not parent.can_process():
 		return
 	var listener := _listener(parent)
 	var dist := listener.distance_to(pos) if listener != Vector3.INF else 0.0
@@ -256,6 +261,19 @@ static func impact(parent: Node, pos: Vector3, normal: Vector3, surface: String)
 			play_3d(parent, "impact", pos, -14.0, 0.15)
 		return
 	play_3d(parent, sound, pos, -12.0 if sound != "impact_dirt" else -14.0, 0.1)
+
+
+## Stops and frees the game-world sounds under `root` (not the interface's, which
+## always run). A sound left paused under the menu would wait there for good, and
+## still be registered with the audio server when the game quits.
+static func stop_world(root: Node) -> void:
+	for p in root.find_children("*", "AudioStreamPlayer", true, false) + root.find_children("*", "AudioStreamPlayer3D", true, false):
+		if p.can_process() or p.get_parent() is CanvasLayer or p.process_mode == Node.PROCESS_MODE_ALWAYS:
+			continue  # (running: an interface sound, or a sound of the live game)
+		if p.get_parent() != null and p.get_parent().name == &"Ambience":
+			continue  # (the level's own loops: they resume with it)
+		p.stop()
+		p.queue_free()
 
 
 ## Tests: forget counts.

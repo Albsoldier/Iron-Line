@@ -54,6 +54,7 @@ func _run() -> void:
 	await _ui_and_notifications()
 	await _own_shot_once()
 	await _battle()
+	await _menu_silent()
 	main.queue_free()
 	await _frames(2)
 	print("")
@@ -288,6 +289,20 @@ func _battle() -> void:
 			int(Sfx.play_counts.get("impact_dirt", 0)) + int(Sfx.play_counts.get("impact_concrete", 0)) + int(Sfx.play_counts.get("impact_metal", 0)),
 			Sfx.peak_active, Sfx.skipped])
 	_check(guns > 20 and steps > 20 and Sfx.peak_active <= Sfx.MAX_VOICES, "a 5v5 battle: gunfire and footsteps heard, voices within the cap")
+
+
+## Back on the main menu, no game sound is left waiting, paused: it would still be
+## registered with the audio server when the game quits ("resources still in use",
+## which CI's exported-game check fails on).
+func _menu_silent() -> void:
+	Sfx.play(main.player, "equip")  # (as when the menu's background player spawns)
+	main._set_state("start")
+	await _frames(3)
+	var waiting := []
+	for q in main.find_children("*", "AudioStreamPlayer", true, false) + main.find_children("*", "AudioStreamPlayer3D", true, false):
+		if not q.can_process() and not q.is_queued_for_deletion() and q.get_parent().name != &"Ambience":
+			waiting.append(q.name)
+	_check(waiting.is_empty(), "the main menu leaves no game sound waiting, paused (%d left)" % waiting.size())
 
 
 func _check(ok: bool, what: String) -> void:
