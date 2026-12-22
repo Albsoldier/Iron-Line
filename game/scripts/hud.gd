@@ -5,6 +5,7 @@
 extends CanvasLayer
 
 const Settings := preload("res://scripts/settings.gd")
+const Graphics := preload("res://scripts/graphics.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
@@ -376,6 +377,15 @@ func _build_pause_panel(root: Control) -> void:
 	invert.button_pressed = Settings.invert_y
 	invert.toggled.connect(func(on: bool) -> void: Settings.invert_y = on)
 	box.add_child(invert)
+	# Graphics (Phase 9): applied at once, saved with the other settings.
+	var qualities := Graphics.qualities()
+	_choice_row(box, "Graphics", qualities.map(func(q: String) -> String: return Graphics.QUALITY_LABELS[q]),
+			qualities.find(Graphics.quality()), func(i: int) -> void:
+				Settings.graphics_quality = qualities[i]
+				_graphics_changed())
+	_choice_row(box, "Arena look", ["Upgraded", "Classic"], 0 if Graphics.style() == "upgraded" else 1, func(i: int) -> void:
+		Settings.environment_style = Graphics.STYLES[i]
+		_graphics_changed())
 
 	var resume := Button.new()
 	resume.text = "Resume"
@@ -394,6 +404,37 @@ func _build_pause_panel(root: Control) -> void:
 		quit.text = "Quit"
 		quit.pressed.connect(func() -> void: main.quit_game())
 		box.add_child(quit)
+
+
+## For tests: the graphics buttons, by label.
+var graphics_buttons := {}
+
+
+func _graphics_changed() -> void:
+	if main != null:
+		main.apply_graphics()
+	Settings.save_settings()
+
+
+## A row of buttons, one pressed at a time.
+func _choice_row(parent: Control, text: String, labels: Array, selected: int, on_pick: Callable) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var name_label := Label.new()
+	name_label.text = text
+	name_label.custom_minimum_size = Vector2(190, 0)
+	row.add_child(name_label)
+	var group := ButtonGroup.new()
+	for i in labels.size():
+		var b := Button.new()
+		b.text = labels[i]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == selected
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: on_pick.call(i))
+		row.add_child(b)
+		graphics_buttons[labels[i]] = b
 
 
 func _slider(parent: Control, text: String, lo: float, hi: float, step: float, value: float, on_change: Callable) -> void:

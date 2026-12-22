@@ -80,6 +80,24 @@ tools/package_windows.sh
 
 The result is in `build/release/`. Nothing is uploaded or signed.
 
+## Graphics
+
+Pause menu > **Graphics**: Low, Medium, High and, on Windows, Ultra. **Arena look**:
+Upgraded (Phase 9: realistic desert terrain, PBR materials, grass, trees and hills
+outside the walls) or Classic (the original look). Windows, the primary platform, uses
+high-detail assets (2K and 4K textures, Poly Haven models at full detail); the browser
+uses lighter copies, and its download doesn't include the Windows ones.
+
+Measure it on your PC:
+
+```bash
+IronLine.exe -- --iron-line-benchmark
+```
+
+It plays a 5v5 match at 1920 × 1080 at every quality and saves FPS, frame times, draw
+calls and memory to `%APPDATA%\IronLine\benchmark-<date>.txt`. Details:
+[docs/PHASE_9_ENVIRONMENT_UPGRADE.md](docs/PHASE_9_ENVIRONMENT_UPGRADE.md).
+
 ## Controls
 
 | Action | Keyboard and mouse | Gamepad |
@@ -217,6 +235,10 @@ game tells you when that happens.
 | `tools/` | Windows release builds and packaging (`build_windows.sh`, `build_launcher_windows.sh`, `package_windows.sh`, `release_check.py`) |
 | `release/` | the guides shipped in the Windows package |
 | `docs/PHASE_8_WINDOWS_RELEASE.md` | Phase 8: the Windows release, launcher, measurements, testing on real PCs |
+| `game/scripts/graphics.gd`, `environment_kit.gd`, `benchmark.gd` | graphics settings and platform assets, the upgraded Compound, the built-in benchmark |
+| `game/tools/environment_test.gd` | the upgraded Compound plays exactly like the original (CI) |
+| `game/tools/environment_shots.gd` | before-and-after screenshots from fixed cameras |
+| `docs/PHASE_9_ENVIRONMENT_UPGRADE.md` | Phase 9: graphics audit, assets, settings, measurements |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

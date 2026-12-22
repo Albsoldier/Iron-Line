@@ -39,7 +39,7 @@ jobs:
   game:
     name: Smoke test and exports
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -161,6 +161,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " match.log; then exit 1; fi
           grep -q "match test passed" match.log
 
+      - name: Environment test (the upgraded Compound plays exactly like the original)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/environment_test.gd 2>&1 | tee environment.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " environment.log; then exit 1; fi
+          grep -q "environment test passed" environment.log
+
       - name: Results test (XP, ranks, history, the results screen)
         run: |
           set -o pipefail
@@ -190,6 +197,9 @@ jobs:
           # Cloudflare Pages rejects files over 25 MiB, and index.wasm is ~42 MiB.
           # Ship it gzipped; web/wasm-gz.js unpacks it in the browser.
           gzip -9 -n build/web/index.wasm
+          # The game data (index.pck) is over 25 MiB too, and its compressed textures don't
+          # gzip: it is uploaded in parts, which web/wasm-gz.js joins in the browser.
+          (cd build/web && split -b 20M -d -a 3 index.pck index.pck. && ls index.pck.[0-9][0-9][0-9] | wc -l > index.pck.parts && rm index.pck)
           cp web/wasm-gz.js build/web/
           grep -q 'wasm-gz.js' build/web/index.html
           ls -la build/web
