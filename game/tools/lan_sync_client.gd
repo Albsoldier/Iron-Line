@@ -365,16 +365,22 @@ func _on_physics() -> void:
 		var wid := String(st.get("weapon_id", ""))
 		if wid != "" and wid not in w.weapons:
 			w.weapons.append(wid)
-		var dt := maxf(float(t - int(w.get("last_t", t))) / 1000.0, 1.0 / 60.0)
-		if w.last != null:
-			# Shown speed: distance over the real time between frames (a slow frame isn't a jump).
+		# Shown speed: distance over how far the render clock moved, the clock the
+		# puppets move along (net_match.gd). Wall-clock time between frames isn't used:
+		# on a busy PC frames come unevenly while the render clock stays smooth, so an
+		# even walk looked 1.3 to 2 times too fast. A real jump still shows (the position
+		# leaps, the clock doesn't), and so does a render clock that resets.
+		var rt := float(nm._render_t)
+		var dt := rt - float(w.get("last_rt", rt))
+		if w.last != null and dt > 0.0005:
 			var v := Vector2(pos.x - w.last.x, pos.z - w.last.z).length() / dt
 			w.max_step = maxf(float(w.max_step), v)
 			if not w.has("speeds"):
 				w.speeds = []
 			w.speeds.append(v)
-		w.last = pos
-		w.last_t = t
+		if w.last == null or dt > 0.0005:
+			w.last = pos
+			w.last_rt = rt
 
 
 func _ended(reason: String) -> void:
