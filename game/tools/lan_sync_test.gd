@@ -299,9 +299,18 @@ func _movement() -> void:
 	await _act("A", "turn", [1.2, 0.4])
 	await _wait(0.6)
 	_check(absf(wrapf(a.rotation.y - 1.2, -PI, PI)) < 0.01 and absf(a.head.rotation.x - 0.4) < 0.01, "A turns and looks up on the host")
-	var rc := await _report("C")
-	_check(absf(wrapf(float(rc.puppets[_ids.A].yaw) - 1.2, -PI, PI)) < 0.05 and absf(float(rc.puppets[_ids.A].pitch) - 0.4) < 0.05,
-			"C sees A facing that way and looking up")
+	# C shows others about 100 ms behind: wait (2 s at most) for the turn to show, like
+	# the position checks (_converges), and say what C saw.
+	var seen := [INF, INF]
+	var turn_at := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - turn_at < 2000:
+		var rc := await _report("C")
+		var pa: Dictionary = rc.get("puppets", {}).get(_ids.A, {})
+		seen = [float(pa.get("yaw", INF)), float(pa.get("pitch", INF))]
+		if absf(wrapf(seen[0] - 1.2, -PI, PI)) < 0.05 and absf(seen[1] - 0.4) < 0.05:
+			break
+	_check(absf(wrapf(seen[0] - 1.2, -PI, PI)) < 0.05 and absf(seen[1] - 0.4) < 0.05,
+			"C sees A facing that way and looking up (yaw %.2f, pitch %.2f, after %.2f s)" % [seen[0], seen[1], (Time.get_ticks_msec() - turn_at) / 1000.0 + 0.6])
 
 	# Crouching.
 	await _act("C", "crouch", [true])
