@@ -100,6 +100,13 @@ again on every import, and the GLB files are the source (`.gitignore`).
 | Windows portable ZIP | 70 MB | 421.3 MB (update package 389.5 MB) |
 | `index.pck` (browser) | 4.3 MB | 32.2 MB; no Windows-only file inside (checked) |
 
+**Browser data over Cloudflare's limit:** the browser's `index.pck` (33.8 MB) is over
+Cloudflare Pages' 25 MiB per-file limit, and its compressed textures don't gzip
+(32.2 to 31.8 MB). CI splits it into parts under 20 MiB (`index.pck.000`, `.001`,
+plus `index.pck.parts`), and `web/wasm-gz.js` joins them in the browser. Godot gets
+the identical file, so this works whatever the size. Tested with the real web build
+in a browser.
+
 Most of the Windows size is GPU-compressed textures with their mipmaps. The four 4K
 ground maps are about 100 MB; the models' 2K textures are most of the rest.
 
