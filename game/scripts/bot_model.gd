@@ -2,6 +2,10 @@
 ## CC0). Shows only the gun the soldier carries, colours the uniform by team, and
 ## picks the animation from what the soldier is doing: idle, aiming, running,
 ## crouching (Duck, held), or dying. The muzzle follows the visible gun.
+## The guns (Phase 15) are Iron Line's own models (weapons/weapon_visuals.gd, the
+## third-person level), held where the soldier model's own guns were: each sits on
+## that gun's bone, its length and position matched to the original's (GUN_FIT), and
+## the original meshes stay hidden.
 ## Human players seen from outside (LAN) use pose_net(), which adds jumping, landing,
 ## weapon changes, reloads and looking up and down.
 extends Node3D
@@ -12,6 +16,16 @@ const SOLDIER := preload("res://models/characters/soldier.glb")
 const GUN_MESHES := {
 	"rifle": "AK", "smg": "SMG", "shotgun": "Shotgun", "sniper": "Sniper",
 	"pistol": "Pistol", "launcher": "RocketLauncher",
+}
+const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
+
+## How each original gun mesh lies in its own space (measured from soldier.glb):
+## its long axis is X, 2 units long; [muzzle direction along X, up axis, up sign].
+## Iron Line's model (barrel -Z, up +Y) is turned to match and scaled to the same
+## length, its bounds centred on the original's.
+const GUN_FIT := {
+	"AK": [1, Vector3.BACK, 1], "SMG": [-1, Vector3.UP, -1], "Shotgun": [-1, Vector3.UP, -1],
+	"Sniper": [1, Vector3.BACK, 1], "Pistol": [1, Vector3.BACK, 1], "RocketLauncher": [1, Vector3.BACK, 1],
 }
 const ALL_GUNS := ["Revolver", "Sniper", "Revolver_Small", "Pistol", "SMG", "GrenadeLauncher", "ShortCannon",
 		"Shotgun", "Sniper_2", "RocketLauncher", "AK", "Shovel", "Knife_2", "Knife_1"]
@@ -29,7 +43,9 @@ var muzzle: Node3D
 
 var _root: Node3D
 var _anim: AnimationPlayer
-var _gun: MeshInstance3D
+var _gun: Node3D  # the gun shown (one of _guns)
+var _guns := {}  # weapon id -> its model, made when first carried
+var _gun_tip: Node3D  # the shown gun's muzzle tip
 var _playing := ""
 var _dead := false
 var _hit_left := 0.0
@@ -74,11 +90,38 @@ func set_weapon(id: String) -> void:
 		return
 	_weapon_id = id
 	var gun_name: String = GUN_MESHES.get(id, "AK")
+	if not GUN_MESHES.has(id):
+		id = "rifle"
 	for mi: MeshInstance3D in _root.find_children("*", "MeshInstance3D", true, false):
 		if String(mi.name) in ALL_GUNS:
-			mi.visible = String(mi.name) == gun_name
-			if mi.visible:
-				_gun = mi
+			mi.visible = false
+			if String(mi.name) == gun_name and not _guns.has(id):
+				_guns[id] = _fit_gun(id, mi)
+	for gid in _guns:
+		_guns[gid].visible = gid == id
+	_gun = _guns.get(id)
+	_gun_tip = _gun.get_node("Tip") if _gun != null else null
+
+
+## Iron Line's model of weapon `id`, placed where the original gun mesh `orig` is.
+func _fit_gun(id: String, orig: MeshInstance3D) -> Node3D:
+	var gun := WeaponVisuals.build(id, 0)
+	var fit: Array = GUN_FIT.get(String(orig.name), GUN_FIT.AK)
+	var back := Vector3.RIGHT * -float(fit[0])     # our +Z (towards the stock)
+	var up: Vector3 = fit[1] * float(fit[2])        # our +Y
+	var basis := Basis(up.cross(back), up, back)
+	var ours := WeaponVisuals.bounds(id, 0)
+	var theirs := orig.get_aabb()
+	var scale := theirs.size.x / ours.size.z
+	var b := basis * Basis.from_scale(Vector3.ONE * scale)
+	var origin := theirs.get_center() - b * ours.get_center()
+	gun.transform = orig.transform * Transform3D(b, origin)
+	var tip := Node3D.new()
+	tip.name = "Tip"
+	tip.position = gun.get_meta("muzzle")
+	gun.add_child(tip)
+	orig.get_parent().add_child(gun)
+	return gun
 
 
 ## Recolours the uniform (the "Character_Main" and "Pants" materials) for the team.
@@ -199,20 +242,9 @@ class LookBend extends SkeletonModifier3D:
 
 ## The gun's tip: the corner of its bounds furthest along the aim.
 func _update_muzzle() -> void:
-	if _gun == null or not _gun.is_inside_tree():
+	if _gun_tip == null or not _gun_tip.is_inside_tree():
 		return
-	var forward := (global_basis * Vector3.FORWARD).rotated(Vector3.UP, _root.rotation.y - PI).normalized()
-	var aabb := _gun.get_aabb()
-	var xf := _gun.global_transform
-	var best := xf * aabb.get_center()
-	var best_d := -INF
-	for i in 8:
-		var p := xf * aabb.get_endpoint(i)
-		var d := p.dot(forward)
-		if d > best_d:
-			best_d = d
-			best = p
-	muzzle.global_position = best
+	muzzle.global_position = _gun_tip.global_position
 
 
 ## A flinch when hit (doesn't interrupt crouching or dying).

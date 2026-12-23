@@ -278,6 +278,11 @@ game tells you when that happens.
 | `game/tools/release_test.gd` | release-candidate checks: texture imports, resource cleanup, repeated matches, graphics presets (CI) |
 | `game/tools/perf_bench.gd`, `map_soak.gd`, `lan_soak.gd` | CPU and memory benchmark, map soak (stuck or falling bots), 20-minute LAN soak (not in CI) |
 | `RELEASE_CHECKLIST.md`, `docs/PHASE_14_RELEASE_OPTIMIZATION.md` | the checklist for the first public Windows release; Phase 14's measurements and tests |
+| `game/scripts/weapons/` | the weapons' look (Phase 15): `weapon_designs.gd` (the six models, made in code), `weapon_kit.gd` (the shapes), `weapon_visuals.gd` (builds a weapon, its markers and attachments), `weapon_visual_spec.gd` (markers and sight references), `weapon_materials.gd` and `game/shaders/weapon.gdshader` (finishes and wear), `weapon_fx.gd` (flash, smoke, casings) |
+| `game/tools/weapon_visuals_test.gd` | weapon models, markers, attachments, firing effects, third person (CI) |
+| `game/tools/weapon_shots.gd`, `weapon_bench.gd` | weapon screenshots (studio, first person, firing, third person); first-person weapon benchmark |
+| `tools/weapons/fetch_textures.py` | fetches and packs the weapons' detail texture (Poly Haven, CC0) |
+| `docs/PHASE_15_WEAPON_GRAPHICS.md` | Phase 15: weapon audit, new models, materials, attachment and sight architecture, measurements |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

@@ -70,7 +70,7 @@ func _startup() -> void:
 func _texture_imports() -> void:
 	var bad: Array = []
 	var total := 0
-	for dir in ["res://textures/env_hq", "res://models/nature_hq"] + _subdirs("res://models/props_hq", "textures"):
+	for dir in ["res://textures/env_hq", "res://models/nature_hq", "res://assets/weapons/textures_hq"] + _subdirs("res://models/props_hq", "textures"):
 		for f in DirAccess.get_files_at(dir):
 			if not f.ends_with(".import"):
 				continue

@@ -42,7 +42,8 @@ status: `docs/ROADMAP.md`.
     `profile_store_test.gd` (`profile store test passed`), `authority_test.gd`
     (`authority test passed`), `results_test.gd` (`results test passed`) and
     `environment_test.gd` (`environment test passed`), `maps_modes_test.gd`
-    (`maps and modes test passed`) and `release_test.gd` (`release test passed`);
+    (`maps and modes test passed`), `release_test.gd` (`release test passed`) and
+    `weapon_visuals_test.gd` (`weapon visuals test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
@@ -117,6 +118,17 @@ status: `docs/ROADMAP.md`.
   about 10 minutes to import and is decoded in software by CI's renderer.) A map's
   look loads through `EnvironmentKit.use_map()`, which releases the other maps'
   assets; list every material kind and model a map uses in `MAP_KINDS`/`MAP_MODELS`.
+- **Weapon visuals (Phase 15):** the weapons are original designs built in code
+  (`scripts/weapons/weapon_designs.gd`); never copy a real weapon's or another game's
+  design. Keep the conventions the arms, aiming and effects rely on: barrel along -Z,
+  grip point at the origin, the `muzzle` and `sight_height` metas taken from the
+  markers, every mount and reference marker present (`weapon_visuals_test.gd`).
+  Default attachments are separate parts under their markers (first person); third
+  person merges each gun into one mesh. Every surface uses a shared finish
+  (`weapon_materials.gd`). Visuals and effects never change damage, ammunition, fire
+  rate or authority. `assets/weapons/textures_hq` is Windows-only; its detail texture
+  is GPU-compressed with mipmaps but not imported as a normal map (its blue channel is
+  roughness). Run `weapon_shots.gd` with `--fixed-fps 60` so effects are caught.
   Returning to the main menu unloads a match that can't be continued. Measure with
   `tools/perf_bench.gd` (CPU, memory, repeated matches), `tools/map_soak.gd` (stuck or
   falling bots) and the in-game benchmark (`--iron-line-benchmark-map=all`).

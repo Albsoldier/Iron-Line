@@ -217,6 +217,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " release.log; then exit 1; fi
           grep -q "release test passed" release.log
 
+      - name: Weapon visuals test (models, markers, attachments, firing effects, third person)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/weapon_visuals_test.gd 2>&1 | tee weapon_visuals.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " weapon_visuals.log; then exit 1; fi
+          grep -q "weapon visuals test passed" weapon_visuals.log
+
       - name: LAN modes test (Domination and the new maps over LAN)
         run: |
           set -o pipefail

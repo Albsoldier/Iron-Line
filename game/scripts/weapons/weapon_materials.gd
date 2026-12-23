@@ -1,0 +1,103 @@
+## The weapons' shared materials (Phase 15): one ShaderMaterial per finish
+## (shaders/weapon.gdshader), shared by every weapon, first and third person. The
+## mesh surfaces are named after them (weapon_kit.gd), so a part picks its finish by
+## name. Quality (graphics.gd): Low flat colours; Medium the micro detail; High and
+## Ultra also edge wear at full strength and sharper detail. Textures: the Windows set
+## (assets/weapons/textures_hq, 2K) or the browser's (assets/weapons/textures, 1K).
+##   const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
+extends RefCounted
+
+const Graphics := preload("res://scripts/graphics.gd")
+const SHADER := preload("res://shaders/weapon.gdshader")
+
+## Finish -> [albedo, metallic, roughness, wear albedo, wear metallic, wear roughness,
+## wear amount, grain amount]. Phosphate-black steel, bare steel, matte black and
+## flat-dark-earth polymer, olive-drab painted steel, rubber, optic glass, and the
+## near-black of slots and ports.
+const FINISHES := {
+	# (Painted or phosphated steel reflects like paint, not metal: barely metallic. Only
+	# bare steel, and worn edges, are metallic.)
+	"metal": [Color(0.105, 0.105, 0.11), 0.1, 0.56, Color(0.42, 0.42, 0.43), 0.9, 0.3, 0.45, 0.0],
+	"steel": [Color(0.2, 0.2, 0.205), 0.8, 0.34, Color(0.4, 0.4, 0.41), 0.95, 0.26, 0.2, 0.0],
+	"polymer": [Color(0.075, 0.075, 0.072), 0.0, 0.72, Color(0.16, 0.16, 0.155), 0.0, 0.6, 0.25, 0.6],
+	"fde": [Color(0.4, 0.34, 0.25), 0.0, 0.74, Color(0.55, 0.5, 0.42), 0.0, 0.6, 0.25, 0.6],
+	"od": [Color(0.25, 0.28, 0.2), 0.15, 0.62, Color(0.36, 0.36, 0.36), 0.85, 0.35, 0.55, 0.2],
+	"rubber": [Color(0.03, 0.03, 0.03), 0.0, 0.92, Color(0.05, 0.05, 0.05), 0.0, 0.9, 0.0, 0.4],
+	"glass": [Color(0.02, 0.04, 0.045), 0.6, 0.06, Color(0.02, 0.04, 0.045), 0.6, 0.06, 0.0, 0.0],
+	"recess": [Color(0.02, 0.02, 0.021), 0.2, 0.85, Color(0.02, 0.02, 0.021), 0.2, 0.85, 0.0, 0.0],
+}
+
+static var _mats := {}
+static var _quality := ""
+
+
+static func texture_dir() -> String:
+	return "res://assets/weapons/textures_hq/" if Graphics.high_detail() else "res://assets/weapons/textures/"
+
+
+## The shared material for finish `name` (the "metal" finish if unknown).
+static func get_material(name: String) -> ShaderMaterial:
+	if not FINISHES.has(name):
+		name = "metal"
+	if _mats.has(name):
+		return _mats[name]
+	var m := ShaderMaterial.new()
+	m.resource_name = "weapon_" + name
+	m.shader = SHADER
+	var f: Array = FINISHES[name]
+	m.set_shader_parameter("albedo", f[0])
+	m.set_shader_parameter("metallic", f[1])
+	m.set_shader_parameter("roughness", f[2])
+	m.set_shader_parameter("wear_albedo", f[3])
+	m.set_shader_parameter("wear_metallic", f[4])
+	m.set_shader_parameter("wear_roughness", f[5])
+	m.set_meta("wear", float(f[6]))
+	m.set_shader_parameter("grain_amount", f[7])
+	_mats[name] = m
+	_apply(m)
+	return m
+
+
+## Applies the current graphics quality to every weapon material (main.gd's
+## apply_graphics calls it).
+static func apply_quality() -> void:
+	for m in _mats.values():
+		_apply(m)
+
+
+static func _apply(m: ShaderMaterial) -> void:
+	var q := Graphics.quality()
+	var low := q == "low"
+	m.set_shader_parameter("detail", 0.0 if low else 1.0)
+	var wear := float(m.get_meta("wear", 0.0))
+	m.set_shader_parameter("wear_amount", wear * (0.8 if q == "medium" else 1.0))
+	m.set_shader_parameter("scratch_normal_strength", 0.3 if q in ["high", "ultra"] else 0.2)
+	if low:
+		return
+	var dir := texture_dir()
+	m.set_shader_parameter("scratch_packed", _tex(dir + "scratched_paint_packed.jpg"))
+	m.set_shader_parameter("grain", _grain())
+
+
+static var _textures := {}
+
+static func _tex(path: String) -> Texture2D:
+	if not _textures.has(path):
+		_textures[path] = load(path) if ResourceLoader.exists(path) else null
+	return _textures[path]
+
+
+## A fine stipple for polymer (generated: no download).
+static var _grain_tex: Texture2D
+
+static func _grain() -> Texture2D:
+	if _grain_tex != null:
+		return _grain_tex
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.frequency = 0.08
+	noise.seed = 7
+	var img := noise.get_seamless_image(128, 128)
+	img.generate_mipmaps()
+	_grain_tex = ImageTexture.create_from_image(img)
+	return _grain_tex
