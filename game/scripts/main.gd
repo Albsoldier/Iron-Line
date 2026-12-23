@@ -62,6 +62,7 @@ var last_match_progress := {}
 var playing := false
 ## True once a game has been started (the menu then offers "Continue").
 var started := false
+var _collect_wait := 1.0
 ## Browsers lock the pointer a moment after the request, or refuse it: only pause
 ## for a lost mouse once the game has really had it.
 var _had_capture := false
@@ -104,7 +105,7 @@ func _ready() -> void:
 	hud.name = "Hud"
 	hud.main = self
 	add_child(hud)
-	EnvironmentKit.preload_assets(String(match_settings.get("map", "compound")))
+	EnvironmentKit.use_map(String(match_settings.get("map", "compound")))
 	if Benchmark.requested():
 		var bench := Benchmark.new()  # `-- --iron-line-benchmark`: measure, report, quit
 		bench.main = self
@@ -294,6 +295,13 @@ func back_to_menu() -> void:
 		_lan_match = {}
 		open_lan()
 		return
+	# A match that can't be continued (it ended, or you left it) is unloaded: the
+	# training ground goes back behind the menu, as at startup, and the match's map,
+	# bots and textures are freed (Phase 14). A paused match stays for "Continue".
+	var can_continue: bool = started and (mode != "arena" or (skirmish != null and not skirmish.over))
+	if mode == "arena" and not can_continue:
+		load_mode("range")
+		started = false
 	_set_state("start")
 
 
@@ -455,8 +463,8 @@ func leave_lan_to_menu() -> void:
 		lan_menu.close()
 	lan_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if was_client:
-		load_mode("range")  # a client's map was only for showing the match
+	if was_client or mode == "arena":
+		load_mode("range")  # the LAN match's map isn't needed any more (Phase 14: the host's too)
 	_set_state("start")
 
 
@@ -599,6 +607,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_collect_wait -= delta
+	if _collect_wait <= 0.0:
+		_collect_wait = 1.0
+		EnvironmentKit.collect_stale()  # other maps' finished background loads (Phase 14)
 	if not playing or player.scripted or DisplayServer.get_name() == "headless":
 		return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

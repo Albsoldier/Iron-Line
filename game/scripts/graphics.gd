@@ -114,7 +114,19 @@ static func high_detail() -> bool:
 static func apply_viewport(viewport: Viewport) -> void:
 	var p := preset()
 	viewport.msaa_3d = p.msaa
+	viewport.anisotropic_filtering_level = anisotropy()
 	RenderingServer.directional_shadow_atlas_set_size(int(p.shadow_size), true)
+
+
+## Anisotropic filtering for the current quality (Phase 14): textures seen at a low
+## angle (the ground ahead, long walls) stay sharp. The Windows textures have mipmaps
+## since Phase 14; this keeps the ground's detail as they shrink with distance.
+## Low 2x (Godot's default), Medium 4x, High 8x, Ultra 16x; the browser keeps 2x.
+static func anisotropy() -> Viewport.AnisotropicFiltering:
+	if platform() == "web":
+		return Viewport.ANISOTROPY_2X
+	return {"low": Viewport.ANISOTROPY_2X, "medium": Viewport.ANISOTROPY_4X, "high": Viewport.ANISOTROPY_8X,
+			"ultra": Viewport.ANISOTROPY_16X}.get(quality(), Viewport.ANISOTROPY_2X)
 
 
 ## The sun's shadows for the current quality (both styles).

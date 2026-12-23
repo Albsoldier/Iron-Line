@@ -4,6 +4,7 @@
 ##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-seconds=8
 ##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-resolution=2560x1440
 ##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-map=woodland   (or "all")
+##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-look=upgraded   (one look)
 ## The window is set to 1920x1080 (or the given size) for the run.
 ## Plays a 5v5 match on the Compound (or the map asked for) with the bots fighting,
 ## holds the camera at six views for a few seconds each (the Compound's are fixed;
@@ -35,6 +36,7 @@ var seconds := 5.0
 var only := ""
 var resolution := Vector2i(1920, 1080)
 var maps: Array = ["compound"]
+var looks: Array = ["upgraded", "classic"]
 var _lines := PackedStringArray()
 
 
@@ -47,12 +49,19 @@ static func requested() -> bool:
 
 
 func _ready() -> void:
+	# Anything saved during the run goes to its own file: the player's settings (and
+	# last match) stay as they were. (They were loaded before this node was made.)
+	Settings.file = "user://benchmark_settings.cfg"
 	EnvironmentKit.synchronous = true  # measure the whole load, and the full look
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--iron-line-benchmark="):
 			only = a.get_slice("=", 1)
 		elif a.begins_with("--iron-line-benchmark-seconds="):
 			seconds = clampf(float(a.get_slice("=", 1)), 1.0, 60.0)
+		elif a.begins_with("--iron-line-benchmark-look="):
+			var l := a.get_slice("=", 1)
+			if l in ["upgraded", "classic"]:
+				looks = [l]
 		elif a.begins_with("--iron-line-benchmark-map="):
 			var m := a.get_slice("=", 1)
 			maps = MapCatalog.ORDER.duplicate() if m == "all" else ([m] if MapCatalog.has(m) else ["compound"])
@@ -69,7 +78,7 @@ func _out(line: String) -> void:
 
 
 func _run() -> void:
-	var saved := [Settings.graphics_quality, Settings.environment_style]
+	var saved := [Settings.graphics_quality, Settings.environment_style, Settings.match_settings.duplicate(true), Settings.difficulty]
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -81,14 +90,16 @@ func _run() -> void:
 	_out("CPU: %s (%d threads) | GPU: %s, %s | %s | %s %s | %dx%d, %s assets" % [OS.get_processor_name(), OS.get_processor_count(),
 			RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_vendor(),
 			RenderingServer.get_video_adapter_api_version(), OS.get_name(), OS.get_version(), int(size.x), int(size.y), Graphics.platform()])
-	_out("map        | look     | quality | load ms | FPS    | frame ms avg | p95    | p99    | draw calls | primitives | VRAM MB | RAM MB")
+	_out("map        | look     | quality | load ms | FPS    | 1% low FPS | frame ms avg | p95    | p99    | draw calls | primitives | VRAM MB | RAM MB | process MB")
 	var qualities: Array = [only] if only in Graphics.qualities() else Graphics.qualities()
 	for map in maps:
-		for style in ["upgraded", "classic"]:
+		for style in looks:
 			for q in qualities:
 				await _measure(map, style, q)
 	Settings.graphics_quality = saved[0]
 	Settings.environment_style = saved[1]
+	Settings.match_settings = saved[2]  # (its matches mustn't change the player's last match)
+	Settings.difficulty = saved[3]
 	var path := "user://benchmark-%s.txt" % Time.get_datetime_string_from_system().replace(":", "-")
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
@@ -164,11 +175,30 @@ func _measure(map: String, style: String, q: String) -> void:
 	for f in frames:
 		avg += f
 	avg /= n
-	_out("%-10s | %-8s | %-7s | %7.0f | %6.1f | %12.2f | %6.2f | %6.2f | %10.0f | %10.0f | %7.0f | %6.0f" % [map, style, q, load_ms, 1000.0 / avg, avg,
-			frames[int(n * 0.95)], frames[int(n * 0.99)], draws / n, prims / n,
+	# 1% low: the frame rate of the slowest 1% of frames (their average time).
+	var slow: Array = frames.slice(int(n * 0.99))
+	var slow_avg := 0.0
+	for f in slow:
+		slow_avg += f
+	slow_avg /= maxi(slow.size(), 1)
+	_out("%-10s | %-8s | %-7s | %7.0f | %6.1f | %10.1f | %12.2f | %6.2f | %6.2f | %10.0f | %10.0f | %7.0f | %6.0f | %10s" % [map, style, q, load_ms, 1000.0 / avg,
+			1000.0 / maxf(slow_avg, 0.001), avg, frames[int(n * 0.95)], frames[int(n * 0.99)], draws / n, prims / n,
 			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
-			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, _process_mb()])
 	cam.queue_free()
 	main.hud.visible = true
 	main.player.visible = true
 	main.player.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The whole process's resident memory (MB), where the system tells it (Linux); "-"
+## elsewhere (on Windows, Task Manager shows it).
+static func _process_mb() -> String:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	if f == null:
+		return "-"
+	while not f.eof_reached():  # (line by line: /proc files report a length of 0)
+		var line := f.get_line()
+		if line.begins_with("VmRSS:"):
+			return "%.0f" % (float(line.split(":")[1].strip_edges().split(" ")[0]) / 1024.0)
+	return "-"

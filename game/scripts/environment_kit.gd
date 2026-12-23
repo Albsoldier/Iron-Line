@@ -54,7 +54,7 @@ const KINDS := {
 ## only for its own assets.
 const MAP_KINDS := {
 	"compound": ["concrete", "concrete_dark", "barrier", "metal", "sandbag", "container_green", "container_red", "container_blue", "container_tan"],
-	"industrial": ["concrete", "concrete_dark", "barrier", "metal", "container_green", "container_red", "container_blue", "container_tan",
+	"industrial": ["concrete", "concrete_dark", "barrier", "metal", "sandbag", "container_green", "container_red", "container_blue", "container_tan",
 			"asphalt", "yard", "brick", "cladding", "steel"],
 	"woodland": ["concrete", "barrier", "metal", "sandbag", "container_green", "forest_floor", "dirt_road", "planks", "bark"],
 }
@@ -555,6 +555,10 @@ static func _map_asset_paths(map: String) -> Array:
 	for set_name in sets:
 		for m in ["albedo", "normal", "arm" if hq else "rough"]:
 			paths.append(env_dir() + "%s_%s.jpg" % [set_name, m])
+	if map == "woodland":
+		# The boulders' rock material (rock_material()).
+		for m in ["albedo", "normal"]:
+			paths.append(env_dir() + "dry_ground_rocks_%s.jpg" % m)
 	for model in MAP_MODELS.get(map, []):
 		paths.append(prop_model_path(model))
 	return paths
@@ -569,6 +573,77 @@ static func preload_assets(map := "compound") -> void:
 		if ResourceLoader.exists(path) and not ResourceLoader.has_cached(path) \
 				and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_request(path)
+			_requested[path] = true
+
+
+## Background loads started by preload_assets(): collected by release_except() when
+## they're for another map (until collected, the loader keeps them in memory).
+static var _requested := {}
+
+
+## The map that is (or is about to be) played: keeps its upgraded assets, releases
+## the other maps' (Phase 14: they used to stay cached, so after visiting every map all
+## their textures stayed in video memory), and starts loading its own.
+static func use_map(map: String) -> void:
+	_current_map = map
+	release_except(map)
+	preload_assets(map)
+
+
+static var _current_map := "compound"
+
+
+## Collects finished background loads: the current map's go into the cache, ready for
+## its next match; other maps' (a map you chose, then changed your mind about) are
+## dropped, so they don't wait in the loader until the next map loads. Cheap: main.gd
+## calls it about once a second.
+static func collect_stale() -> void:
+	if _requested.is_empty():
+		return
+	var keep := {}
+	for path in asset_paths(_current_map):
+		keep[path] = true
+	for path in _requested.keys():
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var res = ResourceLoader.load_threaded_get(path)
+			if keep.has(path):
+				_scenes[path] = res  # this map's: kept, ready for its next match
+			_requested.erase(path)
+		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_requested.erase(path)
+
+
+## Drops the cached materials and models of every map but `map`. Anything still on
+## screen keeps its own reference, so nothing visible is freed; the rest is freed once
+## unreferenced.
+static func release_except(map: String) -> void:
+	var keep := {}
+	for path in asset_paths(map):
+		keep[path] = true
+	for path in _scenes.keys():
+		if not keep.has(path):
+			_scenes.erase(path)
+	var kinds: Array = MAP_KINDS.get(map, [])
+	for key: String in _mats.keys():
+		var kind := key.get_slice("/", 1)
+		if kind == "_rock":
+			if map == "industrial":
+				_mats.erase(key)  # (the Compound's pebbles, the Woodland's boulders)
+		elif kind not in kinds:
+			_mats.erase(key)
+	if map != "compound":
+		_terrains.clear()  # the Compound's ground shader and its textures
+	for path in _requested.keys():
+		if keep.has(path):
+			continue
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			ResourceLoader.load_threaded_get(path)  # collected, then dropped
+			_requested.erase(path)
+		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_requested.erase(path)
+	# (A load still in progress is collected on the next call.)
 
 
 ## True once every asset is loaded (and starts loading what isn't). A level shows its

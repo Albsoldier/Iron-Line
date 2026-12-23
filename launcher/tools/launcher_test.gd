@@ -18,6 +18,10 @@ var total := 0
 var dir := ""
 var real_exe := ""
 var L: Control
+## The version stamped in the IronLine.exe under test (run_launcher_test.sh reads it
+## from game/project.godot), and one newer than it, offered as the update.
+var exe_version := "0.1.0"
+var newer := "0.2.0"
 
 
 func _initialize() -> void:
@@ -26,6 +30,10 @@ func _initialize() -> void:
 			dir = a.trim_prefix("--dir=")
 		elif a.begins_with("--exe="):
 			real_exe = a.trim_prefix("--exe=")
+		elif a.begins_with("--expect-version="):
+			exe_version = a.trim_prefix("--expect-version=")
+	var parts := exe_version.split(".")
+	newer = "%d.%d.0" % [int(parts[0]), int(parts[1]) + 1] if parts.size() == 3 else "9.9.9"
 	create_timer(300.0).timeout.connect(func(): quit(1))
 	_run.call_deferred()
 
@@ -53,9 +61,9 @@ func _until(cond: Callable, secs: float) -> bool:
 
 func _manifest(over: Dictionary = {}) -> Dictionary:
 	var m := {"schema": 1, "product": "iron-line", "channel": "stable", "platform": "windows-x86_64",
-		"version": "0.2.0", "released": "2027-01-10", "min_launcher": "0.1.0",
+		"version": newer, "released": "2027-01-10", "min_launcher": "0.1.0",
 		"notes": "New: the harbour market.\nFixed: wolves no longer walk through walls.\n[b]not bold[/b]",
-		"package": {"url": "https://%s/iron-line/windows/stable/0.2.0/IronLine-0.2.0-windows-x86_64.zip" % HOST,
+		"package": {"url": "https://%s/iron-line/windows/stable/%s/IronLine-%s-windows-x86_64.zip" % [HOST, newer, newer],
 			"size": 42928888, "sha256": "47bef4e181aa5ec9f2149e439a9cf5db86daa3ff4059bddbbb6f640e86d4d625"},
 		"files": [{"path": "IronLine.exe", "size": 97520128, "sha256": "8645a33228632383d11b09356a19437946779ad60ad866b3b72c25d5643bbac7"},
 			{"path": "IronLine.pck", "size": 11909744, "sha256": "b93082d9bf2d9a3be50b202e01beb54db743a61842ef565518bdb61e395d182d"}]}
@@ -121,13 +129,13 @@ func _run() -> void:
 	L.set_game_folder(game)
 	_check(L.get_node_or_null(".") != null and L._play != null and L.state == "not_configured", "startup_not_configured",
 		"state %s: %s" % [L.state, L.detail])
-	_check(L.installed == "0.1.0" and L._installed_label.text == "0.1.0", "installed_version_from_exe", "read %s from %s" % [L.installed, game.path_join("IronLine.exe")])
+	_check(L.installed == exe_version and L._installed_label.text == exe_version, "installed_version_from_exe", "read %s from %s" % [L.installed, game.path_join("IronLine.exe")])
 
 	var st := await _check_url(_serve("m_new.json", JSON.stringify(_manifest())))
-	_check(st == "update_available" and not L._update.disabled and L._update.text == "Update to 0.2.0" and L._latest_label.text == "0.2.0"
+	_check(st == "update_available" and not L._update.disabled and L._update.text == "Update to " + newer and L._latest_label.text == newer
 		and L._notes.text.contains("harbour market") and L._notes.text.contains("[b]not bold[/b]"),
 		"update_available", "%s; button '%s'; notes shown as plain text" % [st, L._update.text])
-	st = await _check_url(_serve("m_same.json", JSON.stringify(_manifest({"version": "0.1.0"}))))
+	st = await _check_url(_serve("m_same.json", JSON.stringify(_manifest({"version": exe_version}))))
 	_check(st == "up_to_date" and L._update.disabled, "no_update_available", st)
 	st = await _check_url(_serve("m_old_launcher.json", JSON.stringify(_manifest({"min_launcher": "9.0.0"}))))
 	_check(st == "launcher_too_old", "needs_newer_launcher", L.detail)
@@ -156,7 +164,7 @@ func _run() -> void:
 	ctx.update(text.to_utf8_buffer())
 	_serve("m_signed.json.sig", Marshalls.raw_to_base64(crypto.sign(HashingContext.HASH_SHA256, ctx.finish(), key)))
 	var ok_sig := Manifest.signature_ok(text.to_utf8_buffer(), FileAccess.get_file_as_string(dir.path_join("m_signed.json.sig")), FileAccess.get_file_as_string(pub))
-	var tampered := Manifest.signature_ok(text.replace("0.2.0", "0.3.0").to_utf8_buffer(), FileAccess.get_file_as_string(dir.path_join("m_signed.json.sig")), FileAccess.get_file_as_string(pub))
+	var tampered := Manifest.signature_ok(text.replace(newer, "99.0.0").to_utf8_buffer(), FileAccess.get_file_as_string(dir.path_join("m_signed.json.sig")), FileAccess.get_file_as_string(pub))
 	_check(ok_sig and not tampered, "signature_verifies_and_detects_tampering")
 	# (in the launcher: --public-key is read from the command line, so check the flow by hand)
 	L.require_signature = true

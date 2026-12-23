@@ -41,8 +41,8 @@ status: `docs/ROADMAP.md`.
   - the same for `progress_test.gd` (`progress test passed`),
     `profile_store_test.gd` (`profile store test passed`), `authority_test.gd`
     (`authority test passed`), `results_test.gd` (`results test passed`) and
-    `environment_test.gd` (`environment test passed`), and `maps_modes_test.gd`
-    (`maps and modes test passed`);
+    `environment_test.gd` (`environment test passed`), `maps_modes_test.gd`
+    (`maps and modes test passed`) and `release_test.gd` (`release test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
@@ -109,7 +109,17 @@ status: `docs/ROADMAP.md`.
   never have collision, and the upgraded look must never change colliders, spawns or
   the navigation mesh (`environment_test.gd`). A match must never wait for visual
   assets (`EnvironmentKit.assets_ready()`): a stalled main thread can drop a LAN
-  connection.
+  connection. Windows-only textures (`textures/env_hq`, `models/nature_hq`,
+  `models/props_hq`) are imported GPU-compressed (S3TC, normal maps RGTC) with
+  mipmaps; `release_test.gd` checks every one. Textures Godot extracts from a model
+  (GLB) are committed with their `.import` files: a fresh headless import doesn't
+  extract them, and would embed them uncompressed. (BPTC looks marginally better but takes
+  about 10 minutes to import and is decoded in software by CI's renderer.) A map's
+  look loads through `EnvironmentKit.use_map()`, which releases the other maps'
+  assets; list every material kind and model a map uses in `MAP_KINDS`/`MAP_MODELS`.
+  Returning to the main menu unloads a match that can't be continued. Measure with
+  `tools/perf_bench.gd` (CPU, memory, repeated matches), `tools/map_soak.gd` (stuck or
+  falling bots) and the in-game benchmark (`--iron-line-benchmark-map=all`).
 - **Interface:** one style for every screen: `scripts/ui_theme.gd` (palette, Theme,
   factories). Set the theme on each CanvasLayer's root Control (a CanvasLayer doesn't
   pass the window's theme down). HUD panels (`ui_hud_*.gd`) update when their values
@@ -174,7 +184,10 @@ status: `docs/ROADMAP.md`.
 
 - `MAJOR.MINOR.PATCH`, no leading zeros. Versions only go up; never publish two builds
   under the same version.
-- Current version: **0.1.0** (`game/project.godot`; nothing published yet). The Windows
+- Current version: **0.2.0**, release candidate 1 (`game/project.godot`; nothing
+  published yet). A release candidate's label goes in `release/RELEASE_NOTES.txt`, not
+  in the version: the launcher, the package script and the Windows version stamp take
+  three numbers only. If a candidate changes, the next one is a new version (0.2.1). The Windows
   build stamps it into `IronLine.exe`, where the launcher reads it; the package script
   refuses an `.exe` whose stamp differs.
 - The launcher's own version is `config/version` in `launcher/project.godot` (0.1.0);

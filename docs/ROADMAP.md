@@ -438,7 +438,7 @@ Windows screens and GPUs.
 
 ### Phase 13 — New maps and game modes
 
-Status: **built, awaiting review** (branch `claude/phase-13-maps-modes`).
+Status: **done** (merged).
 Built:
 - two new 80 x 80 m maps, Industrial District and Woodland Outpost: point-symmetric,
   with interiors, landmarks, several routes and Poly Haven textures (2K on Windows);
@@ -455,6 +455,25 @@ Built:
 
 Details: [PHASE_13_MAPS_AND_MODES.md](PHASE_13_MAPS_AND_MODES.md). **Not done:**
 hardware benchmarks and a two-PC test on Windows.
+
+### Phase 14 — Final optimization and release testing
+
+Status: **built, awaiting review** (branch `claude/phase-14-release-optimization`).
+Version **0.2.0**, release candidate 1 (nothing published).
+Built:
+- measurements before and after: CPU per frame and bot time per map and mode, memory
+  over repeated matches, the in-game benchmark on every map and preset;
+- the Windows textures GPU-compressed with mipmaps, with anisotropic filtering by
+  preset: video memory down by about two thirds, the package by about a third;
+- a map's assets released when another map is played, and a finished match unloaded
+  when you return to the main menu;
+- fixes found by the new checks: the benchmark changing the player's settings,
+  assets loaded mid-match on two maps, background loads left in memory;
+- `release_test.gd` (CI), `perf_bench.gd`, `map_soak.gd`, `lan_soak.gd`;
+- `RELEASE_CHECKLIST.md` for the first public Windows release.
+
+Details: [PHASE_14_RELEASE_OPTIMIZATION.md](PHASE_14_RELEASE_OPTIMIZATION.md).
+**Not done:** testing on physical Windows PCs and GPUs (the checklist).
 
 ## Reference: current game systems
 
