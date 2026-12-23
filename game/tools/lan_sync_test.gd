@@ -317,8 +317,17 @@ func _movement() -> void:
 	await _act("C", "crouch", [true])
 	await _wait(0.6)
 	_check(c.crouch_amount() > 0.95, "C crouches on the host")
-	var rcr := await _report("A")
-	_check(float(rcr.puppets[_ids.C].crouch) > 0.9 and rcr.puppets[_ids.C].anim == "Duck", "A sees C crouching (%s)" % rcr.puppets[_ids.C].anim)
+	# A shows C about 100 ms behind and the crouch eases in: wait (2 s at most) for it
+	# to show, like the turn above, and say what A saw.
+	var crouch_seen := [0.0, ""]
+	var crouch_at := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - crouch_at < 2000:
+		var rcr := await _report("A")
+		var pc: Dictionary = rcr.get("puppets", {}).get(_ids.C, {})
+		crouch_seen = [float(pc.get("crouch", 0.0)), String(pc.get("anim", ""))]
+		if crouch_seen[0] > 0.9 and crouch_seen[1] == "Duck":
+			break
+	_check(crouch_seen[0] > 0.9 and crouch_seen[1] == "Duck", "A sees C crouching (%.2f, %s, after %.2f s)" % [crouch_seen[0], crouch_seen[1], (Time.get_ticks_msec() - crouch_at) / 1000.0 + 0.6])
 	await _act("C", "crouch", [false])
 
 
