@@ -179,6 +179,10 @@ static func flash(parent: Node, pos: Vector3) -> void:
 	light.light_energy = 1.5
 	mi.add_child(light)
 	mi.get_tree().create_timer(0.05).timeout.connect(mi.queue_free)
+	# A little smoke (Phase 15; none on Low). Loaded here, not preloaded: weapon_fx.gd
+	# preloads this script.
+	var fx = load("res://scripts/weapons/weapon_fx.gd")
+	fx.smoke(parent, pos, Vector3.UP, int(fx.settings()[0]) / 2)
 
 
 static var _fire_mat: StandardMaterial3D

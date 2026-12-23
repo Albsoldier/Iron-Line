@@ -26,21 +26,24 @@ embedded textures of some of them next to the model (`*_colormap.png`).
 | `game/models/props/grenade.glb` | thrown frag grenades | scaled |
 | `game/models/props/crate.glb`, `barrel.glb`, `barrels.glb`, `generator.glb`, `tent.glb`, `satellite_dish.glb`, `truck_flat.glb`, `suv.glb` | arena props and cover | scaled; the tent recoloured olive |
 
-### Guns: Quaternius, Ultimate Gun Pack
+### Guns: Iron Line's own models (Phase 15)
 
-From the **Ultimate Gun Pack** by Quaternius, https://quaternius.itch.io/50-lowpoly-guns.
-Licence: **CC0 1.0 Universal**, stated in the pack's `License.txt`.
+The six weapons (AR-7 Carbine, K5 Compact, M12 Breacher, SR-9 Longbow, P9 Sidearm,
+RL-4 Launcher) are **original designs built in code** (`game/scripts/weapons/`), not
+copied from any real weapon, game or asset pack. They replace Quaternius's Ultimate
+Gun Pack models (CC0), which were removed in Phase 15. In third person they are held
+on the bones of Quaternius's soldier (`soldier.glb`), whose own guns are hidden.
+
+Their material detail (scratches, fine wear) uses the normal and roughness maps of
+**Blue Metal Plate** by Rob Tuytel, [Poly Haven](https://polyhaven.com/a/blue_metal_plate),
+CC0 1.0. Its blue colour isn't used. Fetched by `tools/weapons/fetch_textures.py`.
 
 | File | Original | Used for |
 |---|---|---|
-| `game/models/weapons/rifle.obj` | `OBJ/AssaultRifle2_1.obj` | AR-7 Carbine |
-| `game/models/weapons/smg.obj` | `OBJ/SubmachineGun_1.obj` | K5 Compact |
-| `game/models/weapons/shotgun.obj` | `OBJ/Shotgun_1.obj` | M12 Breacher |
-| `game/models/weapons/sniper.obj` | `OBJ/SniperRifle_1.obj` | SR-9 Longbow |
-| `game/models/weapons/pistol.obj` | `OBJ/Pistol_1.obj` | P9 Sidearm |
+| `game/assets/weapons/textures_hq/scratched_paint_normal.jpg`, `scratched_paint_rough.jpg` | `blue_metal_plate`, normal (OpenGL) and roughness, 2K | weapon materials, Windows |
+| `game/assets/weapons/textures/scratched_paint_normal.jpg`, `scratched_paint_rough.jpg` | the same, 1K | weapon materials, browser |
 
-The `.mtl` files are the pack's own. Their colours are read as linear values in
-`weapon_models.gd`. The RL-4 launcher is still made of simple shapes.
+The polymer grain, muzzle flash, smoke and casings are generated in code.
 
 ### Textures: Poly Haven
 

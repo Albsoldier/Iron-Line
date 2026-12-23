@@ -14,6 +14,7 @@
 ## and the others as puppets (net_match.gd). LAN matches don't pause.
 extends Node3D
 
+const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
 const ArenaLevel := preload("res://scripts/arena_level.gd")
@@ -526,6 +527,7 @@ func apply_graphics() -> void:
 	Graphics.apply_sun_shadows(sun)
 	_apply_map_atmosphere()
 	EnvironmentKit.apply_quality()
+	WeaponMaterials.apply_quality()
 	if level != null and is_instance_valid(level) and level.has_method("apply_environment"):
 		level.apply_environment()
 

@@ -475,6 +475,25 @@ Built:
 Details: [PHASE_14_RELEASE_OPTIMIZATION.md](PHASE_14_RELEASE_OPTIMIZATION.md).
 **Not done:** testing on physical Windows PCs and GPUs (the checklist).
 
+### Phase 15 — Weapon graphics overhaul
+
+Status: **built, awaiting review** (branch `claude/phase-15-weapon-graphics`).
+Built:
+- six original weapon models made in code (the AR-7, K5, M12, SR-9, P9 and RL-4),
+  replacing the low-poly gun pack in first person and the soldier model's own guns in
+  third person (a lighter level of detail, one mesh per gun);
+- shared materials with scratch detail and edge wear (one shader, by graphics preset);
+  2K detail texture on Windows, 1K in the browser;
+- mount markers on every weapon (optic, underbarrel, muzzle, magazine, stock,
+  cosmetic) with the default attachments as separate parts, and sight references
+  (alignment, aiming point, eye relief) for Phase 17;
+- muzzle flash by weapon, smoke, ejected casings and shells; a walking bob and
+  breathing for the held weapon;
+- `weapon_visuals_test.gd` (CI) and `weapon_bench.gd`.
+
+Details: [PHASE_15_WEAPON_GRAPHICS.md](PHASE_15_WEAPON_GRAPHICS.md). **Not done:**
+measurements on a real GPU (this environment renders in software).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

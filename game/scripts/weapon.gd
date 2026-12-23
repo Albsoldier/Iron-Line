@@ -13,6 +13,7 @@ const Settings := preload("res://scripts/settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const Effects := preload("res://scripts/effects.gd")
+const WeaponFx := preload("res://scripts/weapons/weapon_fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 
@@ -66,19 +67,22 @@ var _last_look := Vector2.ZERO
 var _flash_left := 0.0
 var _models: Array[Node3D] = []
 var _model_ids: Array[String] = []
-var _flash: MeshInstance3D
+var _flash: Node3D  # WeaponFx.make_flash(): the star and the side flame
 var _flash_light: OmniLight3D
 var _rng := RandomNumberGenerator.new()
 var _cycle_sound_left := 0.0  # pump or bolt sound after a shot
+var _flash_energy := 0.0
+var _kick_roll := 0.0
+var _bob_phase := 0.0
+var _bob_amount := 0.0
 
 
 func _ready() -> void:
 	_rng.randomize()
-	_flash = Effects.muzzle_flash_mesh()
-	_flash.visible = false
+	_flash = WeaponFx.make_flash()
 	_flash_light = OmniLight3D.new()
 	_flash_light.light_color = Color(1.0, 0.75, 0.4)
-	_flash_light.omni_range = 5.0
+	_flash_light.omni_range = 4.0
 	_flash_light.light_energy = 0.0
 	_flash_light.shadow_enabled = false
 	var arsenal = player.arsenal
@@ -232,6 +236,7 @@ func _physics_process(delta: float) -> void:
 		_cycle_sound_left -= delta
 		if _cycle_sound_left <= 0.0 and player.local:
 			Sfx.play(self, "bolt" if weapon_id() == "sniper" else "pump", -6.0)
+			_eject_casing(weapon_id())
 	_since_shot += delta
 	_bloom = move_toward(_bloom, 0.0, float(s.spread_recover) * delta)
 
@@ -283,10 +288,34 @@ func _fire() -> void:
 	var kick := lerpf(1.0, 0.65, _aim)
 	player.add_recoil(deg_to_rad(float(s.recoil_pitch) * kick), deg_to_rad(_rng.randf_range(-1.0, 1.0) * float(s.recoil_yaw) * kick))
 	_kick = 1.0
-	_flash_left = 0.05
-	_flash.rotation.z = _rng.randf() * TAU
+	_kick_roll = _rng.randf_range(-1.0, 1.0)
+	_flash_left = 0.04
+	WeaponFx.shape_flash(_flash, id, _rng)
+	_shot_fx(id)
 	Sfx.play(self, String(s.sound), -2.0, 0.06)
 	fired.emit()
+
+
+# --- Firing effects (Phase 15: weapons/weapon_fx.gd; visual only) ----------------
+
+func _shot_fx(id: String) -> void:
+	var st := WeaponFx.style(id)
+	var fx := WeaponFx.settings()
+	_flash_energy = float(st[2]) if bool(fx[2]) else 0.0
+	var model := _models[current]
+	var muzzle_xf := model.global_transform * Transform3D(Basis.IDENTITY, model.get_meta("muzzle"))
+	WeaponFx.smoke(player.get_parent(), muzzle_xf.origin, -model.global_basis.z.normalized())
+	if bool(st[4]):
+		_eject_casing(id)
+
+
+## A casing (or shell) out of the ejection port of the weapon shown.
+func _eject_casing(id: String) -> void:
+	if current >= _models.size():
+		return
+	var port: Node3D = _models[current].get_node_or_null("Markers/EjectionPort")
+	if port != null and _models[current].visible:
+		WeaponFx.eject(player.get_parent(), port.global_transform, String(WeaponFx.style(id)[3]))
 
 
 # --- First-person model --------------------------------------------------------
@@ -344,7 +373,7 @@ func _process(delta: float) -> void:
 	var aim_e := ease(_aim, -2.0)
 	var aim_pos: Vector3 = s.aim_pos
 	if model.has_meta("sight_height"):
-		# Imported models: line the sights up with the centre of the screen.
+		# Line the sights up with the centre of the screen (the SightAlignment marker).
 		aim_pos = Vector3(0.0, -float(model.get_meta("sight_height")), aim_pos.z)
 	var pos: Vector3 = (s.hip_pos as Vector3).lerp(aim_pos, aim_e)
 	var rot := Vector3.ZERO
@@ -365,6 +394,17 @@ func _process(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 12.0)
 	pos.z += 0.045 * _kick * lerpf(1.0, 0.5, _aim)
 	rot.x += 0.07 * _kick * lerpf(1.0, 0.3, _aim)
+	rot.z += 0.03 * _kick * _kick_roll * lerpf(1.0, 0.3, _aim)  # (Phase 15) a little roll
+
+	# Walking bob and idle breathing (Phase 15): the gun only; the camera doesn't move.
+	var flat := Vector2(player.velocity.x, player.velocity.z).length()
+	var walking := clampf(flat / 5.0, 0.0, 1.0) if player.is_on_floor() else 0.0
+	_bob_amount = move_toward(_bob_amount, walking, delta * 4.0)
+	_bob_phase += delta * lerpf(1.2, 9.0, _bob_amount) * (1.35 if player.sprinting else 1.0)
+	var bob_scale := lerpf(1.0, 0.2, _aim)
+	pos.x += sin(_bob_phase) * 0.006 * _bob_amount * bob_scale
+	pos.y += (-absf(cos(_bob_phase)) * 0.008 * _bob_amount + sin(_bob_phase * 0.5) * 0.0012 * (1.0 - _bob_amount)) * bob_scale
+	rot.z += sin(_bob_phase) * 0.01 * _bob_amount * bob_scale
 
 	# Sway: the gun lags a little behind fast turns.
 	var look := Vector2(player.rotation.y, player.head.rotation.x)
@@ -382,4 +422,4 @@ func _process(delta: float) -> void:
 
 	_flash_left -= delta
 	_flash.visible = _flash_left > 0.0
-	_flash_light.light_energy = 2.5 if _flash_left > 0.0 else 0.0
+	_flash_light.light_energy = _flash_energy if _flash_left > 0.0 else 0.0
