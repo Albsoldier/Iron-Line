@@ -25,6 +25,7 @@ const KillFeed := preload("res://scripts/ui_hud_killfeed.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
+const EnvironmentKit := preload("res://scripts/environment_kit.gd")
 
 const INK := UI.INK
 const FEED_TIME := 6.0
@@ -594,6 +595,7 @@ func _choose(key: String, value) -> void:
 	match key:
 		"map":
 			s.map = value
+			EnvironmentKit.use_map(String(value))  # load its look while you choose the rest
 		"mode":
 			s.mode = value
 			var limits: Array = MatchSettings.SCORE_LIMITS[value]

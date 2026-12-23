@@ -46,6 +46,7 @@ var environment_pending := false
 
 
 func _ready() -> void:
+	EnvironmentKit.use_map(map_id)  # this map's look only: the others' assets are released
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Navigation"
 	add_child(nav_region)

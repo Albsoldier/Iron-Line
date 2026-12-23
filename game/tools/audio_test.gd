@@ -177,7 +177,10 @@ func _voice_cap() -> void:
 	# and the voice count must match the players there are.)
 	var tracked := []
 	for q in root.find_children("*", "", true, false):
-		if (q is AudioStreamPlayer or q is AudioStreamPlayer3D) and not _in_ambience(q):
+		# (A sound that finished this very frame is already queued for freeing: it stays in
+		# the tree, stopped, until the frame ends. The bots keep firing, so one can land
+		# in the snapshot; it isn't left over.)
+		if (q is AudioStreamPlayer or q is AudioStreamPlayer3D) and not _in_ambience(q) and not q.is_queued_for_deletion():
 			tracked.append(q)
 	var stopped := tracked.filter(func(q: Node) -> bool: return not q.playing)
 	_check(stopped.is_empty() and Sfx.active == tracked.size(),

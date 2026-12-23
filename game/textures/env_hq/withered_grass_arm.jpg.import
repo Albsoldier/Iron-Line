@@ -3,25 +3,26 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlaw1ouhh5y4d"
-path="res://.godot/imported/withered_grass_arm.jpg-979a143c5dfe431b7bdfda060d861462.ctex"
+path.s3tc="res://.godot/imported/withered_grass_arm.jpg-979a143c5dfe431b7bdfda060d861462.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/env_hq/withered_grass_arm.jpg"
-dest_files=["res://.godot/imported/withered_grass_arm.jpg-979a143c5dfe431b7bdfda060d861462.ctex"]
+dest_files=["res://.godot/imported/withered_grass_arm.jpg-979a143c5dfe431b7bdfda060d861462.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

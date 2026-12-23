@@ -3,25 +3,26 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmapdu10dcw1g"
-path="res://.godot/imported/rock_moss_set_02_diff_1k.jpg-08fd1ca9a0892aadc5d6e41b0c61cfd6.ctex"
+path.s3tc="res://.godot/imported/rock_moss_set_02_diff_1k.jpg-08fd1ca9a0892aadc5d6e41b0c61cfd6.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://models/props_hq/rock_moss_set_02/textures/rock_moss_set_02_diff_1k.jpg"
-dest_files=["res://.godot/imported/rock_moss_set_02_diff_1k.jpg-08fd1ca9a0892aadc5d6e41b0c61cfd6.ctex"]
+dest_files=["res://.godot/imported/rock_moss_set_02_diff_1k.jpg-08fd1ca9a0892aadc5d6e41b0c61cfd6.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

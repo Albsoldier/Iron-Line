@@ -8,13 +8,6 @@ node_modules/
 *.tmp
 # Wrangler's local state (the local D1 database used by `wrangler dev --local`)
 .wrangler/
-# Textures Godot extracts from the nature models' GLB files on import (made again on
-# every import; the GLB files are the source)
-/game/models/nature/*.jpg
-/game/models/nature/*.png
-/game/models/nature/*.jpg.import
-/game/models/nature/*.png.import
-/game/models/nature_hq/*.jpg
-/game/models/nature_hq/*.png
-/game/models/nature_hq/*.jpg.import
-/game/models/nature_hq/*.png.import
+# (Phase 14: the textures Godot extracted from the nature models' GLB files are now
+# committed with their import settings. A fresh headless import doesn't extract them:
+# it embedded them uncompressed instead, so CI's builds differed from a local one.)

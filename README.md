@@ -72,7 +72,13 @@ grenades at where they last saw you.
   run's artifacts on the repository's Actions tab. The Windows build is unsigned;
   Windows SmartScreen may warn before it starts.
 
-## Windows release (0.1.0)
+## Windows release (0.2.0, release candidate 1)
+
+Nothing has been published yet. 0.2.0 is the first release candidate (Phase 14): see
+[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for everything that has to pass before
+the first public release, and
+[docs/PHASE_14_RELEASE_OPTIMIZATION.md](docs/PHASE_14_RELEASE_OPTIMIZATION.md) for the
+measurements and test results.
 
 `IronLine-<version>-windows.zip` is a portable package: extract it anywhere (paths with
 spaces or non-English letters are fine) and open `IronLineLauncher.exe` (Play,
@@ -269,6 +275,9 @@ game tells you when that happens.
 | `game/tools/lan_modes_test.gd` | Domination and the new maps over LAN, with a client process (CI) |
 | `game/tools/map_previews.gd` | renders the maps' preview pictures |
 | `docs/PHASE_13_MAPS_AND_MODES.md` | Phase 13: maps, modes, measurements, testing on real PCs |
+| `game/tools/release_test.gd` | release-candidate checks: texture imports, resource cleanup, repeated matches, graphics presets (CI) |
+| `game/tools/perf_bench.gd`, `map_soak.gd`, `lan_soak.gd` | CPU and memory benchmark, map soak (stuck or falling bots), 20-minute LAN soak (not in CI) |
+| `RELEASE_CHECKLIST.md`, `docs/PHASE_14_RELEASE_OPTIMIZATION.md` | the checklist for the first public Windows release; Phase 14's measurements and tests |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |
