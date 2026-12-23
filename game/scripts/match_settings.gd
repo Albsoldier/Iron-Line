@@ -1,6 +1,8 @@
 ## Match settings: mode, team sizes, difficulty, score and time limits.
 ## A settings value is a plain Dictionary (easy to save in settings.cfg):
-##   mode          "tdm" (team deathmatch) or "ffa" (free-for-all)
+##   mode          "tdm" (team deathmatch), "dom" (domination, Phase 13) or "ffa"
+##                 (free-for-all)
+##   map           a map_catalog.gd id (Phase 13)
 ##   difficulty    a bot_skill.gd level
 ##   allies        TDM: bots on the player's team
 ##   enemies       TDM: bots on the other team
@@ -9,16 +11,24 @@
 ##   time_limit    seconds; 0 means no limit
 ##   primary       the player's main weapon (weapon_data.gd PRIMARIES)
 ##   player_plays  false: bots only, the player watches (used by the CI match test)
+##   countdown     seconds of "get ready" before the match starts (hold fire, no
+##                 clock, no capturing); 0 for none. The menus and the lobby set it.
 extends RefCounted
 
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 
-const MODES := ["tdm", "ffa"]
-const MODE_LABELS := {"tdm": "Team deathmatch", "ffa": "Free-for-all"}
+const MODES := ["tdm", "dom", "ffa"]
+const MODE_LABELS := {"tdm": "Team deathmatch", "dom": "Domination", "ffa": "Free-for-all"}
+## The modes with two teams.
+const TEAM_MODES := ["tdm", "dom"]
+## The countdown the menus and the lobby use (seconds).
+const COUNTDOWN := 5
 const TEAM_SIZES := [2, 3, 4, 5]       # per team, the player included
 const FFA_BOTS := [3, 5, 7]
-const SCORE_LIMITS := {"tdm": [20, 30, 50], "ffa": [10, 15, 25]}
+## Kills in team deathmatch and free-for-all; points in domination.
+const SCORE_LIMITS := {"tdm": [20, 30, 50], "dom": [100, 150, 200], "ffa": [10, 15, 25]}
 const TIME_LIMITS := [300, 600, 900]  # seconds
 const MAX_BOTS := 9
 
@@ -34,6 +44,8 @@ static func defaults() -> Dictionary:
 		"time_limit": 600,
 		"primary": "rifle",
 		"player_plays": true,
+		"map": "compound",
+		"countdown": 0,
 	}
 
 
@@ -47,6 +59,9 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			out[key] = int(d[key])
 	if out.mode not in MODES:
 		out.mode = "tdm"
+	if not MapCatalog.has(out.map):
+		out.map = "compound"
+	out.countdown = clampi(out.countdown, 0, 15)
 	if out.primary not in WeaponData.PRIMARIES:
 		out.primary = "rifle"
 	if out.difficulty not in BotSkill.LEVELS:
@@ -72,7 +87,12 @@ static func team_size(d: Dictionary) -> int:
 
 
 static func describe(d: Dictionary) -> String:
-	var who := "%dv%d" % [int(d.allies) + 1, int(d.enemies)] if d.mode == "tdm" else "%d bots" % int(d.ffa_bots)
+	var who := "%dv%d" % [int(d.allies) + 1, int(d.enemies)] if is_team_mode(String(d.mode)) else "%d bots" % int(d.ffa_bots)
 	var time := "no time limit" if int(d.time_limit) == 0 else "%d min" % (int(d.time_limit) / 60)
-	return "%s  ·  %s  ·  first to %d  ·  %s  ·  %s" % [MODE_LABELS[d.mode], who, int(d.score_limit), time,
-			String(BotSkill.get_skill(d.difficulty).label)]
+	return "%s  ·  %s  ·  first to %d%s  ·  %s  ·  %s" % [MODE_LABELS[d.mode], who, int(d.score_limit),
+			" points" if d.mode == "dom" else "", time, String(BotSkill.get_skill(d.difficulty).label)]
+
+
+## Two teams (team deathmatch, domination)?
+static func is_team_mode(mode: String) -> bool:
+	return mode in TEAM_MODES

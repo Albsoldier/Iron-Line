@@ -15,11 +15,18 @@ const BotSkill := preload("res://scripts/bot_skill.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Explosives := preload("res://scripts/explosives.gd")
+const Domination := preload("res://scripts/domination.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
 signal kill(killer: Node, victim: Node, headshot: bool)
 ## The match ended. See `result`.
 signal match_over(result: Dictionary)
+## Domination (Phase 13): a zone was captured or neutralised by `team`.
+signal zone_event(id: String, kind: String, team: int)
+## Team scores changed without a kill (domination points).
+signal scores_changed
+## The countdown before the match ended: the match is on.
+signal match_started
 
 const PLAYER_RESPAWN := 3.0
 const BOT_RESPAWN := 4.0
@@ -48,6 +55,10 @@ var stats := {}
 var team_kills := {}
 var time_left := 0.0
 var over := false
+## Seconds of "get ready" left (settings.countdown): no firing, no clock, no capturing.
+var countdown_left := 0.0
+## Domination's zones and points (domination.gd); null in other modes.
+var dom: Domination
 ## This match, for results and the profile's history: a random id (a LAN match uses
 ## the lobby's), the map, and seconds played so far.
 var match_id := ""
@@ -87,11 +98,17 @@ func setup(arena, the_player, match_settings: Dictionary, other_humans: Array = 
 	settings = MatchSettings.sanitize(match_settings)
 	mode = settings.mode
 	difficulty = settings.difficulty
+	map = String(settings.map)
 	humans = other_humans.duplicate()
 
 
 func _ready() -> void:
 	time_left = float(settings.time_limit)
+	countdown_left = float(settings.countdown)
+	if mode == "dom":
+		dom = Domination.new()
+		dom.setup(level.zones, float(level.zone_radius))
+		dom.zone_event.connect(func(id: String, kind: String, team: int) -> void: zone_event.emit(id, kind, team))
 	if match_id == "":
 		match_id = Crypto.new().generate_random_bytes(8).hex_encode()
 	var skill := BotSkill.get_skill(difficulty)
@@ -117,7 +134,7 @@ func _ready() -> void:
 	elif not bot_plan.is_empty():
 		for t in bot_plan:
 			teams.append(int(t))
-	elif mode == "tdm":
+	elif MatchSettings.is_team_mode(mode):
 		for i in int(settings.allies):
 			teams.append(0)
 		for i in int(settings.enemies):
@@ -125,22 +142,28 @@ func _ready() -> void:
 	else:
 		for i in int(settings.ffa_bots):
 			teams.append(i + 1)
+	var in_team := {}  # how many bots each team has so far
 	for i in teams.size():
 		var bot := BotScript.new()
 		bot.bot_name = NAMES[i % NAMES.size()]
 		bot.name = "Bot_%s" % bot.bot_name
 		bot.team = teams[i]
-		bot.weapon_id = BOT_WEAPONS[i % BOT_WEAPONS.size()]
+		# The same loadouts on both teams (by place in the team); free-for-all by order.
+		var k: int = int(in_team.get(teams[i], 0)) if is_team_mode() else i
+		in_team[teams[i]] = k + 1
+		bot.weapon_id = BOT_WEAPONS[k % BOT_WEAPONS.size()]
 		bot.skill = skill
 		bot.skirmish = self
 		bot.rng.seed = hash(bot.bot_name) + i
-		bot.nameplate = settings.player_plays and mode == "tdm" and teams[i] == player.team
+		bot.nameplate = settings.player_plays and is_team_mode() and teams[i] == player.team
 		level.add_child(bot)
 		authority.respawn(bot, pick_spawn(bot.team))  # placed one by one, away from those already placed
 		bots.append(bot)
 		_join(bot)
 	for h in humans:
 		authority.respawn(h, pick_spawn(h.team))
+	if countdown_left > 0.0:
+		authority.combat_enabled = false  # hold fire until the countdown ends
 
 
 func _join(soldier) -> void:
@@ -159,6 +182,8 @@ func remove_soldier(soldier) -> void:
 	soldiers.erase(soldier)
 	humans.erase(soldier)
 	stats.erase(soldier)
+	if dom != null:
+		dom.forget(soldier)
 	_respawns.erase(soldier)
 	_last_killer.erase(soldier)
 	_claimed_cover.erase(soldier)
@@ -176,7 +201,7 @@ func _make_spectator() -> void:
 
 
 func is_team_mode() -> bool:
-	return mode == "tdm"
+	return MatchSettings.is_team_mode(mode)
 
 
 func enemies_of(soldier) -> Array:
@@ -191,8 +216,32 @@ func team_name(team: int) -> String:
 	return TEAM_NAMES.get(team, "Team %d" % team)
 
 
+## A team's score: its kills, or in domination its points.
 func team_score(team: int) -> int:
+	if dom != null:
+		return dom.team_points(team)
 	return int(team_kills.get(team, 0))
+
+
+## Every team's score: {team: score}.
+func team_scores() -> Dictionary:
+	var out := {}
+	for team in team_kills:
+		out[int(team)] = team_score(int(team))
+	return out
+
+
+## Domination's zones for the HUD and the client: [{id, pos, owner, value, contested}]
+## (empty in other modes).
+var zones: Array:
+	get: return dom.zones if dom != null else []
+
+
+## Domination: where a bot of this match should head (see domination.gd), or null.
+func objective_point(bot):
+	if dom == null:
+		return null
+	return dom.objective_point(bot, bot.rng, level)
 
 
 ## Gunfire at `pos`: every bot not on the shooter's team within earshot reacts.
@@ -204,7 +253,7 @@ func noise(pos: Vector3, radius: float, source) -> void:
 
 ## A bot that spots an enemy tells nearby teammates where it is (Hard and up).
 func callout(bot, enemy_pos: Vector3) -> void:
-	if not bool(bot.skill.get("callouts", false)) or mode != "tdm":
+	if not bool(bot.skill.get("callouts", false)) or not is_team_mode():
 		return
 	for b in bots:
 		if b != bot and b.alive and b.team == bot.team and b.global_position.distance_to(bot.global_position) < CALLOUT_RANGE:
@@ -244,7 +293,7 @@ func _taken(p: Vector3, bot) -> bool:
 ## Team deathmatch uses the team's own side; free-for-all uses every spawn point.
 func pick_spawn(team: int) -> Transform3D:
 	var spawns: Array = []
-	if mode == "tdm" and team >= 0 and team < level.team_spawns.size():
+	if is_team_mode() and team >= 0 and team < level.team_spawns.size():
 		spawns = level.team_spawns[team]
 	else:
 		for side in level.team_spawns:
@@ -285,17 +334,25 @@ func _on_died(victim, killer, headshot: bool) -> void:
 		if headshot:
 			stats[killer].headshots += 1
 		if killer.team != victim.team:
-			team_kills[killer.team] = team_score(killer.team) + 1
+			team_kills[killer.team] = int(team_kills.get(killer.team, 0)) + 1  # (kills, in every mode)
 	_respawns[victim] = PLAYER_RESPAWN if victim in humans else BOT_RESPAWN
 	_last_killer[victim] = killer.display_name() if killer != null else ""
 	kill.emit(killer, victim, headshot)
-	if killer != null and team_score(killer.team) >= int(settings.score_limit):
+	if dom == null and killer != null and team_score(killer.team) >= int(settings.score_limit):
 		_end("score")
 
 
 func _physics_process(delta: float) -> void:
 	if over:
 		return
+	if countdown_left > 0.0:
+		countdown_left = maxf(countdown_left - delta, 0.0)
+		if countdown_left <= 0.0:
+			authority.combat_enabled = true
+			match_started.emit()
+		else:
+			_tick_respawns(delta)
+			return
 	elapsed += delta
 	if int(settings.time_limit) > 0:
 		time_left -= delta
@@ -303,6 +360,16 @@ func _physics_process(delta: float) -> void:
 			time_left = 0.0
 			_end("time")
 			return
+	_tick_respawns(delta)
+	if dom != null and dom.tick(delta, soldiers):
+		scores_changed.emit()
+		for team in [0, 1]:
+			if dom.team_points(team) >= int(settings.score_limit):
+				_end("score")
+				return
+
+
+func _tick_respawns(delta: float) -> void:
 	for s in _respawns.keys():
 		_respawns[s] -= delta
 		if _respawns[s] <= 0.0:
@@ -356,7 +423,7 @@ func _end(reason: String) -> void:
 	var winner := leading_team()
 	var winner_name := ""
 	if winner >= 0:
-		if mode == "tdm":
+		if is_team_mode():
 			winner_name = team_name(winner)
 		else:
 			for s in soldiers:
@@ -371,7 +438,7 @@ func _end(reason: String) -> void:
 		"scoreboard": scoreboard(),
 		"match_id": match_id,
 		"duration": int(round(elapsed)),
-		"team_scores": team_kills.duplicate(),
+		"team_scores": team_scores(),
 	}
 	match_over.emit(result)
 

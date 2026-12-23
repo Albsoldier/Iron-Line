@@ -19,6 +19,7 @@ var _count := 0
 
 
 func _initialize() -> void:
+	load("res://scripts/lan_lobby.gd").countdown = 0  # (no "get ready" countdown: these tests fire at once)
 	Settings.file = "user://test_lan_host_settings.cfg"
 	Profile.file = "user://test_lan_host_profile.json"
 	create_timer(180.0).timeout.connect(func() -> void:

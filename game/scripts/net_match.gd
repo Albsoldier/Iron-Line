@@ -507,6 +507,8 @@ func _on_request(kind: String, _soldier: Node, value):
 	match kind:
 		"fire":
 			var why: String = a.fire_blocker() if p.alive and spawned else "dead"
+			if why == "" and not main.authority.combat_enabled:
+				why = "combat off"  # the countdown (Phase 13): the host holds fire too
 			if why != "":
 				return {"ok": false, "reason": why, "hits": [], "best": {}}
 			a.consume_shot()
@@ -517,7 +519,7 @@ func _on_request(kind: String, _soldier: Node, value):
 				_shot_times.pop_front()
 			return {"ok": true, "reason": "predicted", "hits": [], "best": {}}
 		"grenade":
-			if not p.alive or a.grenades <= 0 or a.throw_cooldown > 0.0:
+			if not p.alive or a.grenades <= 0 or a.throw_cooldown > 0.0 or not main.authority.combat_enabled:
 				return false
 			_grenades += 1
 			a.grenades -= 1

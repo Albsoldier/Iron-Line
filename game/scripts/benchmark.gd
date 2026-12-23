@@ -3,9 +3,11 @@
 ##   IronLine.exe -- --iron-line-benchmark=high       one quality (upgraded and classic)
 ##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-seconds=8
 ##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-resolution=2560x1440
+##   IronLine.exe -- --iron-line-benchmark --iron-line-benchmark-map=woodland   (or "all")
 ## The window is set to 1920x1080 (or the given size) for the run.
-## Plays a 5v5 match on the Compound with the bots fighting, holds the camera at six
-## fixed views for a few seconds each, and measures every rendered frame: FPS, frame
+## Plays a 5v5 match on the Compound (or the map asked for) with the bots fighting,
+## holds the camera at six views for a few seconds each (the Compound's are fixed;
+## other maps': both bases, the three zones, an overview), and measures every rendered frame: FPS, frame
 ## time (average, 95th and 99th percentile), draw calls, primitives, video memory
 ## (VRAM, Godot's own count), RAM (Godot's static memory), and the arena's load
 ## time. V-Sync is off during the run. The report is printed and saved to
@@ -16,6 +18,7 @@ extends Node
 const Settings := preload("res://scripts/settings.gd")
 const Graphics := preload("res://scripts/graphics.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 
 ## Name -> [camera position, point looked at]: the same views as the screenshots.
 const CAMERAS := {
@@ -31,6 +34,7 @@ var main
 var seconds := 5.0
 var only := ""
 var resolution := Vector2i(1920, 1080)
+var maps: Array = ["compound"]
 var _lines := PackedStringArray()
 
 
@@ -49,6 +53,9 @@ func _ready() -> void:
 			only = a.get_slice("=", 1)
 		elif a.begins_with("--iron-line-benchmark-seconds="):
 			seconds = clampf(float(a.get_slice("=", 1)), 1.0, 60.0)
+		elif a.begins_with("--iron-line-benchmark-map="):
+			var m := a.get_slice("=", 1)
+			maps = MapCatalog.ORDER.duplicate() if m == "all" else ([m] if MapCatalog.has(m) else ["compound"])
 		elif a.begins_with("--iron-line-benchmark-resolution="):
 			var wh := a.get_slice("=", 1).split("x")
 			if wh.size() == 2:
@@ -74,11 +81,12 @@ func _run() -> void:
 	_out("CPU: %s (%d threads) | GPU: %s, %s | %s | %s %s | %dx%d, %s assets" % [OS.get_processor_name(), OS.get_processor_count(),
 			RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_vendor(),
 			RenderingServer.get_video_adapter_api_version(), OS.get_name(), OS.get_version(), int(size.x), int(size.y), Graphics.platform()])
-	_out("look     | quality | load ms | FPS    | frame ms avg | p95    | p99    | draw calls | primitives | VRAM MB | RAM MB")
+	_out("map        | look     | quality | load ms | FPS    | frame ms avg | p95    | p99    | draw calls | primitives | VRAM MB | RAM MB")
 	var qualities: Array = [only] if only in Graphics.qualities() else Graphics.qualities()
-	for style in ["upgraded", "classic"]:
-		for q in qualities:
-			await _measure(style, q)
+	for map in maps:
+		for style in ["upgraded", "classic"]:
+			for q in qualities:
+				await _measure(map, style, q)
 	Settings.graphics_quality = saved[0]
 	Settings.environment_style = saved[1]
 	var path := "user://benchmark-%s.txt" % Time.get_datetime_string_from_system().replace(":", "-")
@@ -87,17 +95,40 @@ func _run() -> void:
 		f.store_string("\n".join(_lines) + "\n")
 		f.close()
 		print("Saved to ", ProjectSettings.globalize_path(path))
+	# Leave the match first (its sounds stop with it), then quit: quitting mid-match
+	# leaves playing sounds "in use" at exit.
+	main.back_to_menu()
+	for i in 10:
+		await get_tree().process_frame
 	get_tree().quit()
 
 
-func _measure(style: String, q: String) -> void:
+## The views for a map: the Compound's fixed ones, else from the map's own layout.
+func _views(level) -> Dictionary:
+	if level.map_id == "compound":
+		return CAMERAS
+	var eye := Vector3(0, 1.7, 0)
+	var south: Vector3 = level.team_spawns[0][0]
+	var north: Vector3 = level.team_spawns[1][0]
+	var h: float = level.half_size()
+	return {
+		"south base": [south + eye, Vector3(0, 1.2, 0)],
+		"north base": [north + eye, Vector3(0, 1.2, 0)],
+		"zone A": [level.zones["A"] + eye + Vector3(0, 0, 4), level.zones["B"] + Vector3(0, 1.2, 0)],
+		"zone B": [level.zones["B"] + eye + Vector3(3, 0, 3), level.zones["C"] + Vector3(0, 1.2, 0)],
+		"zone C": [level.zones["C"] + eye + Vector3(0, 0, -4), north + Vector3(0, 1.2, 0)],
+		"overview": [Vector3(-h * 1.2, h * 0.6, h * 1.2), Vector3(0, 0, 0)],
+	}
+
+
+func _measure(map: String, style: String, q: String) -> void:
 	Settings.environment_style = style
 	Settings.graphics_quality = q
 	main.apply_graphics()
 	main.load_mode("range")
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_usec()
-	main.play_match({"mode": "tdm", "allies": 4, "enemies": 5, "difficulty": "normal", "score_limit": 500, "time_limit": 900})
+	main.play_match({"mode": "tdm", "map": map, "allies": 4, "enemies": 5, "difficulty": "normal", "score_limit": 500, "time_limit": 900, "countdown": 0})
 	var load_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	get_tree().paused = false
 	main.player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -112,8 +143,9 @@ func _measure(style: String, q: String) -> void:
 	var frames: Array = []
 	var draws := 0.0
 	var prims := 0.0
-	for name in CAMERAS:
-		var c: Array = CAMERAS[name]
+	var views := _views(main.level)
+	for name in views:
+		var c: Array = views[name]
 		cam.look_at_from_position(c[0], c[1])
 		for i in 10:
 			await get_tree().process_frame  # settle
@@ -132,7 +164,7 @@ func _measure(style: String, q: String) -> void:
 	for f in frames:
 		avg += f
 	avg /= n
-	_out("%-8s | %-7s | %7.0f | %6.1f | %12.2f | %6.2f | %6.2f | %10.0f | %10.0f | %7.0f | %6.0f" % [style, q, load_ms, 1000.0 / avg, avg,
+	_out("%-10s | %-8s | %-7s | %7.0f | %6.1f | %12.2f | %6.2f | %6.2f | %10.0f | %10.0f | %7.0f | %6.0f" % [map, style, q, load_ms, 1000.0 / avg, avg,
 			frames[int(n * 0.95)], frames[int(n * 0.99)], draws / n, prims / n,
 			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])

@@ -9,7 +9,7 @@ extends ColorRect
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Sfx := preload("res://scripts/sfx.gd")
-const LanMaps := {"compound": "Compound"}
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
 const INK := UI.INK
@@ -128,7 +128,7 @@ func open(res: Dictionary, match_rules, player) -> void:
 	var why := "Time's up" if res.get("reason", "") == "time" else "Score limit reached"
 	var length := int(res.get("duration", 0))
 	_sub.text = "%s   ·   %s   ·   %s   ·   %d:%02d" % [why, MatchSettings.MODE_LABELS.get(match_rules.mode, match_rules.mode),
-			LanMaps.get(String(res.get("map", "compound")), "Compound"), length / 60, length % 60]
+			MapCatalog.name_of(String(res.get("map", "compound"))), length / 60, length % 60]
 	var scores: Dictionary = res.get("team_scores", {})
 	if team_mode:
 		var winner := "Draw" if res.get("draw", false) else "%s win" % match_rules.team_name(int(res.get("winner_team", 0)))

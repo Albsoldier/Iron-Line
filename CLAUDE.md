@@ -41,12 +41,14 @@ status: `docs/ROADMAP.md`.
   - the same for `progress_test.gd` (`progress test passed`),
     `profile_store_test.gd` (`profile store test passed`), `authority_test.gd`
     (`authority test passed`), `results_test.gd` (`results test passed`) and
-    `environment_test.gd` (`environment test passed`);
+    `environment_test.gd` (`environment test passed`), and `maps_modes_test.gd`
+    (`maps and modes test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
     `lan_bots_test.gd` (`lan bots test passed`), `lan_results_test.gd` (`lan results
-    test passed`) and `lan_stability_test.gd` (`lan stability test passed`), without
+    test passed`), `lan_stability_test.gd` (`lan stability test passed`) and
+    `lan_modes_test.gd` (`lan modes test passed`), without
     `--fixed-fps`;
   - for the launcher or release tooling: `launcher/tools/run_launcher_test.sh <IronLine.exe>`,
     `run_update_test.sh`, `run_reliability_test.sh`, `run_repair_test.sh`, then
@@ -138,6 +140,18 @@ status: `docs/ROADMAP.md`.
   `user://account.cfg`. Don't change save formats or locations without discussing
   migration first; a format change bumps `ProfileStore.VERSION`, adds a migration and
   fixture tests in `profile_store_test.gd`.
+- **Maps and modes:** every map is listed in `scripts/map_catalog.gd` (name,
+  description, players, size, preview, script) and built by a script that extends
+  `battle_level.gd`: collision blocks through `cover()` / `block()` under the navigation
+  region, team spawns, Domination zones A/B/C on the navigation mesh, `half_size()`,
+  `indoor_boxes` and `hum_points` for the ambience, and visual-only dressing in
+  `_dress()`. Keep maps point-symmetric so neither team has the better side, and
+  render a new preview with `tools/map_previews.gd`. Modes are in
+  `match_settings.gd` (`MODES`, `TEAM_MODES`); the match rules in `skirmish.gd`, with
+  Domination's zones in `domination.gd`. Only the host's (or single player's)
+  `skirmish.gd` decides captures, points, the countdown and the end; LAN clients get
+  them from `net_combat.gd`. `maps_modes_test.gd` checks every map's navigation and
+  balance. See `docs/PHASE_13_MAPS_AND_MODES.md`.
 - **Original content only:** names, maps and designs are Iron Line's own; no copies of
   existing games. Third-party assets are CC0 or clearly licensed, and listed in
   `CREDITS.md`.

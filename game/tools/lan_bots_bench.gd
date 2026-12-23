@@ -6,6 +6,8 @@
 ## time, snapshots and bandwidth per client, and a client's interpolation. Then the
 ## host ends the match and it measures the match end: the host's work, its save and
 ## results screen, the size of the result sent, and how soon a client shows it.
+## `-- --map=industrial` plays another map (Phase 13); `-- --mode=dom` plays the team
+## configurations as Domination.
 extends SceneTree
 
 const Settings := preload("res://scripts/settings.gd")
@@ -31,6 +33,7 @@ var _end_lines: Array = []
 
 
 func _initialize() -> void:
+	load("res://scripts/lan_lobby.gd").countdown = 0  # (no "get ready" countdown: these tests fire at once)
 	Settings.file = "user://test_bench_host_settings.cfg"
 	Profile.file = "user://test_bench_host_profile.json"
 	_run.call_deferred()
@@ -104,6 +107,12 @@ func _bench(cfg: Dictionary, port: int) -> void:
 	s.merge({"time_limit": 600, "difficulty": "normal", "bots": "fill"})
 	if s.mode == "tdm":
 		s.score_limit = 50
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			s.map = a.get_slice("=", 1)
+		elif a == "--mode=dom" and s.mode == "tdm":
+			s.mode = "dom"
+			s.score_limit = 200
 	lobby.set_settings(s)
 	lobby.start_match()
 	await _until(func() -> bool: return main.lan_match_running() and main.net_match != null \

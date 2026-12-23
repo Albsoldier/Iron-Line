@@ -7,6 +7,7 @@
 ## Everything here asks the network manager and lobby; nothing is decided here.
 extends CanvasLayer
 
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
@@ -338,6 +339,24 @@ func _build_lobby() -> void:
 		cell.add_child(UI.label(f[0], UI.SIZE_SMALL, UI.OLIVE_BRIGHT))
 		cell.add_child(UI.label(f[1], 18, INK))
 		facts.add_child(cell)
+	# The map the host chose: preview and description (Phase 13), the same for everyone.
+	var map_id := String(s.get("map", "compound"))
+	var map_row := HBoxContainer.new()
+	map_row.add_theme_constant_override("separation", 12)
+	_box.add_child(map_row)
+	var pic := TextureRect.new()
+	pic.name = "LobbyMapPreview"
+	pic.custom_minimum_size = Vector2(160, 90)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.texture = MapCatalog.preview(map_id)
+	map_row.add_child(pic)
+	var map_info: Dictionary = MapCatalog.info(map_id)
+	var desc := UI.label("%s\n%s   ·   %s" % [String(map_info.description), String(map_info.size), String(map_info.players)], UI.SIZE_SMALL + 1, DIM)
+	desc.name = "LobbyMapInfo"
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_row.add_child(desc)
 
 	# Two columns: the players (left), the match settings (right).
 	var split := HBoxContainer.new()
@@ -354,7 +373,7 @@ func _build_lobby() -> void:
 
 	# Players, by team.
 	left.add_child(UI.section("Players"))
-	var tdm: bool = s.get("mode", "tdm") == "tdm"
+	var tdm: bool = MatchSettings.is_team_mode(String(s.get("mode", "tdm")))
 	var my_id: int = network.my_id()
 	var cols := VBoxContainer.new()
 	cols.add_theme_constant_override("separation", 12)
@@ -420,14 +439,14 @@ func _settings_rows(editable: bool, parent: Control = null) -> void:
 	var s: Dictionary = network.lobby.settings()
 	if s.is_empty():
 		return
-	var tdm: bool = s.mode == "tdm"
+	var tdm: bool = MatchSettings.is_team_mode(String(s.mode))
 	var rows := [
 		["Mode", "mode", MatchSettings.MODES.map(func(m: String) -> Array: return [MatchSettings.MODE_LABELS[m], m])],
 		["Map", "map", LanLobby.MAPS.keys().map(func(m: String) -> Array: return [LanLobby.MAPS[m], m])],
 		["Teams" if tdm else "Bot count", "team_size" if tdm else "ffa_bots",
 				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n]) if tdm
 				else MatchSettings.FFA_BOTS.map(func(n: int) -> Array: return ["%d bots" % n, n])],
-		["Score limit", "score_limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n])],
+		["Score limit", "score_limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d %s" % [n, "points" if s.mode == "dom" else "kills"], n])],
 		["Time limit", "time_limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n])],
 		["Bots", "bots", [["Fill empty places", "fill"], ["None", "none"]]],
 		["Bot skill", "difficulty", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l])],

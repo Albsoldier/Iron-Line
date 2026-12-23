@@ -15,19 +15,31 @@ Player:
 
 - **Training Ground:** a shooting range and a movement course (crates, a crawl
   tunnel, a ramp, stairs), with every weapon and unlimited ammo.
-- **Arena match** in "Compound", a walled yard with a central building, containers,
-  sandbags and raised platforms:
+- **Arena match** on one of three maps, chosen with a preview:
+  - **Compound** (60 x 60 m): a walled desert yard with a central building,
+    containers, sandbags and raised platforms;
+  - **Industrial District** (80 x 80 m): two streets crossing between brick
+    warehouses you can enter and container yards;
+  - **Woodland Outpost** (80 x 80 m): a fenced outpost with an HQ, a barracks and
+    guard towers, in a misty pine forest.
+
+  Modes:
   - **Team deathmatch:** your team, Iron (you and allied bots, with green
     nameplates), against Red Cell. Teams of 2v2 to 5v5.
+  - **Domination:** capture and hold zones A, B and C; each zone your team holds
+    scores a point every 2 seconds. First to 100, 150 or 200 points.
   - **Free-for-all:** you against 3, 5 or 7 bots, every soldier for themselves.
+  - Each match starts with a 5-second "get ready" countdown; nobody can shoot until it
+    ends.
   - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Easy, Normal,
     Hard, Nightmare), and your weapon. The menu remembers your last match.
   - A rocket launcher waits in the central building: walk over it to pick it up. It
     comes back 30 seconds after someone takes it.
 
   In play: your health (bottom left), ammunition, reload, grenades and weapons
-  (bottom right), the kill feed (top left), the score and timer (top), and a minimap
-  of the Compound with you and your teammates (top right; never enemies). Hold
+  (bottom right), the kill feed (top left), the score and timer (top, with the zones'
+  chips in Domination), and a minimap of the map with you, your teammates and the
+  zones (top right; never enemies). Hold
   **Tab** for the scoreboard. When you die you respawn after 3 seconds; health
   regenerates after 5 seconds without damage. The match ends at the score limit or
   when time is up, with the final scoreboard.
@@ -251,6 +263,12 @@ game tells you when that happens.
 | `game/tools/environment_test.gd` | the upgraded Compound plays exactly like the original (CI) |
 | `game/tools/environment_shots.gd` | before-and-after screenshots from fixed cameras |
 | `docs/PHASE_9_ENVIRONMENT_UPGRADE.md` | Phase 9: graphics audit, assets, settings, measurements |
+| `game/scripts/map_catalog.gd`, `battle_level.gd`, `industrial_level.gd`, `woodland_level.gd`, `conifer.gd` | the maps: the catalogue, the base every map extends, the two new maps, procedural pines |
+| `game/scripts/domination.gd`, `ui_hud_objectives.gd` | Domination's rules; the HUD's zone chips |
+| `game/tools/maps_modes_test.gd` | every map's navigation and balance, Domination, the countdown (CI) |
+| `game/tools/lan_modes_test.gd` | Domination and the new maps over LAN, with a client process (CI) |
+| `game/tools/map_previews.gd` | renders the maps' preview pictures |
+| `docs/PHASE_13_MAPS_AND_MODES.md` | Phase 13: maps, modes, measurements, testing on real PCs |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

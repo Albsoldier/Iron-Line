@@ -216,6 +216,10 @@ func _act(action: String, args: Array) -> void:
 			main.net_combat._damage.rpc_id(1, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
 			main.net_combat._damage.rpc_id(victim, 999999, victim, 0, 100, 0, "body", Vector3.ZERO, true)
 			main.net_combat._kill.rpc_id(victim, 999999, main.multiplayer.get_unique_id(), victim, true)
+		"forge_zones":
+			# Pretend to be the host: announce zone A captured by my team (Phase 13).
+			main.net_combat._zones.rpc_id(1, [[int(p.team), 1.0, false], [-1, 0.0, false], [-1, 0.0, false]])
+			main.net_combat._zone_event.rpc_id(1, 999999, "A", "captured", int(p.team))
 		"count_ai":
 			_count_ai = true
 		"back_to_menu":
@@ -315,6 +319,9 @@ func _report() -> Dictionary:
 	out.end_screen = main.hud.is_end_screen_open()
 	out.progress = main.last_match_progress.duplicate()
 	out.lan_matches = main.profile.lan_matches
+	if not main.profile.recent.is_empty():
+		var last: Dictionary = main.profile.recent[main.profile.recent.size() - 1]
+		out.last_match = {"map": String(last.get("map", "")), "mode": String(last.get("mode", "")), "result": String(last.get("result", ""))}
 	out.matches = main.profile.matches
 	out.xp = main.profile.xp
 	var v = main.lan_view
@@ -323,7 +330,14 @@ func _report() -> Dictionary:
 				"kills": v.player_kills, "deaths": v.player_deaths, "killer": v.last_killer_name,
 				"result": {"reason": v.result.get("reason", ""), "player_won": v.result.get("player_won", false),
 						"draw": v.result.get("draw", false), "winner_team": v.result.get("winner_team", -1)},
-				"mode": v.mode}
+				"mode": v.mode, "countdown": v.countdown_left,
+				"zones": v.zones.map(func(z: Dictionary) -> Array: return [String(z.id), int(z.owner), float(z.value), bool(z.contested)])}
+		# Phase 13: the map, fire held during the countdown, the HUD's zones and banner.
+		out.map = String(main.level.map_id) if main.level != null and "map_id" in main.level else ""
+		out.combat_enabled = main.authority.combat_enabled
+		out.banner = main.hud.last_banner()
+		out.chips = main.hud.objectives.shown() if main.hud.objectives.visible else {}
+		out.countdown_text = String(main.hud.find_child("Countdown", true, false).text)
 	if main.net_combat != null:
 		out.combat = main.net_combat.stats()
 		out.projectiles = main.net_combat.projectiles_received

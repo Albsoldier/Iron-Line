@@ -13,6 +13,11 @@ const GENERATOR := Vector3(-10.0, 0.6, -21.0)
 const FADE_SPEED := 1.0  # full crossfade in about a second
 
 var arena := true
+## The level's enclosed spaces (room tone and reverb inside) and its humming machines
+## (Phase 13: each map gives its own; the Compound's building and generator by default).
+var indoor_boxes: Array = [BUILDING]
+var hum_points: Array = [GENERATOR]
+var hums: Array = []
 var wind: AudioStreamPlayer
 var room: AudioStreamPlayer
 var hum: AudioStreamPlayer3D
@@ -23,9 +28,16 @@ var _gust_in := 8.0
 var _fade := 0.0
 
 
-func _init(is_arena := true) -> void:
+func _init(is_arena := true, indoors = null, machines = null) -> void:
 	name = "Ambience"
 	arena = is_arena
+	if indoors is Array:
+		indoor_boxes = indoors
+	if machines is Array:
+		hum_points = machines
+	if not arena:
+		indoor_boxes = []
+		hum_points = []
 
 
 func _ready() -> void:
@@ -42,17 +54,20 @@ func _start() -> void:
 	gust = AudioStreamPlayer.new()
 	gust.bus = Sfx.bus_of("amb_gust")
 	add_child(gust)
-	if arena:
-		hum = AudioStreamPlayer3D.new()
-		hum.stream = Sfx.stream("amb_hum")
-		hum.bus = Sfx.bus_of("amb_hum")
-		hum.unit_size = 2.5
-		hum.max_distance = 28.0
-		hum.volume_db = -8.0
-		hum.position = GENERATOR
-		add_child(hum)
-		hum.play()
-		_reverb_area()
+	for pos in hum_points:
+		var h := AudioStreamPlayer3D.new()
+		h.stream = Sfx.stream("amb_hum")
+		h.bus = Sfx.bus_of("amb_hum")
+		h.unit_size = 2.5
+		h.max_distance = 28.0
+		h.volume_db = -8.0
+		h.position = pos
+		add_child(h)
+		h.play()
+		hums.append(h)
+	hum = hums[0] if not hums.is_empty() else null
+	for i in indoor_boxes.size():
+		_reverb_area(indoor_boxes[i], i)
 	_gust_in = randf_range(6.0, 14.0)
 	_fade = 0.0
 	_mix(0.0)
@@ -72,15 +87,15 @@ func _loop(sound: String) -> AudioStreamPlayer:
 ## Stop the loops as the level goes (or the game quits): a player freed while playing
 ## leaves its playback with the audio server, reported as leaked at exit.
 func _exit_tree() -> void:
-	for p in [wind, room, hum, gust]:
+	for p in [wind, room, gust] + hums:
 		if p != null and is_instance_valid(p):
 			p.stop()
 
 
-## Sounds inside the building get a little room reverb (the Indoor bus).
-func _reverb_area() -> void:
+## Sounds inside a building get a little room reverb (the Indoor bus).
+func _reverb_area(room_box: AABB, index: int) -> void:
 	var area := Area3D.new()
-	area.name = "IndoorReverb"
+	area.name = "IndoorReverb" if index == 0 else "IndoorReverb%d" % (index + 1)
 	area.collision_layer = Sfx.AUDIO_AREA_LAYER  # (a layer nothing else uses)
 	area.collision_mask = 0
 	area.monitoring = false
@@ -91,9 +106,9 @@ func _reverb_area() -> void:
 	area.reverb_bus_uniformity = 0.4
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = BUILDING.size
+	box.size = room_box.size
 	shape.shape = box
-	shape.position = BUILDING.get_center()
+	shape.position = room_box.get_center()
 	area.add_child(shape)
 	add_child(area)
 
@@ -104,8 +119,11 @@ func _process(delta: float) -> void:
 	_fade = minf(_fade + delta / 3.0, 1.0)  # fade in over 3 s when the level starts
 	var want := 0.0
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
-	if arena and cam != null and BUILDING.grow(0.3).has_point(cam.global_position):
-		want = 1.0
+	if cam != null:
+		for b: AABB in indoor_boxes:
+			if b.grow(0.3).has_point(cam.global_position):
+				want = 1.0
+				break
 	indoor = move_toward(indoor, want, delta * FADE_SPEED)
 	_mix(indoor)
 	_gust_in -= delta

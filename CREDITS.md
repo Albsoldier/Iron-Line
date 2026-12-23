@@ -146,3 +146,45 @@ its leaves set to alpha masking; the quiver tree 01's solid leaves were made opa
 Made in code (Phase 9): the terrain blend shader (`game/shaders/terrain.gdshader`),
 the grass tufts and their shader (`game/shaders/grass.gdshader`), the pebbles, and the
 land and hills outside the walls (`game/scripts/environment_kit.gd`).
+
+## Industrial District and Woodland Outpost (Phase 13): Poly Haven, CC0
+
+All from [Poly Haven](https://polyhaven.com), released under **CC0 1.0** (public
+domain): free for any use, no attribution required. Credited anyway, with each
+asset's authors as Poly Haven lists them. Downloaded on 2026-12-22 by
+`tools/env/fetch_polyhaven.py`, unchanged.
+
+Textures (`game/textures/env_hq/`: Windows, 2K with ARM maps; `game/textures/env/`:
+browser, 1K with roughness maps).
+
+| Texture | Authors | Used for |
+|---|---|---|
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Industrial District: the streets, the ground outside |
+| [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers | Industrial District: the yards |
+| [Factory Brick](https://polyhaven.com/a/factory_brick) | Rob Tuytel | Industrial District: warehouses, chimneys, distant buildings |
+| [Box Profile Metal Sheet](https://polyhaven.com/a/box_profile_metal_sheet) | Amal Kumar | Industrial District: roofs, bay doors, kiosks |
+| [Metal Plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel | Industrial District: pallet racks |
+| [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel, Rico Cilliers | Woodland Outpost: the forest floor |
+| [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01) | Rob Tuytel | Woodland Outpost: the dirt roads |
+| [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva | Woodland Outpost: buildings, towers, fences, palisade |
+| [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva | Woodland Outpost: tree trunks, fallen logs, tower posts |
+
+Models (`game/models/props_hq/`: Windows, with 2K textures; `game/models/props_web/`:
+browser, with 1K textures). Visual only: placed against walls and outside the play
+area, without collision.
+
+| Model | Authors | Used for |
+|---|---|---|
+| [Street Lamp 02](https://polyhaven.com/a/street_lamp_02) | Josh Dean | Industrial District: street lamps |
+| [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02) | Amal Kumar | Industrial District: spare barriers by the walls |
+| [Barrel 03](https://polyhaven.com/a/barrel_03) | Serhii Khromov | Industrial District: barrels in corners |
+| [Old Tyre](https://polyhaven.com/a/old_tyre) | MP | Industrial District: tyres by the walls |
+| [Propane Tank](https://polyhaven.com/a/propane_tank) | Slinc | Industrial District: gas bottles |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Woodland Outpost: mossy rocks outside the palisade |
+| [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen | Woodland Outpost: mossy rocks outside the palisade |
+| [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel | Woodland Outpost: stumps outside the palisade |
+
+Made in code (Phase 13): the pine trees (`game/scripts/conifer.gd`), the boulders and
+fallen logs in the woods, the distant town around the Industrial District, and the
+map preview pictures (`game/textures/maps/`, rendered from the game by
+`game/tools/map_previews.gd`).

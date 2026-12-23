@@ -404,7 +404,7 @@ Skipped on purpose (owner, 2026-12-22): the current soldiers and animations stay
 
 ### Phase 11 — Sound effects and battlefield atmosphere
 
-Status: **built, awaiting review** (branch `claude/phase-11-audio-atmosphere`).
+Status: **done** (merged).
 Built:
 - real sound files with variations, in a Windows set and a smaller browser set;
 - footsteps and impacts by surface, distant gunfire and explosions;
@@ -420,7 +420,7 @@ listening, and audio-thread measurements, on a Windows PC.
 
 ### Phase 12 — HUD, menus and interface polish
 
-Status: **built, awaiting review** (branch `claude/phase-12-ui-polish`).
+Status: **done** (merged).
 Built:
 - one military theme for every screen;
 - health and ammunition panels with warnings; a minimap of you and your teammates;
@@ -435,6 +435,26 @@ Built:
 No stamina bar: the game has no stamina. Details:
 [PHASE_12_UI_POLISH.md](PHASE_12_UI_POLISH.md). **Not done:** checking it on real
 Windows screens and GPUs.
+
+### Phase 13 — New maps and game modes
+
+Status: **built, awaiting review** (branch `claude/phase-13-maps-modes`).
+Built:
+- two new 80 x 80 m maps, Industrial District and Woodland Outpost: point-symmetric,
+  with interiors, landmarks, several routes and Poly Haven textures (2K on Windows);
+- a map catalogue, and a base class every map extends (`battle_level.gd`);
+- a "get ready" countdown before matches, with fire held;
+- Domination: zones A, B and C, capture progress, contested zones, points per held
+  zone; bots that go for the zones;
+- map and mode selection with previews, in single player and the LAN lobby (host
+  only); zones, captures and the countdown synchronised over LAN by the host;
+- HUD zone chips, capture announcements, zones on the minimap;
+- fixes: team kills in Domination, equal bot loadouts per team, zone colours on LAN
+  clients;
+- `maps_modes_test.gd` and `lan_modes_test.gd`, now in CI.
+
+Details: [PHASE_13_MAPS_AND_MODES.md](PHASE_13_MAPS_AND_MODES.md). **Not done:**
+hardware benchmarks and a two-PC test on Windows.
 
 ## Reference: current game systems
 
@@ -475,12 +495,14 @@ Still to come: pre-aiming corners.
 
 | Setting | Choices |
 |---|---|
-| Mode | Team deathmatch (Iron vs Red Cell), free-for-all |
+| Map | Compound (60 x 60 m), Industrial District, Woodland Outpost (80 x 80 m) |
+| Mode | Team deathmatch (Iron vs Red Cell), Domination (zones A, B, C), free-for-all |
 | Teams (TDM) | 2v2, 3v3, 4v4, 5v5; you plus allied bots |
 | Opponents (FFA) | 3, 5 or 7 bots |
-| Score limit | TDM 20, 30 or 50 kills; FFA 10, 15 or 25 |
+| Score limit | TDM 20, 30 or 50 kills; Domination 100, 150 or 200 points; FFA 10, 15 or 25 |
 | Time limit | 5, 10 or 15 minutes; the leader wins, a tie is a draw |
 
+- A 5 s "get ready" countdown starts each match; nobody can shoot until it ends.
 - No friendly fire. Allies have green nameplates, visible through walls.
 - In TDM each team respawns on its own side; in FFA anywhere. Both pick the spawn
   point out of enemies' sight and furthest from them.

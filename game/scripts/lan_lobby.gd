@@ -26,13 +26,17 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 3  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6)
+const PROTOCOL := 4  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+		# 4: maps, domination and the countdown (Phase 13)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
 const BOT_CHOICES := ["fill", "none"]
-## The maps a match can be played on (arena_level.gd is the Compound).
-const MAPS := {"compound": "Compound"}
+## The maps a match can be played on (map_catalog.gd).
+const MapCatalog := preload("res://scripts/map_catalog.gd")
+static var MAPS: Dictionary = MapCatalog.names()
+## The countdown before a LAN match (seconds). Tests set it to 0.
+static var countdown := MatchSettings.COUNTDOWN
 const NAME_MAX := 16
 ## A client that connects must say hello within this many seconds.
 const HELLO_TIMEOUT := 5.0
@@ -96,6 +100,7 @@ static func from_match_settings(m: Dictionary) -> Dictionary:
 	var s := default_settings()
 	var clean := MatchSettings.sanitize(m)
 	s.mode = clean.mode
+	s.map = clean.map
 	s.team_size = int(clean.enemies) if int(clean.enemies) in MatchSettings.TEAM_SIZES else 4
 	s.ffa_bots = int(clean.ffa_bots) if int(clean.ffa_bots) in MatchSettings.FFA_BOTS else 5
 	s.score_limit = int(clean.score_limit)
@@ -154,7 +159,7 @@ static func bot_plan(s: Dictionary, the_players: Array) -> Array:
 	var out := []
 	if s.get("bots", "fill") == "none":
 		return out
-	if s.mode == "tdm":
+	if MatchSettings.is_team_mode(String(s.mode)):
 		for team in [0, 1]:
 			var humans := the_players.filter(func(p: Dictionary) -> bool: return int(p.team) == team).size()
 			for i in maxi(int(s.team_size) - humans, 0):
@@ -170,7 +175,7 @@ static func bot_plan(s: Dictionary, the_players: Array) -> Array:
 
 ## Whether the players and the bots `s` adds fit in one match: "" or why not.
 static func fits(s: Dictionary, the_players: Array) -> String:
-	if s.mode == "tdm" and int(s.team_size) * 2 < the_players.size():
+	if MatchSettings.is_team_mode(String(s.mode)) and int(s.team_size) * 2 < the_players.size():
 		return "Too many players for %dv%d." % [s.team_size, s.team_size]
 	var total := the_players.size() + bot_plan(s, the_players).size()
 	if total > MAX_SOLDIERS:
@@ -184,7 +189,7 @@ static func fits(s: Dictionary, the_players: Array) -> String:
 static func to_match_settings(s: Dictionary) -> Dictionary:
 	return {"mode": s.mode, "allies": int(s.team_size) - 1, "enemies": int(s.team_size), "ffa_bots": int(s.ffa_bots),
 			"score_limit": int(s.score_limit), "time_limit": int(s.time_limit), "difficulty": s.difficulty,
-			"player_plays": true}
+			"player_plays": true, "map": String(s.get("map", "compound")), "countdown": countdown}
 
 
 func is_host() -> bool:
@@ -213,7 +218,7 @@ func capacity() -> int:
 	var s := settings()
 	if s.is_empty():
 		return max_players()
-	if s.mode == "tdm":
+	if MatchSettings.is_team_mode(String(s.mode)):
 		return mini(int(s.team_size) * 2, max_players())
 	return max_players()
 
@@ -371,7 +376,7 @@ static func with_teams(the_players: Array, mode: String) -> Array:
 	var out := []
 	for i in the_players.size():
 		var p: Dictionary = the_players[i].duplicate()
-		p.team = i % 2 if mode == "tdm" else i
+		p.team = i % 2 if MatchSettings.is_team_mode(String(mode)) else i
 		out.append(p)
 	return out
 
@@ -470,7 +475,7 @@ func _hello(info) -> void:
 	if in_match():
 		_refuse(id, "A match is in progress. Join again when it ends.")
 		return
-	if not fits(settings(), players() + [{"id": id, "team": players().size() % 2 if settings().get("mode") == "tdm" else players().size()}]).is_empty():
+	if not fits(settings(), players() + [{"id": id, "team": players().size() % 2 if MatchSettings.is_team_mode(String(settings().get("mode", ""))) else players().size()}]).is_empty():
 		_refuse(id, "The match is full: the host's settings leave no place for another player.")
 		return
 	if players().size() >= max_players():

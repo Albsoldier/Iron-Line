@@ -17,6 +17,7 @@ extends Node3D
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
 const ArenaLevel := preload("res://scripts/arena_level.gd")
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 const Skirmish := preload("res://scripts/skirmish.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
@@ -103,7 +104,7 @@ func _ready() -> void:
 	hud.name = "Hud"
 	hud.main = self
 	add_child(hud)
-	EnvironmentKit.preload_assets()
+	EnvironmentKit.preload_assets(String(match_settings.get("map", "compound")))
 	if Benchmark.requested():
 		var bench := Benchmark.new()  # `-- --iron-line-benchmark`: measure, report, quit
 		bench.main = self
@@ -139,11 +140,18 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	authority.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(authority)
 
-	level = ArenaLevel.new() if mode == "arena" else RangeLevel.new()
+	var arena_settings: Dictionary = _lan_match if not _lan_match.is_empty() else match_settings
+	# The map (Phase 13: the match's choice; map_catalog.gd).
+	level = MapCatalog.make_level(String(arena_settings.get("map", "compound"))) if mode == "arena" else RangeLevel.new()
 	level.name = "Level"
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
-	level.add_child(Ambience.new(mode == "arena"))  # wind, room tone, the generator (Phase 11)
+	# Wind, room tone in the map's buildings, its machines' hum (Phase 11).
+	if mode == "arena":
+		level.add_child(Ambience.new(true, level.indoor_boxes, level.hum_points))
+	else:
+		level.add_child(Ambience.new(false))
+	_apply_map_atmosphere()
 
 	presenter = CombatPresenter.new()
 	presenter.name = "Presenter"
@@ -155,7 +163,6 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
-	var arena_settings: Dictionary = _lan_match if not _lan_match.is_empty() else match_settings
 	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(arena_settings.primary)
 	player.camo = profile.worn_camo()
 	add_child(player)
@@ -176,6 +183,11 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 		if lan_role == "client":
 			add_child(net_combat)  # before net_match says it's ready: events may follow at once
 			lan_view = net_combat.make_view(arena_settings, String(_lan_config.get("match_id", "")))
+			# Phase 13: the map's zones (the host sends their state) and the countdown.
+			if lan_view.mode == "dom":
+				lan_view.set_zones(level.zones, float(level.zone_radius))
+			lan_view.set_countdown(float(arena_settings.get("countdown", 0)))
+			authority.combat_enabled = lan_view.countdown_left <= 0.0
 			add_child(net_match)
 			lan_view.match_over.connect(_on_lan_client_over)
 	if mode == "arena" and lan_role != "client":
@@ -504,10 +516,20 @@ func apply_graphics() -> void:
 		return
 	Graphics.apply_viewport(get_viewport())
 	Graphics.apply_sun_shadows(sun)
-	Graphics.apply_atmosphere(environment, sun)
+	_apply_map_atmosphere()
 	EnvironmentKit.apply_quality()
 	if level != null and is_instance_valid(level) and level.has_method("apply_environment"):
 		level.apply_environment()
+
+
+## The shared sky, light and haze for the graphics settings, then the map's own touch
+## (Phase 13: the woodland's fog, the district's haze; the Compound keeps the shared one).
+func _apply_map_atmosphere() -> void:
+	if sun == null:
+		return
+	Graphics.apply_atmosphere(environment, sun)
+	if level != null and is_instance_valid(level) and level.has_method("adjust_atmosphere"):
+		level.adjust_atmosphere(environment, sun)
 
 
 func start_playing() -> void:
