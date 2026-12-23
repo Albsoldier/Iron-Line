@@ -28,6 +28,8 @@ const NetMatchView := preload("res://scripts/net_match_view.gd")
 const MAX_REWIND := 0.25
 const HISTORY_SECONDS := 0.6
 const CLOCK_INTERVAL := 1.0
+## Domination zones' state to clients (unreliable; owner changes also go reliably).
+const ZONES_INTERVAL := 0.25
 const PICKUP_INTERVAL := 0.25
 
 var main  # main.gd
@@ -44,6 +46,7 @@ var _next_projectile := 0
 var _history := {}  # soldier -> [[t, position], ...] oldest first
 var _rewound: Array = []
 var _clock_left := 0.0
+var _zones_left := 0.0
 var _pickup_left := 0.0
 var _pickup_states: Array = []
 var _pickup_nodes: Array = []
@@ -100,6 +103,12 @@ func bind_skirmish(sk) -> void:
 	skirmish = sk
 	sk.kill.connect(_on_kill)
 	sk.match_over.connect(_on_over)
+	# Phase 13: domination points, zone captures and the countdown's end.
+	sk.scores_changed.connect(_send_scores)
+	sk.zone_event.connect(func(id: String, kind: String, team: int) -> void:
+		_send_numbered("_zone_event", [id, kind, team])
+		_send_reliable("_zones", [sk.dom.state() if sk.dom != null else []]))
+	sk.match_started.connect(func() -> void: _send_reliable("_countdown", [0.0]))
 
 
 ## Client: the HUD's view of the match.
@@ -163,10 +172,7 @@ func _rows() -> Array:
 
 
 func _team_scores() -> Dictionary:
-	var out := {}
-	for team in skirmish.team_kills:
-		out[int(team)] = int(skirmish.team_kills[team])
-	return out
+	return skirmish.team_scores()
 
 
 func _send_scores() -> void:
@@ -213,6 +219,9 @@ func _on_over(result: Dictionary) -> void:
 func _on_peer_ready(id: int) -> void:
 	if skirmish != null:
 		_scores.rpc_id(id, _rows(), _team_scores(), skirmish.time_left)
+		_countdown.rpc_id(id, skirmish.countdown_left)
+		if skirmish.dom != null:
+			_zones.rpc_id(id, skirmish.dom.state())
 	_pickups.rpc_id(id, _pickup_states)
 
 
@@ -238,6 +247,14 @@ func _physics_process(delta: float) -> void:
 		_clock_left = CLOCK_INTERVAL
 		for peer in net_match._ready_peers:
 			_clock.rpc_id(peer, skirmish.time_left)
+			if skirmish.countdown_left > 0.0:
+				_countdown.rpc_id(peer, skirmish.countdown_left)
+	_zones_left -= delta
+	if _zones_left <= 0.0 and skirmish != null and skirmish.dom != null and not skirmish.over:
+		_zones_left = ZONES_INTERVAL
+		var st: Array = skirmish.dom.state()
+		for peer in net_match._ready_peers:
+			_zones_live.rpc_id(peer, st)
 	_pickup_left -= delta
 	if _pickup_left <= 0.0:
 		_pickup_left = PICKUP_INTERVAL
@@ -373,6 +390,38 @@ func _scores(rows, team_scores, time_left) -> void:
 func _clock(time_left) -> void:
 	if not is_host and view != null and not view.over:
 		view.time_left = float(time_left)
+
+
+## Phase 13: the countdown before the match (seconds left; 0: the match is on). The
+## client holds fire meanwhile, as the host does.
+@rpc("authority", "reliable")
+func _countdown(seconds) -> void:
+	if is_host or view == null or not (seconds is float or seconds is int):
+		return
+	view.set_countdown(float(seconds))
+	main.authority.combat_enabled = float(seconds) <= 0.0
+
+
+## Domination zones: [[owner, value, contested], ...] (reliable on a change of owner).
+@rpc("authority", "reliable")
+func _zones(state) -> void:
+	if not is_host and view != null and state is Array:
+		view.apply_zones(state)
+
+
+## The same, several times a second, for the capture progress (unreliable).
+@rpc("authority", "unreliable_ordered", "call_remote", 3)
+func _zones_live(state) -> void:
+	if not is_host and view != null and state is Array:
+		view.apply_zones(state)
+
+
+@rpc("authority", "reliable")
+func _zone_event(event_id, id, kind, team) -> void:
+	if is_host or not _fresh(event_id) or view == null:
+		return
+	if id is String and kind is String and (team is int or team is float):
+		view.zone_event.emit(String(id), String(kind), int(team))
 
 
 @rpc("authority", "unreliable_ordered", "call_remote", 3)

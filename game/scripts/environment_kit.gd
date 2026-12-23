@@ -26,7 +26,7 @@ const PLANTS := {
 	"boulder": [["namaqualand_boulder_02", "namaqualand_boulder_04", "rock_07"], 0.6, 3.2],
 }
 ## Block kind (level_kit.gd COLORS) -> [texture set, metres per copy, albedo tint
-## (multiplies the texture), metallic, roughness scale].
+## (multiplies the texture), metallic, roughness scale, and optionally the specular level (default 0.5)].
 const KINDS := {
 	"concrete": ["concrete_wall_003", 3.0, Color(0.64, 0.62, 0.58), 0.0, 1.0],
 	"concrete_dark": ["preconcrete_wall_001", 4.0, Color(0.74, 0.72, 0.68), 0.0, 1.0],
@@ -37,6 +37,31 @@ const KINDS := {
 	"container_red": ["worn_corrugated_iron", 2.6, Color(0.95, 0.5, 0.4), 0.35, 0.9],
 	"container_blue": ["worn_corrugated_iron", 2.6, Color(0.5, 0.65, 0.9), 0.35, 0.9],
 	"container_tan": ["worn_corrugated_iron", 2.6, Color(1.0, 0.86, 0.6), 0.35, 0.9],
+	# Phase 13: Industrial District
+	"asphalt": ["asphalt_02", 4.0, Color(0.52, 0.52, 0.54), 0.0, 1.0, 0.3],
+	# (polished concrete: a low specular level, or it mirrors the sky)
+	"yard": ["concrete_floor_worn_001", 4.0, Color(0.8, 0.76, 0.68), 0.0, 1.0, 0.12],
+	"brick": ["factory_brick", 3.0, Color(0.88, 0.84, 0.8), 0.0, 1.0],
+	"cladding": ["box_profile_metal_sheet", 2.5, Color(0.6, 0.64, 0.68), 0.3, 0.9],
+	"steel": ["metal_plate", 2.0, Color(0.82, 0.82, 0.82), 0.6, 0.9],
+	# Phase 13: Woodland Outpost
+	"forest_floor": ["forest_ground_04", 4.0, Color(0.56, 0.58, 0.48), 0.0, 1.0],
+	"dirt_road": ["brown_mud_leaves_01", 3.0, Color(0.7, 0.66, 0.6), 0.0, 1.0],
+	"planks": ["weathered_planks", 2.0, Color(0.86, 0.8, 0.74), 0.0, 1.0],
+	"bark": ["pine_bark", 1.2, Color(0.9, 0.86, 0.82), 0.0, 1.0],
+}
+## Which block kinds and models each map's upgraded look needs (Phase 13): a map waits
+## only for its own assets.
+const MAP_KINDS := {
+	"compound": ["concrete", "concrete_dark", "barrier", "metal", "sandbag", "container_green", "container_red", "container_blue", "container_tan"],
+	"industrial": ["concrete", "concrete_dark", "barrier", "metal", "container_green", "container_red", "container_blue", "container_tan",
+			"asphalt", "yard", "brick", "cladding", "steel"],
+	"woodland": ["concrete", "barrier", "metal", "sandbag", "container_green", "forest_floor", "dirt_road", "planks", "bark"],
+}
+const MAP_MODELS := {
+	"compound": [],
+	"industrial": ["street_lamp_02", "concrete_road_barrier_02", "barrel_03", "old_tyre", "propane_tank"],
+	"woodland": ["rock_moss_set_01", "rock_moss_set_02", "tree_stump_01"],
 }
 ## The play area's half size (the inside of the perimeter wall) and the ground block's.
 const HALF := 30.0
@@ -93,7 +118,7 @@ static func mat(kind: String, colour: Color) -> Material:
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	m.roughness = float(k[4])
 	m.metallic = float(k[3])
-	m.metallic_specular = 0.5
+	m.metallic_specular = float(k[5]) if k.size() > 5 else 0.5  # (optional sixth value)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true  # the same scale on every box, whatever its size
 	m.uv1_scale = Vector3.ONE / float(k[1])
@@ -488,9 +513,17 @@ static var synchronous := false
 
 
 ## Every asset file the upgraded look uses on this platform.
-static func asset_paths() -> Array:
+## A Poly Haven model for map dressing (Phase 13): the Windows copy (2K textures) or
+## the browser's (1K).
+static func prop_model_path(model: String) -> String:
+	return "res://models/%s/%s/%s.gltf" % ["props_hq" if Graphics.high_detail() else "props_web", model, model]
+
+
+static func asset_paths(map := "compound") -> Array:
 	var paths := []
 	var hq := Graphics.high_detail()
+	if map != "compound":
+		return _map_asset_paths(map)
 	for kind in PLANTS:
 		for model in PLANTS[kind][0]:
 			paths.append("res://models/nature/%s.glb" % model)
@@ -498,26 +531,41 @@ static func asset_paths() -> Array:
 				paths.append("res://models/nature_hq/%s.glb" % model)
 	# Ground layers (terrain shader, rocks): colour and normal maps.
 	for set_name in ["dry_ground_01", "gravelly_sand", "withered_grass", "dry_ground_rocks"]:
-		for map in ["albedo", "normal"]:
-			paths.append(env_dir() + "%s_%s.jpg" % [set_name, map])
+		for layer in ["albedo", "normal"]:
+			paths.append(env_dir() + "%s_%s.jpg" % [set_name, layer])
 	# Block materials: colour, normal, and ARM (Windows) or roughness (browser).
 	var sets := {}
-	for kind in KINDS:
+	for kind in MAP_KINDS.compound:
 		sets[KINDS[kind][0]] = true
 	for set_name in sets:
-		for map in ["albedo", "normal", "arm" if hq else "rough"]:
-			var path := env_dir() + "%s_%s.jpg" % [set_name, map]
+		for layer in ["albedo", "normal", "arm" if hq else "rough"]:
+			var path := env_dir() + "%s_%s.jpg" % [set_name, layer]
 			if not path in paths:
 				paths.append(path)
 	return paths
 
 
+## Phase 13 maps: their block materials and dressing models.
+static func _map_asset_paths(map: String) -> Array:
+	var paths := []
+	var hq := Graphics.high_detail()
+	var sets := {}
+	for kind in MAP_KINDS.get(map, []):
+		sets[KINDS[kind][0]] = true
+	for set_name in sets:
+		for m in ["albedo", "normal", "arm" if hq else "rough"]:
+			paths.append(env_dir() + "%s_%s.jpg" % [set_name, m])
+	for model in MAP_MODELS.get(map, []):
+		paths.append(prop_model_path(model))
+	return paths
+
+
 ## Starts loading the upgraded look's assets in the background (at the main menu), so
 ## a match rarely has to wait for them.
-static func preload_assets() -> void:
+static func preload_assets(map := "compound") -> void:
 	if Graphics.style() != "upgraded":
 		return
-	for path in asset_paths():
+	for path in asset_paths(map):
 		if ResourceLoader.exists(path) and not ResourceLoader.has_cached(path) \
 				and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_request(path)
@@ -527,11 +575,11 @@ static func preload_assets() -> void:
 ## original look until then: loading the high-detail assets takes seconds on a cold
 ## start, and a match must never stall for them (a computer that stops answering for
 ## that long can lose its LAN connection).
-static func assets_ready() -> bool:
+static func assets_ready(map := "compound") -> bool:
 	if synchronous:
 		return true
-	preload_assets()
-	for path in asset_paths():
+	preload_assets(map)
+	for path in asset_paths(map):
 		if ResourceLoader.has_cached(path):
 			continue
 		var status := ResourceLoader.load_threaded_get_status(path)

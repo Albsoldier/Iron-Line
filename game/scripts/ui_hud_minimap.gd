@@ -34,7 +34,7 @@ func bind(the_main, the_player, the_level) -> bool:
 	allies.clear()
 	var ok: bool = level != null and is_instance_valid(level) and level.has_method("blocker_boxes")
 	if ok:
-		half = float(level.get("HALF")) if level.get("HALF") != null else 30.0
+		half = float(level.half_size()) if level.has_method("half_size") else 30.0
 		for b: AABB in level.blocker_boxes():
 			# Walls beyond the edge are the boundary itself: drawn as the frame instead.
 			if absf(b.get_center().x) > half or absf(b.get_center().z) > half:
@@ -54,6 +54,16 @@ func _process(delta: float) -> void:
 	_wait = REFRESH
 	allies = _teammates()
 	queue_redraw()
+
+
+func _zones() -> Array:
+	if main == null:
+		return []
+	if main.skirmish != null and is_instance_valid(main.skirmish):
+		return main.skirmish.zones
+	if main.lan_view != null and is_instance_valid(main.lan_view):
+		return main.lan_view.zones
+	return []
 
 
 ## Living teammates (not you): the host's or single player's soldiers, or a LAN client's
@@ -97,6 +107,15 @@ func _draw() -> void:
 	for c in cover:
 		draw_rect(Rect2(_to_map(c.position), c.size * s), Color(0.5, 0.52, 0.46, 0.55))
 	draw_rect(r, Color(UI.OLIVE, 0.9), false, 1.5)  # the boundary
+	# Domination's zones (Phase 13): a ring and a letter in the owner's colour.
+	for z in _zones():
+		var at := _to_map(Vector2(z.pos.x, z.pos.z))
+		var owner := int(z.owner)
+		var c: Color = UI.FAINT if owner < 0 else (UI.ALLY if player != null and owner == int(player.team) else UI.ENEMY)
+		if bool(z.contested):
+			c = UI.WARN
+		draw_arc(at, float(z.radius) * s, 0.0, TAU, 20, Color(c, 0.9), 1.5)
+		draw_string(get_theme_default_font(), at + Vector2(-3.5, 4.0), String(z.id), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, c)
 	# North.
 	draw_string(get_theme_default_font(), Vector2(size.x * 0.5 - 4, 13), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UI.OLIVE_BRIGHT)
 	for a in allies:

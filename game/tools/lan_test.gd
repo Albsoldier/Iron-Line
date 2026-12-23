@@ -20,6 +20,7 @@ var _count := 0
 
 
 func _initialize() -> void:
+	load("res://scripts/lan_lobby.gd").countdown = 0  # (no "get ready" countdown: these tests fire at once)
 	Settings.file = "user://test_lan_settings.cfg"
 	Profile.file = "user://test_lan_profile.json"
 	for path in [Settings.file, Profile.file]:

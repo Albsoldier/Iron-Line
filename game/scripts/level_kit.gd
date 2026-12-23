@@ -18,6 +18,18 @@ const COLORS := {
 	"container_blue": Color(0.2, 0.3, 0.42),
 	"container_tan": Color(0.55, 0.45, 0.3),
 	"ground": Color(0.6, 0.58, 0.54),
+	# Phase 13 maps (the classic look's colours; the upgraded look textures them).
+	"asphalt": Color(0.22, 0.22, 0.23),
+	"yard": Color(0.5, 0.5, 0.48),
+	"brick": Color(0.5, 0.3, 0.24),
+	"cladding": Color(0.42, 0.47, 0.52),
+	"steel": Color(0.38, 0.4, 0.42),
+	"roof": Color(0.3, 0.32, 0.34),
+	"forest_floor": Color(0.27, 0.3, 0.18),
+	"dirt_road": Color(0.4, 0.32, 0.22),
+	"planks": Color(0.45, 0.36, 0.26),
+	"bark": Color(0.3, 0.22, 0.15),
+	"stripe": Color(0.85, 0.75, 0.25),
 }
 
 ## Material kind -> texture (textures/*.jpg) and how many metres one copy covers.

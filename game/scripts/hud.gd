@@ -23,6 +23,8 @@ const Ammo := preload("res://scripts/ui_hud_ammo.gd")
 const Minimap := preload("res://scripts/ui_hud_minimap.gd")
 const KillFeed := preload("res://scripts/ui_hud_killfeed.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
+const Objectives := preload("res://scripts/ui_hud_objectives.gd")
+const MapCatalog := preload("res://scripts/map_catalog.gd")
 
 const INK := UI.INK
 const FEED_TIME := 6.0
@@ -48,7 +50,16 @@ var killfeed: KillFeed
 var _stats: Label
 var _match_panel: PanelContainer
 var _match_label: Label
+var _map_preview: TextureRect
+var _map_info: Label
 var _timer_label: Label
+## Phase 13: domination's zones, the countdown, and capture announcements.
+var objectives: Objectives
+var _countdown_label: Label
+var _countdown_sub: Label
+var _banner: Label
+var _banner_time := 0.0
+var _fight_time := 0.0
 var _death_box: Control
 var _death_title: Label
 var _death_sub: Label
@@ -105,6 +116,15 @@ func bind(the_player, the_skirmish) -> void:
 	player.damaged.connect(_on_damaged)
 	if skirmish != null:
 		skirmish.kill.connect(_on_kill)
+		if skirmish.has_signal("zone_event"):
+			skirmish.zone_event.connect(_on_zone_event)
+		if skirmish.has_signal("match_started"):
+			skirmish.match_started.connect(func() -> void:
+				_fight_time = 1.2
+				Sfx.ui(self, "notify_start"))
+	objectives.bind(skirmish, player)
+	_banner_time = 0.0
+	_fight_time = 0.0
 	_feed.clear()
 	killfeed.clear_all()
 	_damage_marks.clear()
@@ -208,6 +228,23 @@ func _build_hud(root: Control) -> void:
 	mv.add_child(_match_label)
 	_timer_label = UI.label("", UI.SIZE_BODY, UI.DIM, HORIZONTAL_ALIGNMENT_CENTER, true)
 	mv.add_child(_timer_label)
+	objectives = Objectives.new()
+	mv.add_child(objectives)
+
+	# The countdown before a match, and capture announcements (Phase 13).
+	var cd := VBoxContainer.new()
+	cd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(cd)
+	_place(cd, Control.PRESET_CENTER, Rect2(-300, -200, 600, 120))
+	_countdown_sub = UI.label("", UI.SIZE_HEADING, UI.OLIVE_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER, true)
+	cd.add_child(_countdown_sub)
+	_countdown_label = UI.label("", 64, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	_countdown_label.name = "Countdown"
+	cd.add_child(_countdown_label)
+	_banner = UI.label("", 26, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	_banner.name = "Banner"
+	_hud.add_child(_banner)
+	_place(_banner, Control.PRESET_CENTER_TOP, Rect2(-400, 118, 800, 40))
 
 	_death_box = VBoxContainer.new()
 	_death_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -398,25 +435,47 @@ func show_menu_page(page: String) -> void:
 
 
 func _build_single_page(area: Control) -> Control:
-	var card := UI.panel(Vector2(26, 20))
+	var card := UI.panel(Vector2(26, 14))
 	card.custom_minimum_size = Vector2(760, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 5)
 	card.add_child(box)
-	box.add_child(UI.label("SINGLE PLAYER", UI.SIZE_HEADING, INK))
-	box.add_child(UI.label("Arena match against bots  ·  Compound", UI.SIZE_BODY, UI.DIM))
+	box.add_child(UI.label("SINGLE PLAYER  ·  ARENA MATCH AGAINST BOTS", UI.SIZE_HEADING, INK))
 	box.add_child(UI.section("Match"))
-	for key in ["mode", "size", "score", "time", "difficulty", "primary"]:
+	for key in ["map", "mode", "size", "score", "time", "difficulty", "primary"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		box.add_child(row)
 		_option_rows[key] = row
+		if key == "map":
+			# The chosen map: a small preview, its description, size and players (Phase 13).
+			var map_box := HBoxContainer.new()
+			map_box.add_theme_constant_override("separation", 10)
+			box.add_child(map_box)
+			var pad := Control.new()
+			pad.custom_minimum_size = Vector2(120, 0)  # (under the row labels)
+			map_box.add_child(pad)
+			_map_preview = TextureRect.new()
+			_map_preview.name = "MapPreview"
+			_map_preview.custom_minimum_size = Vector2(112, 63)
+			_map_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_map_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			map_box.add_child(_map_preview)
+			_map_info = UI.label("", UI.SIZE_SMALL, UI.DIM)
+			_map_info.name = "MapInfo"
+			_map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_map_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_map_info.custom_minimum_size = Vector2(420, 0)
+			map_box.add_child(_map_info)
 	_menu_summary = UI.label("", UI.SIZE_SMALL + 1, UI.DIM)
 	box.add_child(_menu_summary)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 10)
 	box.add_child(actions)
-	var start := UI.button("START MATCH", func() -> void: main.play_match(_menu_settings), true, 19)
+	var start := UI.button("START MATCH", func() -> void:
+		var chosen := _menu_settings.duplicate()
+		chosen.countdown = MatchSettings.COUNTDOWN  # "get ready" before the shooting starts
+		main.play_match(chosen), true, 19)
 	start.name = "StartMatch"
 	start.custom_minimum_size = Vector2(0, 46)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -484,13 +543,14 @@ func _refresh_player_card() -> void:
 
 func _refresh_menu() -> void:
 	var s := _menu_settings
-	var tdm: bool = s.mode == "tdm"
+	var tdm: bool = MatchSettings.is_team_mode(String(s.mode))
 	var options := {
+		"map": ["Map", MapCatalog.ORDER.map(func(m: String) -> Array: return [MapCatalog.name_of(m), m, String(s.get("map", "compound")) == m])],
 		"mode": ["Mode", MatchSettings.MODES.map(func(m: String) -> Array: return [MatchSettings.MODE_LABELS[m], m, s.mode == m])],
 		"size": ["Teams" if tdm else "Opponents",
 				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n, int(s.enemies) == n and int(s.allies) == n - 1]) if tdm
 				else MatchSettings.FFA_BOTS.map(func(n: int) -> Array: return ["%d bots" % n, n, int(s.ffa_bots) == n])],
-		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d kills" % n, n, int(s.score_limit) == n])],
+		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d %s" % [n, "points" if s.mode == "dom" else "kills"], n, int(s.score_limit) == n])],
 		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
 		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
 		"primary": ["Your weapon", WeaponData.PRIMARIES.map(func(w: String) -> Array: return [String(WeaponData.WEAPONS[w].name), w, s.primary == w, Progression.unlock_level("weapon", w)])],
@@ -514,7 +574,7 @@ func _refresh_menu() -> void:
 				b.tooltip_text = "%s unlocks at level %d" % [String(opt[0]), int(opt[3])]
 				b.disabled = true
 				b.button_pressed = false
-			b.custom_minimum_size = Vector2(80, 34)
+			b.custom_minimum_size = Vector2(80, 32)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.clip_text = true  # (never wider than the card: long names end in "…")
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -523,18 +583,24 @@ func _refresh_menu() -> void:
 			b.pressed.connect(func() -> void: _choose(key, value))
 			row.add_child(b)
 	_menu_summary.text = MatchSettings.describe(s)
+	var map_id := String(s.get("map", "compound"))
+	var info: Dictionary = MapCatalog.info(map_id)
+	_map_info.text = "%s\n%s   ·   %s" % [String(info.description), String(info.size), String(info.players)]
+	_map_preview.texture = MapCatalog.preview(map_id)
 
 
 func _choose(key: String, value) -> void:
 	var s := _menu_settings
 	match key:
+		"map":
+			s.map = value
 		"mode":
 			s.mode = value
 			var limits: Array = MatchSettings.SCORE_LIMITS[value]
 			if int(s.score_limit) not in limits:
 				s.score_limit = limits[1]
 		"size":
-			if s.mode == "tdm":
+			if MatchSettings.is_team_mode(String(s.mode)):
 				s.merge(MatchSettings.with_team_size(s, int(value)), true)
 			else:
 				s.ffa_bots = int(value)
@@ -789,6 +855,22 @@ func _on_damaged(_amount: int, from: Vector3, _attacker) -> void:
 	Sfx.play(self, "hurt", -4.0, 0.1)
 
 
+## Domination: a zone captured or neutralised: a banner, a sound, a line in the feed.
+func _on_zone_event(id: String, kind: String, team: int) -> void:
+	var who: String = skirmish.team_name(team) if skirmish != null else "Team %d" % team
+	var text := "%s %s %s" % [who, "captured" if kind == "captured" else "neutralized", id]
+	_banner.text = text.to_upper()
+	_banner.add_theme_color_override("font_color", UI.ALLY if team == int(player.team) else UI.ENEMY)
+	_banner_time = 2.5
+	_banner.modulate.a = 1.0
+	Sfx.ui(self, "notify_promotion" if team == int(player.team) and kind == "captured" else "notify_end", -4.0)
+	add_note(text, 6.0)
+
+
+func last_banner() -> String:
+	return _banner.text if _banner_time > 0.0 else ""
+
+
 func _on_kill(killer, victim, headshot: bool) -> void:
 	var who: String = killer.display_name() if killer != null else "The world"
 	var text := "%s  killed  %s" % [who, victim.display_name()]
@@ -850,8 +932,8 @@ func match_status() -> String:
 		return ""
 	var limit := int(skirmish.settings.score_limit)
 	if skirmish.is_team_mode():
-		return "%s  %d   —   %d  %s      (first to %d)" % [skirmish.team_name(0), skirmish.team_score(0),
-				skirmish.team_score(1), skirmish.team_name(1), limit]
+		return "%s  %d   —   %d  %s      (first to %d%s)" % [skirmish.team_name(0), skirmish.team_score(0),
+				skirmish.team_score(1), skirmish.team_name(1), limit, " points" if skirmish.mode == "dom" else ""]
 	var rows: Array = skirmish.scoreboard()
 	var lead: Dictionary = rows[0] if not rows.is_empty() else {}
 	var lead_text := "Leader: %s %d" % [lead.name, lead.kills] if not lead.is_empty() else ""
@@ -920,6 +1002,23 @@ func _process(delta: float) -> void:
 		_last_stats = stats
 		_stats.text = stats
 
+	# The countdown before the match, then FIGHT for a moment (Phase 13).
+	var cd: float = float(skirmish.countdown_left) if skirmish != null and "countdown_left" in skirmish else 0.0
+	_fight_time = maxf(_fight_time - delta, 0.0)
+	if cd > 0.0:
+		_countdown_sub.text = "GET READY"
+		_countdown_label.text = str(ceili(cd))
+	elif _fight_time > 0.0:
+		_countdown_sub.text = ""
+		_countdown_label.text = "FIGHT"
+		_countdown_label.modulate.a = clampf(_fight_time / 0.4, 0.0, 1.0)
+	else:
+		_countdown_sub.text = ""
+		_countdown_label.text = ""
+		_countdown_label.modulate.a = 1.0
+	if _banner_time > 0.0:
+		_banner_time = maxf(_banner_time - delta, 0.0)
+		_banner.modulate.a = clampf(_banner_time / 0.5, 0.0, 1.0)
 	var dead: bool = not player.alive
 	_death_box.visible = dead
 	if dead and skirmish != null:

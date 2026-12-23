@@ -459,6 +459,20 @@ show misses, add a 250 ms history of hitbox positions on the host and trace at
   once (the `match_id` is checked against its history), with the XP clamped to what one
   match can earn. See PHASE_7_MATCH_PROGRESSION.md.
 - No pause in LAN matches: Esc opens the menu, but the match keeps running.
+- **Built in Phase 13 (maps, countdown, Domination):**
+  - The host's map choice is validated against `map_catalog.gd`, and every client
+    builds the same map. `LanLobby.PROTOCOL` is 4.
+  - The countdown: `net_combat._countdown(seconds)` goes out reliably when a client is
+    ready and while the countdown runs. Clients hold fire meanwhile, and the host
+    refuses their fire (`combat off`) until it ends.
+  - Domination's zones are ticked only by the host's `skirmish.gd`:
+    - a change of owner goes out reliably (`_zones`);
+    - the capture progress goes out 4 times a second, unreliably (`_zones_live`);
+    - captures and neutralisations go out as numbered reliable events (`_zone_event`).
+  - Clients only display them; a client's forged zone message is refused by the RPC
+    mode.
+  - Team scores in Domination are points, sent in the existing `_scores` message.
+  - See PHASE_13_MAPS_AND_MODES.md.
 
 ---
 

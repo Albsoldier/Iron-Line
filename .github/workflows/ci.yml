@@ -203,6 +203,20 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_stability.log; then exit 1; fi
           grep -q "lan stability test passed" lan_stability.log
 
+      - name: Maps and modes test (every map's navigation and balance, Domination, the countdown)
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --path game --fixed-fps 60 --script res://tools/maps_modes_test.gd 2>&1 | tee maps_modes.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " maps_modes.log; then exit 1; fi
+          grep -q "maps and modes test passed" maps_modes.log
+
+      - name: LAN modes test (Domination and the new maps over LAN)
+        run: |
+          set -o pipefail
+          timeout 400 godot --headless --path game --script res://tools/lan_modes_test.gd 2>&1 | tee lan_modes.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_modes.log; then exit 1; fi
+          grep -q "lan modes test passed" lan_modes.log
+
       - name: Export web build
         run: |
           mkdir -p build/web

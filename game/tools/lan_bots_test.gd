@@ -31,6 +31,7 @@ var _damage_log: Array = []  # [victim id, attacker id, amount, killed]
 
 
 func _initialize() -> void:
+	load("res://scripts/lan_lobby.gd").countdown = 0  # (no "get ready" countdown: these tests fire at once)
 	Settings.file = "user://test_bots_host_settings.cfg"
 	Profile.file = "user://test_bots_host_profile.json"
 	for ext in ["", ".tmp", ".bak"]:

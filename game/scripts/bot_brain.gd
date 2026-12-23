@@ -39,6 +39,8 @@ var _cover_wait := 0.0
 var _lost_time := 0.0
 var _shots_at_burst := 0
 var _grenade_cooldown := 0.0
+## Domination (Phase 13): the objective point it is heading to or holding.
+var _objective = null
 
 
 func _init(owner_bot) -> void:
@@ -54,6 +56,7 @@ func reset() -> void:
 	_pause_left = 0.0
 	_state_time = 0.0
 	_cover_cooldown = 0.0
+	_objective = null
 	bot.trigger = false
 
 
@@ -173,6 +176,9 @@ func on_callout(pos: Vector3) -> void:
 
 
 func _investigate(pos: Vector3, uncertainty: float) -> void:
+	# Domination: a far noise doesn't pull it off its objective.
+	if _objective_needed() and bot.global_position.distance_to(pos) > 15.0:
+		return
 	var guess := pos + Vector3(bot.rng.randf_range(-uncertainty, uncertainty), 0, bot.rng.randf_range(-uncertainty, uncertainty))
 	last_known = guess
 	has_last_known = true
@@ -199,7 +205,25 @@ func on_damaged(from: Vector3, attacker) -> void:
 
 # --- States -----------------------------------------------------------------------
 
-func _patrol(_delta: float) -> void:
+func _patrol(delta: float) -> void:
+	# Domination: the match gives an objective (a capture zone) instead of a random walk.
+	var obj = bot.skirmish.objective_point(bot) if bot.skirmish != null and bot.skirmish.has_method("objective_point") else null
+	if obj != null:
+		var far: bool = bot.global_position.distance_to(obj) > 1.5
+		if _objective == null or (obj as Vector3).distance_to(_objective) > 0.5 or (far and not bot.is_moving_to_target()):
+			_objective = obj
+			bot.go_to(obj, RUN)
+		if far:
+			_look_where_walking()
+		else:
+			# Holding the zone: look around for whoever comes.
+			_look_timer -= delta
+			if _look_timer <= 0.0:
+				_look_timer = bot.rng.randf_range(0.8, 1.6)
+				var yaw: float = bot.aim_yaw + bot.rng.randf_range(-2.4, 2.4)
+				bot.aim_target = bot.eye_position() + Basis.from_euler(Vector3(0, yaw, 0)) * Vector3.FORWARD * 10.0
+		return
+	_objective = null
 	if bot.arrived() or _state_time > 25.0:
 		_state_time = 0.0
 		bot.go_to(_random_point(), WALK)
@@ -251,7 +275,14 @@ func _engage(delta: float) -> void:
 
 	# Movement while fighting: short-range guns close in first.
 	var preferred := 12.0 if bot.weapon_id == "shotgun" else (20.0 if bot.weapon_id == "smg" else 999.0)
-	if dist > preferred:
+	if dist > OBJECTIVE_FIGHT_RANGE and _objective_needed():
+		# Domination: a far enemy doesn't stop it going for its zone (it shoots on the way).
+		bot.crouching = false
+		_strafe_timer -= delta
+		if _strafe_timer <= 0.0:
+			_strafe_timer = 0.6
+			bot.go_to(_objective, RUN * 0.75)
+	elif dist > preferred:
 		bot.crouching = false
 		_strafe_timer -= delta
 		if _strafe_timer <= 0.0:
@@ -337,7 +368,7 @@ func _in_cover(delta: float) -> void:
 
 func _start_chase() -> void:
 	bot.trigger = false
-	if not has_last_known:
+	if not has_last_known or _objective_needed():  # (domination: back to the objective)
 		_set_state(State.PATROL)
 		return
 	_set_state(State.CHASE)
@@ -418,3 +449,19 @@ func _check_stuck(delta: float) -> void:
 				bot.go_to(_random_point(), bot.move_speed)
 	else:
 		_stuck_time = 0.0
+
+
+## Domination: closer enemies than this are fought where the bot stands (cover,
+## strafing); farther ones are shot at on the way to the zone.
+const OBJECTIVE_FIGHT_RANGE := 22.0
+
+
+## Domination: it has an objective point and isn't there yet (more than 3 m away).
+func _objective_needed() -> bool:
+	if _objective == null or bot.skirmish == null or not bot.skirmish.has_method("objective_point"):
+		return false
+	var obj = bot.skirmish.objective_point(bot)
+	if obj == null:
+		return false
+	_objective = obj
+	return bot.global_position.distance_to(obj) > 3.0

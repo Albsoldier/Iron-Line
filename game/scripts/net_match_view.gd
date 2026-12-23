@@ -9,6 +9,8 @@ const MatchSettings := preload("res://scripts/match_settings.gd")
 ## Same signals as skirmish.gd, for the HUD.
 signal kill(killer: Node, victim: Node, headshot: bool)
 signal match_over(result: Dictionary)
+signal zone_event(id: String, kind: String, team: int)
+signal match_started
 
 const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 const PLAYER_RESPAWN := 3.0
@@ -30,6 +32,10 @@ var rows: Array = []
 var team_scores := {}
 var player_respawn_left := 0.0
 var last_killer_name := ""
+## Phase 13: the countdown the host runs, and domination's zones as the host sends
+## them: [{id, pos, radius, owner, value, contested}] (positions from the map).
+var countdown_left := 0.0
+var zones: Array = []
 
 
 func setup(match_settings: Dictionary, id: int, the_match_id := "") -> void:
@@ -43,13 +49,16 @@ func setup(match_settings: Dictionary, id: int, the_match_id := "") -> void:
 
 
 func _process(delta: float) -> void:
+	if countdown_left > 0.0:
+		countdown_left = maxf(countdown_left - delta, 0.0)  # the host's own count follows
+		return
 	if not over and time_left > 0.0:
 		time_left = maxf(time_left - delta, 0.0)  # the host corrects it with each update
 	player_respawn_left = maxf(player_respawn_left - delta, 0.0)
 
 
 func is_team_mode() -> bool:
-	return mode == "tdm"
+	return MatchSettings.is_team_mode(mode)
 
 
 func team_name(team: int) -> String:
@@ -87,6 +96,32 @@ func scoreboard() -> Array:
 			return a.kills > b.kills
 		return a.deaths < b.deaths)
 	return out
+
+
+## The map's zones (from the level, the same on every computer), before the host's
+## state arrives.
+func set_zones(level_zones: Dictionary, radius: float) -> void:
+	zones.clear()
+	var ids := level_zones.keys()
+	ids.sort()
+	for id in ids:
+		zones.append({"id": String(id), "pos": level_zones[id], "radius": radius, "owner": -1, "value": 0.0, "contested": false})
+
+
+func apply_zones(state: Array) -> void:
+	for i in mini(state.size(), zones.size()):
+		var z = state[i]
+		if z is Array and z.size() == 3:
+			zones[i].owner = clampi(int(z[0]), -1, 1)
+			zones[i].value = clampf(float(z[1]), -1.0, 1.0)
+			zones[i].contested = bool(z[2])
+
+
+func set_countdown(seconds: float) -> void:
+	var was := countdown_left
+	countdown_left = maxf(seconds, 0.0)
+	if was > 0.0 and countdown_left <= 0.0:
+		match_started.emit()
 
 
 ## The host's scores, team totals and remaining time.

@@ -39,6 +39,7 @@ var _lines: Array = []
 
 
 func _initialize() -> void:
+	load("res://scripts/lan_lobby.gd").countdown = 0  # (no "get ready" countdown: these tests fire at once)
 	Settings.file = "user://test_netbench_host_settings.cfg"
 	Profile.file = "user://test_netbench_host_profile.json"
 	_run.call_deferred()
