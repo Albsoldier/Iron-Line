@@ -44,7 +44,7 @@ PCs.**
 costs 0.9 to 1.8 ms of the 16.7 ms a 60 FPS frame allows. Bots think every 0.12 s,
 spread over frames. Nothing there needed changing.
 
-**Bugs:** 10 found and fixed: 9 in the game, its build and its tools; 1 in a test. The most visible:
+**Bugs:** 11 found and fixed: 9 in the game, its build and its tools; 2 in tests. The most visible:
 - the in-game benchmark overwrote the player's saved graphics settings;
 - finished matches stayed loaded behind the menu;
 - two maps loaded some textures in the middle of a match.
@@ -80,6 +80,7 @@ real PCs (checklist section 7) will tell.
 | 8 | The launcher's test expected `IronLine.exe` to be 0.1.0, so any version bump would fail CI. | Preparing 0.2.0. | The test reads the game's version (from `game/project.godot`, through its runner), and offers a newer one as the update. |
 | 9 | `audio_test.gd`'s "finished sounds are freed" check counted a sound that had finished during the check's frame: it's already queued for freeing but stays in the tree, stopped, until the frame ends. The arena's bots keep firing, so now and then one landed in the snapshot (it failed once under load in Phase 13, and once here). | The final test round. | The check ignores sounds already queued for freeing. 3 of 3 passes after. |
 | 10 | Builds differed by machine. The Windows nature models' textures (Phase 9) were extracted from their GLB files by an editor import and git-ignored. A fresh headless checkout, as in CI or on another PC, never extracts them: it embedded them in the models, uncompressed, instead of using the (now compressed) files. A release built in CI would have used more memory than one built here. | Checking that the compression settings survive a fresh checkout (simulated: no import cache, no extracted files). | The extracted textures (69 MB, Windows and browser sets) and their import settings are committed, as Phase 13's props are; `.gitignore` no longer excludes them. `release_test.gd` checks that the models use the files, and fails on a checkout without them (tried). |
+| 11 | `lan_combat_test.gd` failed now and then (once here in 4 runs, and in this phase's PR CI; also once in Phase 13). Each duel placed its first player where the previous duel's player could still be standing. The two overlapped, physics pushed them apart at random, and the bystander's body could block the shots: A failed to kill B, or a stray kill happened (in the CI run, the grenade wasn't thrown). | PR CI, then reproduced locally. | Before each duel, everyone else is moved well clear. 6 of 6 passes after. |
 
 **Observed, not reproduced:**
 - **Fresh-install errors:** one fresh-install run of the exported game printed two

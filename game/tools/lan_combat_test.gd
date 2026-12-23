@@ -80,6 +80,16 @@ func _sk():
 func _duel(a_who: String, b_who: String, distance := 10.0) -> void:
 	var a = _soldier(a_who) if a_who != "Host" else main.player
 	var b = _soldier(b_who) if b_who != "Host" else main.player
+	# Everyone else stands well clear first, facing away. Otherwise the last duel's
+	# player can still stand where this one puts A: the two overlap, physics pushes them
+	# apart at random, and its body can block A's shots (an intermittent failure: A
+	# "can't" kill B, or a stray kill).
+	var aside := 0
+	for s in main.net_match.soldiers.values():
+		if s == a or s == b or not is_instance_valid(s):
+			continue
+		main.authority.respawn(s, Transform3D(Basis.from_euler(Vector3(0, PI * 0.5, 0)), Vector3(14 + 3 * aside, 0, -14)))
+		aside += 1
 	main.authority.respawn(a, Transform3D(Basis.from_euler(Vector3(0, 0, 0)), Vector3(-3, 0, 22)))
 	main.authority.respawn(b, Transform3D(Basis.from_euler(Vector3(0, PI, 0)), Vector3(-3, 0, 22 - distance)))
 	await _wait(main.LAN_SPAWN_PROTECTION + 0.5)
