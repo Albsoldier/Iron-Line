@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_jfhxk"]
+
+[resource]
+script = ExtResource("1_jfhxk")
+id = "carbine_stock"
+display_name = "Carbine Stock"
+description = "The AR-7's adjustable stock."
+category = "stock"
+compatible_weapons = PackedStringArray("rifle")
+design = "carbine_stock"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_ur3t5"]
+
+[resource]
+script = ExtResource("1_ur3t5")
+id = "brake"
+display_name = "Muzzle Brake"
+description = "A ported muzzle brake. The SR-9's standard."
+category = "muzzle"
+compatible_weapons = PackedStringArray("sniper", "rifle")
+design = "brake"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

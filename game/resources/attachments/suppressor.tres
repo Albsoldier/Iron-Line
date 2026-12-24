@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_qjoko"]
+
+[resource]
+script = ExtResource("1_qjoko")
+id = "suppressor"
+display_name = "Suppressor"
+description = "A long suppressor can (visual only: it shrinks the muzzle flash; sound and stats are unchanged)."
+category = "muzzle"
+compatible_weapons = PackedStringArray("rifle", "smg", "sniper", "pistol")
+design = "suppressor"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

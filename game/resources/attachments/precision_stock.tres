@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_534ac"]
+
+[resource]
+script = ExtResource("1_534ac")
+id = "precision_stock"
+display_name = "Precision Stock"
+description = "A solid stock with an adjustable cheek piece."
+category = "stock"
+compatible_weapons = PackedStringArray("rifle", "sniper")
+design = "precision_stock"
+mount = ""
+weapon_offsets = {
+"sniper": Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.012, -0.05)
+}
+unlock_requirement = {}
+placeholder = false

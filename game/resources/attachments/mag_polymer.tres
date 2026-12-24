@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_6gb2n"]
+
+[resource]
+script = ExtResource("1_6gb2n")
+id = "mag_polymer"
+display_name = "Polymer Magazine"
+description = "A flat dark earth polymer magazine (visual only)."
+category = "magazine"
+compatible_weapons = PackedStringArray("rifle", "smg")
+design = "mag_polymer"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

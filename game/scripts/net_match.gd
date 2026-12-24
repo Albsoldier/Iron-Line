@@ -196,6 +196,7 @@ func host_spawn_remotes(config: Dictionary, level: Node) -> Array:
 		s.player_name = String(p.name)
 		s.team = int(p.team)
 		s.loadout = WeaponData.loadout(String(p.get("primary", "rifle")))
+		s.attachments.load_configs(p.get("attachments", {}))  # (cleaned again: Phase 16)
 		s.position = level.spawn_point
 		level.add_child(s)
 		s.weapon.scripted = true
@@ -232,7 +233,8 @@ func _spawn_entry(id: int) -> Dictionary:
 	var bot := is_bot(s)
 	var player_name: String = s.bot_name if bot else (s.player_name if id != 1 else String(network.lobby.lobby.get("host_name", "Host")))
 	return {"id": id, "name": player_name, "team": int(s.team), "xform": s.global_transform,
-			"weapon_id": s.arsenal.weapon_id(), "bot": bot, "alive": bool(s.alive)}
+			"weapon_id": s.arsenal.weapon_id(), "bot": bot, "alive": bool(s.alive),
+			"attachments": s.attachments.for_weapons(s.arsenal.weapon_ids())}
 
 
 ## A player left: their soldier goes, everywhere.
@@ -561,7 +563,8 @@ func _spawn_one(e: Dictionary) -> void:
 		duplicate_spawns_ignored += 1
 		return
 	var puppet := NetPuppet.new()
-	puppet.setup(id, String(e.get("name", "?")), int(e.get("team", 0)), xform, String(e.get("weapon_id", "rifle")))
+	puppet.setup(id, String(e.get("name", "?")), int(e.get("team", 0)), xform, String(e.get("weapon_id", "rifle")),
+			e.get("attachments", {}))
 	puppet.is_bot = bool(e.get("bot", false)) and id < 0
 	main.level.add_child(puppet)
 	puppets[id] = puppet

@@ -30,6 +30,8 @@ var _forge_fire_until := 0
 var _count_ai := false
 ## Results helpers (lan_results_test.gd).
 var _stay := false  # leaving on purpose to join again: don't finish
+## Attachments helpers (lan_attachments_test.gd): what this player's profile wears.
+var _attachments = null
 
 
 func _initialize() -> void:
@@ -42,6 +44,8 @@ func _initialize() -> void:
 			NetMatch.test_ready_delay = float(arg.get_slice("=", 1))  # a slow-loading computer
 		elif arg.begins_with("--max-seconds="):
 			_max_seconds = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--attachments="):
+			_attachments = JSON.parse_string(arg.substr(arg.find("=") + 1))  # (lan_attachments_test.gd)
 	Settings.file = "user://test_sync_%s_settings.cfg" % _name
 	Profile.file = "user://test_sync_%s_profile.json" % _name
 	for path in [Settings.file, Profile.file]:
@@ -60,6 +64,8 @@ func _run() -> void:
 	for i in 10:
 		await process_frame
 	main.profile.name = _name
+	if _attachments != null:
+		main.profile.attachments = _attachments  # (as a profile would hold it, unchecked)
 	main.open_lan()
 	main.network.session_ended.connect(func(reason: String) -> void:
 		if not _stay:
@@ -256,6 +262,15 @@ func _act(action: String, args: Array) -> void:
 	ctl.report.rpc_id(1, "state", _report())
 
 
+## What a third-person body's shown gun is and wears (Phase 16).
+func _gun_info(body) -> Dictionary:
+	var gun = body._gun
+	if gun == null or not is_instance_valid(gun):
+		return {}
+	return {"weapon": String(gun.get_meta("weapon_id", "")), "key": String(gun.get_meta("attachment_key", "")),
+			"tip": body._gun_tip.position if body._gun_tip != null else Vector3.ZERO}
+
+
 func _report() -> Dictionary:
 	var p = _player()
 	var nm = main.net_match
@@ -287,6 +302,7 @@ func _report() -> Dictionary:
 	out.spawned = nm.spawned
 	out.pos = p.global_position
 	out.yaw = p.rotation.y
+	out.attachments = p.attachments.to_dict()
 	out.team = p.team
 	out.slot = p.arsenal.current
 	out.stats = nm.stats()
@@ -299,7 +315,8 @@ func _report() -> Dictionary:
 		var st: Dictionary = pp.shown
 		puppets[id] = {"bot": pp.is_bot, "alive": pp.alive, "name": pp.player_name, "team": pp.team, "pos": pp.global_position, "yaw": pp.rotation.y,
 				"pitch": st.get("pitch", 0.0), "crouch": st.get("crouch", 0.0), "weapon": st.get("weapon_id", ""),
-				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size()}
+				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size(),
+				"attachments": pp.attachments.to_dict(), "gun": _gun_info(pp.body)}
 	out.puppets = puppets
 	# This computer runs no bots: no bot.gd (with a brain) anywhere in its tree. (A
 	# whole-tree search, so only when asked: it costs a frame.)

@@ -283,6 +283,12 @@ game tells you when that happens.
 | `game/tools/weapon_shots.gd`, `weapon_bench.gd` | weapon screenshots (studio, first person, firing, third person); first-person weapon benchmark |
 | `tools/weapons/fetch_textures.py` | fetches and packs the weapons' detail texture (Poly Haven, CC0) |
 | `docs/PHASE_15_WEAPON_GRAPHICS.md` | Phase 15: weapon audit, new models, materials, attachment and sight architecture, measurements |
+| `game/resources/attachments/` | weapon attachment definitions (Phase 16): one `.tres` per attachment, listed in `library.tres` |
+| `game/scripts/weapons/attachment_*.gd` | attachments: definition (`attachment_def.gd`), library, catalogue and checks, the per-soldier manager, their shapes (`attachment_designs.gd`) |
+| `game/scripts/dev/attachment_panel.gd` | the development-only attachment test panel (F8 on the training ground; debug builds or `-- --iron-line-dev`) |
+| `game/tools/attachments_test.gd`, `lan_attachments_test.gd` | attachments: library, manager, visuals, saves, cleanup, panel; over LAN with two client processes (CI) |
+| `game/tools/attachment_shots.gd` | screenshots of every attachment on every weapon, through the sights, in third person |
+| `docs/PHASE_16_WEAPON_ATTACHMENTS.md` | Phase 16: attachment architecture, library, adding attachments, LAN sync, saves, measurements |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

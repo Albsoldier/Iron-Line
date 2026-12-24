@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_ny47d"]
+
+[resource]
+script = ExtResource("1_ny47d")
+id = "mag_smg"
+display_name = "SMG Magazine"
+description = "The K5's straight magazine."
+category = "magazine"
+compatible_weapons = PackedStringArray("smg")
+design = "mag_smg"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

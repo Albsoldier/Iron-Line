@@ -18,6 +18,7 @@ const WeaponScript := preload("res://scripts/weapon.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const AttachmentManager := preload("res://scripts/weapons/attachment_manager.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 const Effects := preload("res://scripts/effects.gd")
 const Stairs := preload("res://scripts/stairs.gd")
@@ -54,6 +55,9 @@ var since_damage := 99.0
 var regen_carry := 0.0
 ## Weapons and ammunition, run by the authority.
 var arsenal: Arsenal = Arsenal.new()
+## What each weapon wears (Phase 16, visual only): the profile's choices for this
+## computer's player, the lobby's for LAN players (validated by the host).
+var attachments := AttachmentManager.new()
 ## Shot spread is rolled by the authority with this soldier's generator.
 var rng := RandomNumberGenerator.new()
 ## The player this computer controls: its camera is the one in use. Other players
@@ -149,7 +153,7 @@ func _ready() -> void:
 	weapon.visible = local
 	if not local:
 		body = BotModel.new()
-		body.build(team, arsenal.weapon_id())
+		body.build(team, arsenal.weapon_id(), attachments)
 		add_child(body)
 	spawn_transform = global_transform
 	var authority := GameAuthority.find(self)

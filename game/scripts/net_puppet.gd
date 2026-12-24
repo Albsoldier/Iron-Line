@@ -5,6 +5,7 @@
 ## snapshots around that time, so movement stays smooth through a lost or late packet.
 extends CharacterBody3D
 
+const AttachmentManager := preload("res://scripts/weapons/attachment_manager.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 const Effects := preload("res://scripts/effects.gd")
 const Sfx := preload("res://scripts/sfx.gd")
@@ -22,6 +23,8 @@ var player_name := ""
 ## A bot run by the host (match-scoped negative id): marked as such, never run here.
 var is_bot := false
 var team := 0
+## What its weapons wear (Phase 16), from the host.
+var attachments := AttachmentManager.new()
 var body: BotModel
 
 ## {t (host time), pos, vel, yaw, pitch, crouch, on_floor, aiming, sprinting, alive,
@@ -49,7 +52,10 @@ var _label: Label3D
 
 
 ## Call before adding it to the tree.
-func setup(id: int, display_name: String, team_id: int, xform: Transform3D, weapon_id: String) -> void:
+## `attachment_configs`: what the soldier's weapons wear ({weapon id: config}), as
+## the host sent it; checked again here, so anything unknown shows the default.
+func setup(id: int, display_name: String, team_id: int, xform: Transform3D, weapon_id: String, attachment_configs = {}) -> void:
+	attachments.load_configs(attachment_configs)
 	peer_id = id
 	player_name = display_name
 	team = team_id
@@ -70,7 +76,7 @@ func _ready() -> void:
 	add_child(col)
 	_col = col
 	body = BotModel.new()
-	body.build(team, _weapon_at_start)
+	body.build(team, _weapon_at_start, attachments)
 	add_child(body)
 	var label := Label3D.new()
 	label.text = ("%s  [bot]" % player_name) if is_bot else player_name

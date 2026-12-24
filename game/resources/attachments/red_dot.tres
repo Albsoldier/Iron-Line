@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_4u8uw"]
+
+[resource]
+script = ExtResource("1_4u8uw")
+id = "red_dot"
+display_name = "Tube Red Dot"
+description = "A tube red-dot sight on a riser. The AR-7's standard optic."
+category = "optic"
+compatible_weapons = PackedStringArray("rifle", "smg", "shotgun")
+design = "red_dot"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

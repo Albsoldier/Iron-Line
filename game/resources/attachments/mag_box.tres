@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_2riry"]
+
+[resource]
+script = ExtResource("1_2riry")
+id = "mag_box"
+display_name = "Box Magazine"
+description = "The SR-9's detachable box magazine."
+category = "magazine"
+compatible_weapons = PackedStringArray("sniper")
+design = "mag_box"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

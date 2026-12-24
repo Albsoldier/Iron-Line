@@ -13,6 +13,7 @@ extends Node
 
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 
 ## The lobby changed: players, settings, or lobby/in-match.
@@ -26,8 +27,8 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 4  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
-		# 4: maps, domination and the countdown (Phase 13)
+const PROTOCOL := 5  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -57,6 +58,11 @@ var leave_reason := ""
 var last_match_config := {}
 ## Host: requests from clients that only the host may make (tests count them).
 var refused_requests := 0
+## Attachment entries the host dropped from players' hellos (unknown or incompatible).
+var rejected_attachments := 0
+## What this computer's weapons wear ({weapon id: config}), sent in the hello; the menu
+## sets it from the profile before hosting or joining (Phase 16).
+var my_attachments := {}
 
 var _my_name := ""
 var _my_primary := "rifle"
@@ -248,7 +254,8 @@ func open_as_host(player_name: String, start_settings: Dictionary, primary := "r
 	refused_requests = 0
 	lobby = {"host_name": _my_name, "state": "lobby", "settings": v.settings if v.ok else default_settings(),
 			"max_players": network.max_players, "version": game_version(),
-			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true, "primary": _my_primary}]}
+			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true, "primary": _my_primary,
+					"attachments": AttachmentCatalog.clean_all(my_attachments).configs}]}
 	joined = true
 	changed.emit()
 
@@ -436,7 +443,7 @@ func prepare_as_client(player_name: String, primary := "rifle") -> void:
 
 func send_hello() -> void:
 	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name,
-			"primary": _my_primary})
+			"primary": _my_primary, "attachments": my_attachments})
 
 
 ## Asks the host to change settings: the host refuses (only it may), and says so.
@@ -486,8 +493,11 @@ func _hello(info) -> void:
 		player_name = "Player"
 	player_name = _unique_name(player_name)
 	_pending.erase(id)
+	# Attachments: only what exists and fits; the rest shows as the default (Phase 16).
+	var att := AttachmentCatalog.clean_all(info.get("attachments", {}))
+	rejected_attachments += int(att.rejected)
 	players().append({"id": id, "name": player_name, "team": 0, "host": false,
-			"primary": clean_primary(info.get("primary"))})
+			"primary": clean_primary(info.get("primary")), "attachments": att.configs})
 	_assign_teams()
 	_broadcast()
 	_say("%s joined." % player_name)

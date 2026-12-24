@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_jgmhn"]
+
+[resource]
+script = ExtResource("1_jgmhn")
+id = "folding_sight"
+display_name = "Folding Sight"
+description = "The RL-4's folding aperture sight."
+category = "optic"
+compatible_weapons = PackedStringArray("launcher")
+design = "folding_sight"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

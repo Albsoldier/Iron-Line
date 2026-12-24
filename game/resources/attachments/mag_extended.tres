@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_5bywj"]
+
+[resource]
+script = ExtResource("1_5bywj")
+id = "mag_extended"
+display_name = "Extended Magazine"
+description = "A longer magazine (visual only: capacity is unchanged)."
+category = "magazine"
+compatible_weapons = PackedStringArray("rifle", "smg")
+design = "mag_extended"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

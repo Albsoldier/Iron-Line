@@ -8,6 +8,7 @@
 ##              abandoned},
 ##    "progress": {"best_rank"},
 ##    "cosmetics": {"camo"},
+##    "attachments": {weapon id: {category: attachment id}}   (optional, Phase 16),
 ##    "recent": [the last 20 matches: {match_id, at, map, mode, difficulty, duration,
 ##               result, kills, deaths, headshots, xp, lan}]}
 ## Version 2 (Phase 1): no "progress", shorter history entries, and XP on the old scale
@@ -24,7 +25,10 @@ const Progression := preload("res://scripts/progression.gd")
 const VERSION := 3
 const DAILY_BACKUPS := 7
 const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned"]
-const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "recent"]
+const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "attachments", "recent"]
+## Limits on the optional "attachments" key (Phase 16).
+const ATTACHMENT_WEAPONS_MAX := 16
+const ATTACHMENT_ENTRIES_MAX := 8
 
 
 ## Loads the profile at `path`: the file, else an interrupted write, else the last
@@ -126,6 +130,7 @@ static func to_file_dict(p) -> Dictionary:
 		"stats": stats,
 		"progress": {"best_rank": p.best_rank},
 		"cosmetics": {"camo": p.camo},
+		"attachments": p.attachments,
 		"recent": p.recent,
 	}
 	for k in p.extra:
@@ -169,12 +174,37 @@ static func _from_file(p, d: Dictionary) -> void:
 	var cosmetics = d.get("cosmetics", {})
 	if cosmetics is Dictionary and cosmetics.get("camo") is String:
 		p.camo = cosmetics.camo
+	p.attachments = _attachments(d.get("attachments", {}))
 	var recent = d.get("recent", [])
 	p.recent = recent if recent is Array else []
 	for k in d:
 		if k not in KNOWN_KEYS:
 			p.extra[k] = d[k]
 	p.validate()
+
+
+## The "attachments" key, structurally checked: {String: {String: String}}, within the
+## limits; anything else is dropped. Ids aren't checked here (a newer version's ids are
+## kept); attachment_catalog.gd checks them before use.
+static func _attachments(a) -> Dictionary:
+	var out := {}
+	if not a is Dictionary:
+		return out
+	for w in a:
+		if out.size() >= ATTACHMENT_WEAPONS_MAX:
+			break
+		var c = a[w]
+		if not (w is String and c is Dictionary) or String(w).length() > 32:
+			continue
+		var clean := {}
+		for k in c:
+			if clean.size() >= ATTACHMENT_ENTRIES_MAX:
+				break
+			if k is String and c[k] is String and String(k).length() <= 32 and String(c[k]).length() <= 32:
+				clean[k] = c[k]
+		if not clean.is_empty():
+			out[w] = clean
+	return out
 
 
 static func _new_identity(p) -> void:

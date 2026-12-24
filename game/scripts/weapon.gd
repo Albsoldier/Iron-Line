@@ -78,6 +78,7 @@ var _bob_amount := 0.0
 
 
 func _ready() -> void:
+	player.attachments.changed.connect(_on_attachments_changed)
 	_rng.randomize()
 	_flash = WeaponFx.make_flash()
 	_flash_light = OmniLight3D.new()
@@ -291,6 +292,7 @@ func _fire() -> void:
 	_kick_roll = _rng.randf_range(-1.0, 1.0)
 	_flash_left = 0.04
 	WeaponFx.shape_flash(_flash, id, _rng)
+	_flash.scale = Vector3.ONE * float(_models[current].get_meta("flash_scale", 1.0))  # (a suppressor: small)
 	_shot_fx(id)
 	Sfx.play(self, String(s.sound), -2.0, 0.06)
 	fired.emit()
@@ -301,7 +303,7 @@ func _fire() -> void:
 func _shot_fx(id: String) -> void:
 	var st := WeaponFx.style(id)
 	var fx := WeaponFx.settings()
-	_flash_energy = float(st[2]) if bool(fx[2]) else 0.0
+	_flash_energy = (float(st[2]) if bool(fx[2]) else 0.0) * float(_models[current].get_meta("flash_scale", 1.0))
 	var model := _models[current]
 	var muzzle_xf := model.global_transform * Transform3D(Basis.IDENTITY, model.get_meta("muzzle"))
 	WeaponFx.smoke(player.get_parent(), muzzle_xf.origin, -model.global_basis.z.normalized())
@@ -319,6 +321,18 @@ func _eject_casing(id: String) -> void:
 
 
 # --- First-person model --------------------------------------------------------
+
+## A weapon's attachments changed (Phase 16): its model wears the new ones, and the
+## flash moves to the new muzzle. Visual only.
+func _on_attachments_changed(weapon_id: String) -> void:
+	for i in _models.size():
+		if _model_ids[i] != weapon_id:
+			continue
+		player.attachments.apply_to(_models[i])
+		if i == current and _flash.get_parent() == _models[i]:
+			var muzzle: Vector3 = _models[i].get_meta("muzzle")
+			_flash.position = muzzle
+			_flash_light.position = muzzle
 
 ## Builds or removes models so there is one per carried weapon, in slot order.
 func _sync_models() -> void:
@@ -339,6 +353,7 @@ func _sync_models() -> void:
 			model = WeaponModels.build(String(id), true, camo)
 			model.visible = false
 			add_child(model)
+			player.attachments.apply_to(model)  # (Phase 16) what this weapon wears
 		keep.append(model)
 		keep_ids.append(String(id))
 	for old in _models:
