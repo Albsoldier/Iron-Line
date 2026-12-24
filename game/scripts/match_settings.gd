@@ -10,6 +10,7 @@
 ##   score_limit   kills that win (a team's in TDM, a soldier's in FFA)
 ##   time_limit    seconds; 0 means no limit
 ##   primary       the player's main weapon (weapon_data.gd PRIMARIES)
+##   sidearm       the player's second weapon (weapon_data.gd SIDEARMS; Phase 18)
 ##   player_plays  false: bots only, the player watches (used by the CI match test)
 ##   countdown     seconds of "get ready" before the match starts (hold fire, no
 ##                 clock, no capturing); 0 for none. The menus and the lobby set it.
@@ -43,6 +44,7 @@ static func defaults() -> Dictionary:
 		"score_limit": 30,
 		"time_limit": 600,
 		"primary": "rifle",
+		"sidearm": "pistol",
 		"player_plays": true,
 		"map": "compound",
 		"countdown": 0,
@@ -64,6 +66,8 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	out.countdown = clampi(out.countdown, 0, 15)
 	if out.primary not in WeaponData.PRIMARIES:
 		out.primary = "rifle"
+	if out.sidearm not in WeaponData.SIDEARMS:
+		out.sidearm = "pistol"
 	if out.difficulty not in BotSkill.LEVELS:
 		out.difficulty = BotSkill.DEFAULT
 	out.allies = clampi(out.allies, 0, MAX_BOTS - 1)

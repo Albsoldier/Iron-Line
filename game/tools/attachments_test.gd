@@ -31,7 +31,10 @@ const AttachmentPanel := preload("res://scripts/dev/attachment_panel.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 const NetPuppet := preload("res://scripts/net_puppet.gd")
 
-const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
+## Every weapon with a model (Phase 18: the expanded arsenal too).
+const IDS := WeaponDesigns.IDS
+## The six weapons the Phase 16 starting set was made for.
+const ORIGINAL := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
 
 var _failed := false
 var _count := 0
@@ -98,7 +101,7 @@ func _library() -> void:
 	var counts := {}
 	for id in ids:
 		var d: AttachmentDef = AttachmentCatalog.get_def(id)
-		var is_default := IDS.any(func(w: String) -> bool: return AttachmentCatalog.default_id(w, d.category) == id)
+		var is_default := ORIGINAL.any(func(w: String) -> bool: return AttachmentCatalog.default_id(w, d.category) == id)
 		var cat := d.category
 		counts[cat] = int(counts.get(cat, 0)) + (1 if not is_default or cat == "optic" else 0)
 	_check(int(counts.get("optic", 0)) >= 3 and int(counts.get("underbarrel", 0)) >= 2 and int(counts.get("muzzle", 0)) >= 2

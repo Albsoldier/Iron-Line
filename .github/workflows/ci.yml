@@ -238,6 +238,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " ads.log; then exit 1; fi
           grep -q "ads test passed" ads.log
 
+      - name: Arsenal test (18 weapons, models, attachments, sights, selection screen, bots, saves)
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --path game --fixed-fps 60 --script res://tools/arsenal_test.gd 2>&1 | tee arsenal.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " arsenal.log; then exit 1; fi
+          grep -q "arsenal test passed" arsenal.log
+
       - name: LAN attachments test (host validation, sync to clients, late loading, switching)
         run: |
           set -o pipefail

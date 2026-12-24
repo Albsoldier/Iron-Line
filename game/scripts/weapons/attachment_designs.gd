@@ -30,6 +30,8 @@ static func info(id: String, weapon_id: String) -> Dictionary:
 			return {"sight": Vector3(0, 0.04, 0), "eye_relief": 0.36, "sight_type": "scope"}
 		"folding_sight":
 			return {"sight": Vector3(0, 0.025, 0), "eye_relief": 0.3, "sight_type": "launcher"}
+		"scope_3x":
+			return {"sight": Vector3(0, 0.038, 0), "eye_relief": 0.3, "sight_type": "scope"}
 		"iron_sights":
 			# The rear aperture's centre; the front post lines up with it (Phase 17).
 			return {"sight": Vector3(0, 0.0205, _iron_rear(weapon_id)), "eye_relief": 0.2, "sight_type": "iron"}
@@ -49,7 +51,7 @@ static func info(id: String, weapon_id: String) -> Dictionary:
 
 
 static func _suppressor_length(weapon_id: String) -> float:
-	return 0.11 if weapon_id == "pistol" else 0.16
+	return 0.11 if weapon_id in SMALL_BORE else 0.16
 
 
 static func build(id: String, weapon_id: String, detail := 1) -> Dictionary:
@@ -68,6 +70,8 @@ static func build(id: String, weapon_id: String, detail := 1) -> Dictionary:
 			_scope_8x(k)
 		"folding_sight":
 			_folding_sight(k)
+		"scope_3x":
+			_scope_3x(k)
 		"iron_sights":
 			_iron_sights(k, weapon_id)
 		# Underbarrel.
@@ -87,7 +91,7 @@ static func build(id: String, weapon_id: String, detail := 1) -> Dictionary:
 		"compensator":
 			_compensator(k)
 		"suppressor":
-			_suppressor(k, _suppressor_length(weapon_id), 0.0145 if weapon_id == "pistol" else 0.017)
+			_suppressor(k, _suppressor_length(weapon_id), 0.0145 if weapon_id in SMALL_BORE else 0.017)
 		# Magazines.
 		"mag_30":
 			_mag_curved(k, "metal", 1.0)
@@ -206,10 +210,26 @@ static func _folding_sight(k: WeaponKit) -> void:
 	k.box("metal", Vector3(-0.004, 0.0, -0.086), Vector3(0.004, 0.017, -0.078), 0.0005)
 
 
+## A compact 3x combat scope (Phase 18): a short, squared body on an integrated mount,
+## an objective and an eyepiece, a small turret on top.
+static func _scope_3x(k: WeaponKit) -> void:
+	k.box("metal", Vector3(-0.012, 0.0, -0.035), Vector3(0.012, 0.012, 0.03), 0.0012)            # mount
+	k.box("metal", Vector3(-0.017, 0.012, -0.05), Vector3(0.017, 0.058, 0.04), 0.004)            # body
+	k.tube("metal", 0.0165, Vector2(0, 0.038), -0.075, -0.05, 0, 0.002, Transform3D.IDENTITY, 0.016)   # objective
+	k.tube("glass", 0.0145, Vector2(0, 0.038), -0.0755, -0.0745)
+	k.tube("metal", 0.0135, Vector2(0, 0.038), 0.04, 0.075, 0, 0.002, Transform3D.IDENTITY, 0.015)   # eyepiece
+	k.tube("glass", 0.0125, Vector2(0, 0.038), 0.0745, 0.0755)
+	k.box("metal", Vector3(-0.007, 0.058, -0.012), Vector3(0.007, 0.066, 0.006), 0.001)          # turret
+	k.box("rubber", Vector3(-0.0175, 0.02, 0.0), Vector3(0.0175, 0.05, 0.012), 0.002)            # armour band
+
+
 ## Flip-up iron sights on the top rail (Phase 17): a rear aperture near the back of the
 ## rail and a front post near its front, both standing up. Fits the AR-7 and the K5,
 ## whose standard optic otherwise covers the rail. Distances from the mount, along Z.
-const IRON_SPAN := {"rifle": [0.09, -0.355], "smg": [0.13, -0.16]}
+const IRON_SPAN := {"rifle": [0.09, -0.355], "smg": [0.13, -0.16],
+		"ar_bullpup": [0.15, -0.2], "lmg_bulwark": [0.11, -0.38], "dmr_warden": [0.11, -0.42]}
+## Handguns take the short, slim suppressor.
+const SMALL_BORE := ["pistol", "pistol_viper"]
 
 
 static func _iron_rear(weapon_id: String) -> float:

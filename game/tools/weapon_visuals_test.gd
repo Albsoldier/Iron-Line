@@ -24,7 +24,8 @@ const WeaponFx := preload("res://scripts/weapons/weapon_fx.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 
-const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
+## Every weapon with a model (Phase 18: the expanded arsenal too).
+const IDS := preload("res://scripts/weapons/weapon_designs.gd").IDS
 ## Triangle budgets: first person (detail 1) and third person (detail 0).
 const BUDGET := {1: 9000, 0: 2500}
 

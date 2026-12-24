@@ -195,7 +195,7 @@ func host_spawn_remotes(config: Dictionary, level: Node) -> Array:
 		s.scripted = true
 		s.player_name = String(p.name)
 		s.team = int(p.team)
-		s.loadout = WeaponData.loadout(String(p.get("primary", "rifle")))
+		s.loadout = WeaponData.loadout(String(p.get("primary", "rifle")), String(p.get("sidearm", "pistol")))
 		s.attachments.load_configs(p.get("attachments", {}))  # (cleaned again: Phase 16)
 		s.position = level.spawn_point
 		level.add_child(s)

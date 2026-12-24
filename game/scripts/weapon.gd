@@ -322,7 +322,7 @@ func _physics_process(delta: float) -> void:
 	if _cycle_sound_left > 0.0:
 		_cycle_sound_left -= delta
 		if _cycle_sound_left <= 0.0 and player.local:
-			Sfx.play(self, "bolt" if weapon_id() == "sniper" else "pump", -6.0)
+			Sfx.play(self, String(stats().get("cycle", "pump")), -6.0)
 			_eject_casing(weapon_id())
 	_since_shot += delta
 	_bloom = move_toward(_bloom, 0.0, float(s.spread_recover) * delta)
@@ -364,7 +364,7 @@ func _fire() -> void:
 		if best.killed:
 			kills += 1
 		hit.emit(best)
-	if id in ["shotgun", "sniper"]:
+	if s.has("cycle"):
 		_cycle_sound_left = 0.35  # pump or work the bolt
 	_bloom = minf(_bloom + float(s.spread_per_shot), float(s.spread_max))
 	if not player.local:
@@ -381,7 +381,7 @@ func _fire() -> void:
 	WeaponFx.shape_flash(_flash, id, _rng)
 	_flash.scale = Vector3.ONE * float(_models[current].get_meta("flash_scale", 1.0))  # (a suppressor: small)
 	_shot_fx(id)
-	Sfx.play(self, String(s.sound), -2.0, 0.06)
+	Sfx.play(self, String(s.sound), -2.0, 0.06, float(s.get("sound_pitch", 1.0)))
 	fired.emit()
 
 

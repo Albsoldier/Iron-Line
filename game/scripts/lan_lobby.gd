@@ -27,8 +27,9 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 5  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
-		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16)
+const PROTOCOL := 6  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16);
+		# 6: the expanded arsenal and a chosen sidearm (Phase 18)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -64,6 +65,9 @@ var rejected_attachments := 0
 ## sets it from the profile before hosting or joining (Phase 16).
 var my_attachments := {}
 
+## This computer's sidearm (Phase 18); the menu sets it before hosting or joining.
+var my_sidearm := "pistol"
+
 var _my_name := ""
 var _my_primary := "rifle"
 
@@ -72,6 +76,11 @@ var _my_primary := "rifle"
 ## (Unlocks are each computer's own progression: the menu only offers unlocked ones.)
 static func clean_primary(id) -> String:
 	return String(id) if id is String and String(id) in WeaponData.PRIMARIES else "rifle"
+
+
+## A sidearm a player may bring (Phase 18): one of the game's sidearms, else the P9.
+static func clean_sidearm(id) -> String:
+	return String(id) if id is String and String(id) in WeaponData.SIDEARMS else "pistol"
 var _pending := {}  # host: peer id -> seconds left to say hello
 
 
@@ -255,6 +264,7 @@ func open_as_host(player_name: String, start_settings: Dictionary, primary := "r
 	lobby = {"host_name": _my_name, "state": "lobby", "settings": v.settings if v.ok else default_settings(),
 			"max_players": network.max_players, "version": game_version(),
 			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true, "primary": _my_primary,
+					"sidearm": clean_sidearm(my_sidearm),
 					"attachments": AttachmentCatalog.clean_all(my_attachments).configs}]}
 	joined = true
 	changed.emit()
@@ -443,7 +453,7 @@ func prepare_as_client(player_name: String, primary := "rifle") -> void:
 
 func send_hello() -> void:
 	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name,
-			"primary": _my_primary, "attachments": my_attachments})
+			"primary": _my_primary, "sidearm": clean_sidearm(my_sidearm), "attachments": my_attachments})
 
 
 ## Asks the host to change settings: the host refuses (only it may), and says so.
@@ -497,7 +507,8 @@ func _hello(info) -> void:
 	var att := AttachmentCatalog.clean_all(info.get("attachments", {}))
 	rejected_attachments += int(att.rejected)
 	players().append({"id": id, "name": player_name, "team": 0, "host": false,
-			"primary": clean_primary(info.get("primary")), "attachments": att.configs})
+			"primary": clean_primary(info.get("primary")), "sidearm": clean_sidearm(info.get("sidearm")),
+			"attachments": att.configs})
 	_assign_teams()
 	_broadcast()
 	_say("%s joined." % player_name)

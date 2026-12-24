@@ -334,7 +334,7 @@ func present_shot(ends: Array) -> void:
 	if not ends.is_empty():
 		Effects.tracer(fx_parent, muzzle_pos, ends[0])
 	Effects.flash(fx_parent, muzzle_pos)
-	Sfx.play_3d(fx_parent, String(arsenal.stats().sound), muzzle_pos, -1.0)
+	Sfx.play_3d(fx_parent, String(arsenal.stats().sound), muzzle_pos, -1.0, 0.04, float(arsenal.stats().get("sound_pitch", 1.0)))
 
 
 ## LAN client: the host changed this computer's player's health (net_combat.gd).

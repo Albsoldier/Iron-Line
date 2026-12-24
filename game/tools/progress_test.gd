@@ -92,12 +92,16 @@ func _fresh_profile_and_gating() -> void:
 	_check(p.has_unlock("weapon", "rifle") and not p.has_unlock("weapon", "shotgun"), "the rifle is ready, the shotgun isn't")
 	main.back_to_menu()
 	await _frames(3)
-	var row: HBoxContainer = main.hud._option_rows.primary
+	# (Phase 18: the weapons are chosen in the weapon selection screen.)
+	main.hud.open_weapon_select()
+	await _frames(2)
+	var ws = main.hud.weapon_select
 	var locked := 0
-	for b in row.get_children():
-		if b is Button and b.disabled and String(b.text).contains("(Lv "):
+	for id in ws.weapon_buttons:
+		if String(ws.weapon_buttons[id].text).contains("(Lv "):
 			locked += 1
-	_check(locked == 3, "the menu shows 3 locked weapons with their level (%d)" % locked)
+	_check(locked == 3 and not ws.equip("shotgun"), "the weapon screen shows 3 locked weapons with their level, and won't equip them (%d)" % locked)
+	main.hud.show_menu_page("single")
 	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "primary": "sniper", "score_limit": 50, "time_limit": 600})
 	await _frames(5)
 	_check(main.player.weapon.weapon_ids()[0] == "rifle", "a locked weapon can't be taken into a match")

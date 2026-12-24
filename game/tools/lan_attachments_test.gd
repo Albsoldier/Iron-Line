@@ -28,6 +28,8 @@ const B_SENT := {
 	"pistol": "not a configuration",       # junk
 }
 const B_KEPT := {"rifle": {"magazine": "mag_extended"}}
+## Phase 18: B brings weapons from the expanded arsenal.
+const B_WEAPONS := "lmg_anvil,pistol_viper"
 
 var main
 var ctl
@@ -92,6 +94,7 @@ func _run() -> void:
 				"--attachments=" + JSON.stringify(A_CONFIG if who == "A" else B_SENT)]
 		if who == "B":
 			args.append("--load-delay=2.5")  # B is ready last: it gets everyone at once, late
+			args.append("--weapons=" + B_WEAPONS)  # (Phase 18) a new primary and sidearm
 		_pids[who] = OS.create_process(OS.get_executable_path(), args)
 	var lobby = main.network.lobby
 	if not _check(await _until(func() -> bool: return lobby.players().size() == 3, 60.0), "two client processes join: three players"):
@@ -143,8 +146,12 @@ func _run() -> void:
 			if not seen.has(id):
 				all_match = false
 				continue
-			if seen[id].attachments != host_view[id]:
+			# (Only the weapons a soldier carries travel: Phase 16. B carries no rifle since
+			# Phase 18, so its rifle configuration stays on the host.)
+			var carried: Dictionary = nm.soldiers[id].attachments.for_weapons(nm.soldiers[id].arsenal.weapon_ids())
+			if seen[id].attachments != carried:
 				all_match = false
+				print("  info %s sees soldier %d wearing %s; the host sends %s" % [who, id, str(seen[id].attachments), str(carried)])
 			var gun: Dictionary = seen[id].gun
 			var w := String(gun.get("weapon", ""))
 			if String(gun.get("key", "")) != AttachmentCatalog.key(host_view[id].get(w, {})):
@@ -181,6 +188,20 @@ func _run() -> void:
 	_check((pa.get("pos", Vector3.ZERO) as Vector3).distance_to(pos_before) > 0.5, "and moving while aimed: movement sync carries on")
 	await _act("A", "move", [0.0, 0.0])
 	await _act("A", "ads", [false])
+
+	# 3c. The expanded arsenal (Phase 18): B joined (late) with the MG-60 and the MP-18.
+	var b_id: int = _ids.B
+	var b_soldier = nm.soldiers[b_id]
+	_check(b_soldier.weapon.weapon_ids() == ["lmg_anvil", "pistol_viper"], "the host gives B its chosen MG-60 and MP-18 (%s)" % str(b_soldier.weapon.weapon_ids()))
+	var lobby_b: Dictionary = lobby.players().filter(func(e: Dictionary) -> bool: return int(e.id) == b_id)[0]
+	_check(String(lobby_b.get("primary")) == "lmg_anvil" and String(lobby_b.get("sidearm")) == "pistol_viper", "the lobby lists B's weapons")
+	var seen_by_a: Dictionary = (await _act("A", "report")).get("puppets", {}).get(b_id, {}).get("gun", {})
+	_check(String(seen_by_a.get("weapon", "")) == "lmg_anvil", "A sees B holding the MG-60 (%s)" % str(seen_by_a))
+	await _act("B", "switch", [1])
+	await _wait(1.5)
+	seen_by_a = (await _act("A", "report")).get("puppets", {}).get(b_id, {}).get("gun", {})
+	_check(String(seen_by_a.get("weapon", "")) == "pistol_viper" and String(b_soldier.arsenal.weapon_id()) == "pistol_viper",
+			"B switches to its MP-18: the host and A see it (%s)" % str(seen_by_a))
 
 	# 4. Gameplay unchanged: on the host, A's soldier's weapon has the game's own stats.
 	var a_soldier = nm.soldiers[a_id]

@@ -150,6 +150,7 @@ func _set_status(text: String, warn := false) -> void:
 
 func host_game() -> String:
 	network.lobby.my_attachments = main.profile.attachments.duplicate(true)
+	network.lobby.my_sidearm = main.lan_sidearm()
 	var err: Error = network.host(main.profile.name, LanLobby.from_match_settings(main.match_settings), main.lan_primary())
 	if err != OK:
 		var why := "Couldn't host on port %d: it may be in use by another program (error %d)." % [network.game_port, err]
@@ -167,6 +168,7 @@ func join_address(text: String) -> String:
 		_set_status(why, true)
 		return why
 	network.lobby.my_attachments = main.profile.attachments.duplicate(true)
+	network.lobby.my_sidearm = main.lan_sidearm()
 	var err: Error = network.join("%s:%d" % [target.host, target.port], main.profile.name, main.lan_primary())
 	if err != OK:
 		var why := "Couldn't start joining (error %d)." % err

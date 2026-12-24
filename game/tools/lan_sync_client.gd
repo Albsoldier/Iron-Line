@@ -32,6 +32,8 @@ var _count_ai := false
 var _stay := false  # leaving on purpose to join again: don't finish
 ## Attachments helpers (lan_attachments_test.gd): what this player's profile wears.
 var _attachments = null
+## Phase 18: the primary and sidearm this player chose in the menu ("" = the defaults).
+var _weapons := ""
 
 
 func _initialize() -> void:
@@ -44,6 +46,8 @@ func _initialize() -> void:
 			NetMatch.test_ready_delay = float(arg.get_slice("=", 1))  # a slow-loading computer
 		elif arg.begins_with("--max-seconds="):
 			_max_seconds = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--weapons="):
+			_weapons = arg.get_slice("=", 1)  # "primary,sidearm" (lan_attachments_test.gd)
 		elif arg.begins_with("--attachments="):
 			_attachments = JSON.parse_string(arg.substr(arg.find("=") + 1))  # (lan_attachments_test.gd)
 	Settings.file = "user://test_sync_%s_settings.cfg" % _name
@@ -66,6 +70,9 @@ func _run() -> void:
 	main.profile.name = _name
 	if _attachments != null:
 		main.profile.attachments = _attachments  # (as a profile would hold it, unchecked)
+	if _weapons != "":
+		main.match_settings.primary = _weapons.get_slice(",", 0)
+		main.match_settings.sidearm = _weapons.get_slice(",", 1)
 	main.open_lan()
 	main.network.session_ended.connect(func(reason: String) -> void:
 		if not _stay:

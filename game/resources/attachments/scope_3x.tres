@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_a8ld8"]
+
+[resource]
+script = ExtResource("1_a8ld8")
+id = "scope_3x"
+display_name = "Combat Scope 3x"
+description = "A compact 3x combat scope: magnified, with a wider view than the 8x. The MR-10 Warden's standard optic."
+category = "optic"
+compatible_weapons = PackedStringArray("rifle", "ar_bullpup", "ar_battle", "ar_raider", "lmg_anvil", "lmg_bulwark", "dmr_warden", "dmr_ranger")
+design = "scope_3x"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false
