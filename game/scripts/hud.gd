@@ -1070,6 +1070,14 @@ func _on_draw() -> void:
 	# Sniper scope: black around a round view, with fine crosshairs.
 	if weapon.is_scoped():
 		var r := size.y * 0.46
+		# (Phase 17) a scope's own overlay picture, when its ADS profile has one.
+		var overlay: Texture2D = weapon.ads_profile.scope_overlay if weapon.ads_profile != null else null
+		if overlay != null:
+			_draw.draw_rect(Rect2(0, 0, center.x - r, size.y), Color.BLACK)
+			_draw.draw_rect(Rect2(center.x + r, 0, size.x - center.x - r, size.y), Color.BLACK)
+			_draw.draw_texture_rect(overlay, Rect2(center - Vector2(r, r), Vector2(r, r) * 2.0), false)
+	if weapon.is_scoped() and (weapon.ads_profile == null or weapon.ads_profile.scope_overlay == null):
+		var r := size.y * 0.46
 		var ring := PackedVector2Array()
 		for i in 65:
 			ring.append(center + Vector2.from_angle(TAU * i / 64.0) * r)
@@ -1096,7 +1104,7 @@ func _on_draw() -> void:
 		_draw.draw_circle(center, 1.6, Color(0.9, 0.15, 0.1, 0.9))
 
 	# Crosshair: the gap matches the weapon's current cone of fire on screen.
-	var alpha: float = 1.0 - weapon.aim_amount()
+	var alpha: float = 1.0 - weapon.ads_amount()  # (Phase 17) hidden while aiming down sights
 	if player.sprinting:
 		alpha *= 0.3
 	if alpha > 0.02:
@@ -1111,9 +1119,6 @@ func _on_draw() -> void:
 			_draw.draw_line(a, b, Color(0, 0, 0, 0.6 * alpha), 4.0)
 			_draw.draw_line(a, b, Color(INK, alpha), 2.0)
 		_draw.draw_circle(center, 1.5, Color(INK, alpha))
-	elif weapon.aim_amount() > 0.98 and bool(weapon.stats().get("optic", false)) and not weapon.is_scoped():
-		_draw.draw_circle(center, 4.0, Color(1.0, 0.2, 0.1, 0.25))  # red dot sight: glow...
-		_draw.draw_circle(center, 2.2, Color(1.0, 0.3, 0.2, 0.95))  # ...and dot
 
 	# Hit marker
 	if hit_marker_time > 0.0:

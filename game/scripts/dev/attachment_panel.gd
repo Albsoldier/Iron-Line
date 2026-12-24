@@ -10,6 +10,7 @@ const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd"
 const AttachmentDef := preload("res://scripts/weapons/attachment_def.gd")
 const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const AdsCatalog := preload("res://scripts/ads/ads_catalog.gd")
 
 signal closed
 
@@ -24,6 +25,11 @@ var _choices: Array = []
 var _preview_world: Node3D
 var _preview_gun: Node3D
 var _preview_holder: Node3D
+## Phase 17: the ADS section.
+var aim_preview: CheckBox
+var ads_label: Label
+var ads_sliders := {}
+var _ads_values_label: Label
 
 
 ## Whether the panel may be used: a debug build, or the --iron-line-dev flag.
@@ -48,9 +54,13 @@ func setup(main_node) -> void:
 	panel.anchor_bottom = 1.0
 	panel.offset_bottom = -16
 	root.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	panel.add_child(box)
+	box.add_theme_constant_override("separation", 6)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
 	box.add_child(UI.label("ATTACHMENT TEST PANEL", UI.SIZE_HEADING))
 	box.add_child(UI.label("Development only: not the loadout menu. F8 or Esc closes it.", UI.SIZE_SMALL, UI.WARN))
 
@@ -89,6 +99,8 @@ func setup(main_node) -> void:
 	view.add_child(vp)
 	box.add_child(view)
 	_build_preview_stage(vp)
+
+	_build_ads(box)
 
 	equipped_label = UI.label("", UI.SIZE_SMALL, UI.INK)
 	equipped_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -156,6 +168,7 @@ func _refresh_info() -> void:
 		lines.append("%s %s%s" % [c, manager().equipped(weapon_id(), c), "" if cfg.has(c) else "*"])
 	equipped_label.text = "Equipped on %s (* default): %s" % [weapon_id(), ",  ".join(lines) if not lines.is_empty() else "no attachment slots"]
 	_update_preview()
+	_refresh_ads.call_deferred()  # (after the weapon in hand picks its new sight)
 
 
 func _equip_selected() -> void:
@@ -187,6 +200,110 @@ func _reset_weapon() -> void:
 func _save() -> void:
 	main.profile.attachments = manager().to_dict()
 	main.profile.save()
+
+
+# --- Aiming down sights (Phase 17) ---------------------------------------------------
+
+## Preview the aimed view of the weapon in hand, and tune its sight's profile: where
+## the sight sits (offset), how fast the view moves, how bright the reticle is. The
+## tweaks are kept in memory only (ads_catalog.gd overrides); the line below shows the
+## values to put in the profile's .tres.
+func _build_ads(box: VBoxContainer) -> void:
+	box.add_child(UI.label("Aiming (ADS)", UI.SIZE_SMALL, UI.DIM))
+	aim_preview = CheckBox.new()
+	aim_preview.text = "Preview aim (hold the aimed view)"
+	aim_preview.toggled.connect(func(on: bool) -> void: set_aim_preview(on))
+	box.add_child(aim_preview)
+	ads_label = UI.label("", UI.SIZE_SMALL, UI.INK)
+	box.add_child(ads_label)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	box.add_child(grid)
+	for row in [["offset_x", "Offset X", -0.02, 0.02, 0.0005], ["offset_y", "Offset Y", -0.02, 0.02, 0.0005],
+			["offset_z", "Offset Z", -0.06, 0.06, 0.001], ["transition", "Transition s", 0.0, 0.6, 0.01],
+			["brightness", "Reticle", 0.0, 3.0, 0.05]]:
+		grid.add_child(UI.label(String(row[1]), UI.SIZE_SMALL, UI.DIM))
+		var sl := HSlider.new()
+		sl.min_value = row[2]
+		sl.max_value = row[3]
+		sl.step = row[4]
+		sl.custom_minimum_size = Vector2(250, 0)
+		sl.focus_mode = Control.FOCUS_NONE
+		var key: String = row[0]
+		sl.value_changed.connect(func(v: float) -> void: _ads_slider_changed(key, v))
+		grid.add_child(sl)
+		ads_sliders[key] = sl
+	var row2 := HBoxContainer.new()
+	row2.add_child(UI.button("Reset visual settings", reset_ads_tweaks, false, UI.SIZE_BODY))
+	box.add_child(row2)
+	_ads_values_label = UI.label("", UI.SIZE_SMALL - 1, UI.FAINT)
+	_ads_values_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_ads_values_label)
+
+
+func profile():
+	return main.player.weapon.ads_profile
+
+
+func set_aim_preview(on: bool) -> void:
+	var w = main.player.weapon
+	w.scripted = on
+	w.aim_held = on
+	if aim_preview.button_pressed != on:
+		aim_preview.set_pressed_no_signal(on)
+
+
+func _refresh_ads() -> void:
+	var p = profile()
+	if p == null or ads_label == null:
+		return
+	ads_label.text = "Sight: %s  (%s, profile \"%s\")" % [main.player.weapon.ads_state(), p.sight_type, p.id]
+	var off: Vector3 = AdsCatalog.value(p, "camera_offset")
+	for pair in [["offset_x", off.x], ["offset_y", off.y], ["offset_z", off.z],
+			["transition", float(AdsCatalog.value(p, "transition"))], ["brightness", float(AdsCatalog.value(p, "reticle_brightness"))]]:
+		(ads_sliders[pair[0]] as HSlider).set_value_no_signal(float(pair[1]))
+	_show_values()
+
+
+func _process(_delta: float) -> void:
+	var p = profile()
+	if p != null and ads_label != null:
+		ads_label.text = "Sight: %s  (%s, profile \"%s\")" % [main.player.weapon.ads_state(), p.sight_type, p.id]
+
+
+func _ads_slider_changed(key: String, v: float) -> void:
+	var p = profile()
+	if p == null:
+		return
+	match key:
+		"offset_x", "offset_y", "offset_z":
+			var off: Vector3 = AdsCatalog.value(p, "camera_offset")
+			off[["offset_x", "offset_y", "offset_z"].find(key)] = v
+			AdsCatalog.set_override(p, "camera_offset", off)
+		"transition":
+			AdsCatalog.set_override(p, "transition", v)
+		"brightness":
+			AdsCatalog.set_override(p, "reticle_brightness", v)
+			main.player.weapon.refresh_ads()
+	_show_values()
+
+
+func _show_values() -> void:
+	var p = profile()
+	var off: Vector3 = AdsCatalog.value(p, "camera_offset")
+	_ads_values_label.text = "For %s.tres: camera_offset = Vector3(%.4f, %.4f, %.4f), transition = %.2f, reticle_brightness = %.2f" % [
+			p.id, off.x, off.y, off.z, float(AdsCatalog.value(p, "transition")), float(AdsCatalog.value(p, "reticle_brightness"))]
+
+
+func reset_ads_tweaks() -> void:
+	AdsCatalog.clear_overrides()
+	main.player.weapon.refresh_ads()
+	_refresh_ads()
+
+
+func _exit_tree() -> void:
+	if main != null and main.player != null and is_instance_valid(main.player):
+		set_aim_preview(false)
 
 
 # --- Preview ------------------------------------------------------------------------

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ads/ads_profile.gd" id="1_8bj6s"]
+
+[resource]
+script = ExtResource("1_8bj6s")
+id = "iron_sights_flip"
+weapon_id = ""
+optic_id = "iron_sights"
+sight_type = "iron"
+sight_reference = "SightAlignment"
+camera_offset = Vector3(0, 0, 0)
+fov_mult = 0.0
+magnification = 1.0
+transition = 0.0
+reticle_style = ""
+reticle_size_mrad = 2.0
+reticle_color = Color(1, 0.18, 0.12, 1)
+reticle_brightness = 1.0
+ads_sensitivity_mult = 1.0
+scoped_sensitivity_mult = 1.0
+hide_weapon = false

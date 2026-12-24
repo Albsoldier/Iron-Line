@@ -403,7 +403,7 @@ func _update_camera(delta: float, height: float) -> void:
 	var hspeed := horizontal_speed()
 	if is_on_floor() and hspeed > 0.5:
 		_bob += delta * hspeed * 2.2
-	var amp := clampf(hspeed / WALK_SPEED, 0.0, 1.5) * 0.022 * lerpf(1.0, 0.25, weapon.aim_amount())
+	var amp := clampf(hspeed / WALK_SPEED, 0.0, 1.5) * 0.022 * lerpf(1.0, 0.25, weapon.ads_amount())
 	_land_dip = move_toward(_land_dip, 0.0, delta * 0.5)
 	head.position = Vector3(0.0, height - EYE_BELOW_TOP, 0.0)
 	if _view_offset.length_squared() > 0.000001:
@@ -420,7 +420,9 @@ func _update_camera(delta: float, height: float) -> void:
 		_shake = maxf(_shake - delta * 2.5, 0.0)
 		var k := _shake * _shake * 0.08
 		camera.position += Vector3(randf_range(-k, k), randf_range(-k, k), 0.0)
-	var hfov: float = Settings.fov * lerpf(1.0, weapon.aim_fov_mult(), weapon.aim_amount())
+	# (Phase 17) the aimed view's zoom follows the view's own blend; a scope snaps to
+	# its magnification while the overlay hides the change.
+	var hfov: float = Settings.fov * lerpf(1.0, weapon.aim_fov_mult(), weapon.ads_amount())
 	if sprinting:
 		hfov += 6.0
 	var target_fov := Settings.vertical_fov(hfov)

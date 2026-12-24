@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_opbfq"]
+
+[resource]
+script = ExtResource("1_opbfq")
+id = "iron_sights"
+display_name = "Flip-up Iron Sights"
+description = "Folding iron sights on the top rail, for aiming without an optic."
+category = "optic"
+compatible_weapons = PackedStringArray("rifle", "smg")
+design = "iron_sights"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

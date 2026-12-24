@@ -1,0 +1,22 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ads/ads_profile.gd" id="1_ghmmv"]
+
+[resource]
+script = ExtResource("1_ghmmv")
+id = "holo"
+weapon_id = ""
+optic_id = "holo"
+sight_type = "holo"
+sight_reference = "SightAlignment"
+camera_offset = Vector3(0, 0, 0)
+fov_mult = 0.0
+magnification = 1.0
+transition = 0.0
+reticle_style = "holo"
+reticle_size_mrad = 30.0
+reticle_color = Color(1, 0.2, 0.14, 1)
+reticle_brightness = 1.0
+ads_sensitivity_mult = 1.0
+scoped_sensitivity_mult = 1.0
+hide_weapon = false

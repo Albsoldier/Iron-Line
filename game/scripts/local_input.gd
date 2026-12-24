@@ -20,6 +20,25 @@ func _ready() -> void:
 	player = get_parent()
 
 
+## Aiming (Phase 17): held, or with the toggle setting, pressed once to aim and again
+## to stop. The toggle lets go when the player can't act (death, menus) or changes
+## weapon.
+var _aim_toggled := false
+var _aim_weapon := -1
+
+
+func _aim_input(weapon) -> bool:
+	if not Settings.aim_toggle:
+		_aim_toggled = false
+		return Input.is_action_pressed("aim")
+	if weapon.current != _aim_weapon:
+		_aim_weapon = weapon.current
+		_aim_toggled = false
+	if Input.is_action_just_pressed("aim"):
+		_aim_toggled = not _aim_toggled
+	return _aim_toggled
+
+
 func _active() -> bool:
 	return player.input_enabled and player.alive
 
@@ -52,6 +71,7 @@ func _physics_process(_delta: float) -> void:
 	var active := _active()
 	if not player.scripted:
 		if not active:
+			_aim_toggled = false
 			player.move_input = Vector2.ZERO
 			player.crouch_held = false
 			player.sprint_held = false
@@ -70,7 +90,7 @@ func _physics_process(_delta: float) -> void:
 	if weapon.scripted:
 		return
 	weapon.trigger_held = active and Input.is_action_pressed("fire")
-	weapon.aim_held = active and Input.is_action_pressed("aim")
+	weapon.aim_held = active and _aim_input(weapon)
 	if active and Input.is_action_just_pressed("reload"):
 		weapon.reload()
 	if active and Input.is_action_just_pressed("grenade"):

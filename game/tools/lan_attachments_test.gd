@@ -165,6 +165,23 @@ func _run() -> void:
 	var tip: Vector3 = gun_b.get("tip", Vector3.ZERO)
 	_check(tip.z < -0.2, "and its muzzle (for tracers and the flash) is at the suppressor's end (z %.3f)" % tip.z)
 
+	# 3b. Aiming down sights (Phase 17): A aims through the P9's mini reflex. Its view
+	# is its own (nothing new on the network); others see it aiming, as before.
+	var pos_before: Vector3 = (await _act("B", "report")).get("puppets", {}).get(a_id, {}).get("pos", Vector3.ZERO)
+	await _act("A", "ads", [true])
+	await _act("A", "move", [1.0, 0.0])
+	await _wait(1.2)
+	var ra := await _act("A", "report")
+	_check(String(ra.get("ads", {}).get("state", "")) == "aiming" and String(ra.get("ads", {}).get("sight", "")) == "reflex_mini",
+			"A aims through its own mini reflex sight (%s)" % str(ra.get("ads", {})))
+	var rb2 := await _act("B", "report")
+	var pa: Dictionary = rb2.get("puppets", {}).get(a_id, {})
+	_check(bool(pa.get("aiming", false)) and String(pa.get("gun", {}).get("key", "")) == AttachmentCatalog.key(A_CONFIG.pistol),
+			"B sees A aiming, with the same optic on its gun")
+	_check((pa.get("pos", Vector3.ZERO) as Vector3).distance_to(pos_before) > 0.5, "and moving while aimed: movement sync carries on")
+	await _act("A", "move", [0.0, 0.0])
+	await _act("A", "ads", [false])
+
 	# 4. Gameplay unchanged: on the host, A's soldier's weapon has the game's own stats.
 	var a_soldier = nm.soldiers[a_id]
 	var w: String = a_soldier.arsenal.weapon_id()
