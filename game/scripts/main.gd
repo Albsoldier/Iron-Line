@@ -168,7 +168,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = level.spawn_point
 	player.rotation.y = level.spawn_yaw
-	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(arena_settings.primary)
+	player.loadout = range_loadout() if mode == "range" else WeaponData.loadout(arena_settings.primary, arena_settings.get("sidearm", "pistol"))
 	player.camo = profile.worn_camo()
 	player.attachments.load_configs(profile.attachments)  # (Phase 16) cleaned: unknown ids show the default
 	add_child(player)
@@ -237,6 +237,8 @@ func play_match(settings: Dictionary) -> void:
 	# Weapons not unlocked yet fall back to the rifle.
 	if not profile.has_unlock("weapon", match_settings.primary):
 		match_settings.primary = "rifle"
+	if not profile.has_unlock("weapon", match_settings.sidearm):
+		match_settings.sidearm = "pistol"
 	var remembered := match_settings.duplicate()
 	remembered.erase("player_plays")  # a bots-only match is for tests; the menu always plays
 	Settings.match_settings = remembered
@@ -386,6 +388,7 @@ func start_lan_match(config: Dictionary) -> void:
 	var m := MatchSettings.sanitize(config.get("match_settings", {}))
 	m.player_plays = true
 	m.primary = lan_primary()
+	m.sidearm = lan_sidearm()
 	_lan_match = m
 	_lan_config = config
 	if lan_menu != null:
@@ -404,6 +407,7 @@ func start_lan_client_match(config: Dictionary) -> void:
 	var m := MatchSettings.sanitize(config.get("match_settings", {}))
 	m.player_plays = true
 	m.primary = lan_primary()
+	m.sidearm = lan_sidearm()
 	_lan_match = m
 	_lan_config = config
 	lan_client_match = true
@@ -420,6 +424,23 @@ func start_lan_client_match(config: Dictionary) -> void:
 func lan_primary() -> String:
 	var w: String = match_settings.get("primary", "rifle")
 	return w if w in WeaponData.PRIMARIES and profile.has_unlock("weapon", w) else "rifle"
+
+
+## The sidearm this player brings to a LAN match (Phase 18), the same way.
+func lan_sidearm() -> String:
+	var w: String = match_settings.get("sidearm", "pistol")
+	return w if w in WeaponData.SIDEARMS and profile.has_unlock("weapon", w) else "pistol"
+
+
+## The training ground's weapons: all six of the original set (keys 1 to 6), then the
+## menu's chosen primary and sidearm if they aren't among them (Phase 18: try any
+## weapon on the range).
+func range_loadout() -> Array:
+	var out: Array = WeaponData.RANGE_LOADOUT.duplicate()
+	for w in [String(match_settings.get("primary", "rifle")), String(match_settings.get("sidearm", "pistol"))]:
+		if w not in out and WeaponData.WEAPONS.has(w):
+			out.append(w)
+	return out
 
 
 ## A LAN client: the host ended the match. The result goes into this computer's own

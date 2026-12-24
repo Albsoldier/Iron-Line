@@ -32,7 +32,9 @@ Player:
   - Each match starts with a 5-second "get ready" countdown; nobody can shoot until it
     ends.
   - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Easy, Normal,
-    Hard, Nightmare), and your weapon. The menu remembers your last match.
+    Hard, Nightmare), and your weapons: **Choose weapons** opens the weapon selection
+    screen (all 18 weapons by category, a 3D preview, statistics and the attachments
+    each takes). The menu remembers your last match.
   - A rocket launcher waits in the central building: walk over it to pick it up. It
     comes back 30 seconds after someone takes it.
 
@@ -55,13 +57,28 @@ LAN play comes next: see
 | K5 Compact | SMG, full auto | fast, light (move faster), weak at range |
 | M12 Breacher | pump shotgun | 8 pellets, deadly up close |
 | SR-9 Longbow | bolt-action sniper rifle | 4x scope; a headshot kills, a body shot leaves 5 health |
-| P9 Sidearm | pistol | everyone carries one |
+| P9 Sidearm | pistol | the default sidearm |
+| BX-3 Bullpup | bullpup assault rifle | fast-firing, short; holographic sight |
+| FR-17 Battle Rifle | battle rifle | 40 a hit, 20-round magazine, iron sights |
+| T-41 Raider | assault rifle | steady, side-folding stock, iron sights |
+| PD-9 Wasp | personal defence weapon | 40 rounds, very fast, weak at range |
+| M45 Tunnel | SMG | slower, harder-hitting, wire stock |
+| MG-60 Anvil | belt-fed light machine gun | 100 rounds; slow to aim and reload; slows you down |
+| L-36 Bulwark | drum-fed light machine gun | 75 rounds, lighter than the Anvil |
+| MR-10 Warden | semi-automatic marksman rifle | 3x combat scope; 52 a hit |
+| DM-7 Ranger | semi-automatic marksman rifle | iron sights; 60 a hit; takes scopes |
+| HX-50 Breaker | heavy sniper rifle | 8x scope; one body hit at any range |
+| AS-8 Riot | semi-automatic shotgun | 8-shell box magazine |
+| R-44 Magnum | revolver (sidearm) | six rounds of 55 |
+| MP-18 Viper | machine pistol (sidearm) | full auto, 20 rounds |
 | RL-4 Launcher | rocket launcher | pick it up in the arena; blast radius 5 m; hurts you too |
 | Frag grenade | thrown (G) | two each life; bounces; 2.6 s fuse; walls and cover block the blast |
 
-In a match you carry the weapon you chose, the pistol and two grenades. Bots carry a
-mix of rifles, SMGs, shotguns and sniper rifles; on Hard and Nightmare they also throw
-grenades at where they last saw you.
+In a match you carry the primary and the sidearm you chose, and two grenades. All the
+weapons are fictional designs made for Iron Line (Phase 18 added thirteen: see
+[docs/PHASE_18_EXPANDED_ARSENAL.md](docs/PHASE_18_EXPANDED_ARSENAL.md)). Bots carry a
+mix from the whole arsenal (each match the next set); on Hard and Nightmare they also
+throw grenades at where they last saw you.
 
 ## Play the development build
 
@@ -155,8 +172,8 @@ Movement keys follow the key's position, so on an AZERTY keyboard they are ZQSD.
 - **Join by address:** type the host's IP address (shown in the host's lobby), like
   `192.168.1.20`, or `192.168.1.20:7777` for another port.
 - **Start match** (host only): everyone in the lobby fights in the same arena, team
-  deathmatch or free-for-all, with their own main weapon (chosen in their menu from
-  their own unlocks), the pistol and grenades. Kills, deaths, scores and the timer are
+  deathmatch or free-for-all, with their own primary and sidearm (chosen in their menu
+  from their own unlocks) and grenades. Kills, deaths, scores and the timer are
   the same on every screen (Tab shows the scoreboard). Bots fill the places players
   don't (unless the host turns them off); the host's computer runs them, and everyone
   sees them marked as bots. When the match ends, everyone sees the result, and each
@@ -202,8 +219,9 @@ No internet, account or server is needed. Each computer keeps its own profile.
   and the final scoreboard. In LAN the host decides the result and the XP; each
   computer saves its own, once per match.
 - **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
-  Longbow (5), and desert, urban and night sleeves (4, 7, 10). The training ground
-  always has every weapon.
+  Longbow (5), and desert, urban and night sleeves (4, 7, 10). The Phase 18 weapons are
+  all available for now (Phase 19 adds their unlocks). The training ground has the six
+  original weapons (keys 1 to 6) plus the primary and sidearm you chose.
 - **Player Profile** on the main menu: your name, rank, level, stats, recent matches, unlocks
   and sleeves. It is
   saved on this computer only; nothing is sent online.
@@ -293,6 +311,10 @@ game tells you when that happens.
 | `game/scripts/ads/` | aiming down sights: the profile (`ads_profile.gd`), library, catalogue (picks the sight from the fitted optic), the reusable reticle (`reticle.gd`) |
 | `game/tools/ads_test.gd` | aiming down sights: sights per optic, states, scope, interruptions, settings, the test panel (CI) |
 | `docs/PHASE_17_FUNCTIONAL_ADS.md` | Phase 17: ADS architecture, sights, settings, measurements, visual checks |
+| `game/scripts/weapons/arsenal_designs.gd` | the thirteen Phase 18 weapons' shapes, made in code |
+| `game/scripts/ui_weapon_select.gd` | the weapon selection screen (Phase 18): category filters, 3D preview, statistics, attachments |
+| `game/tools/arsenal_test.gd` | the expanded arsenal: data, models, attachments, sights, play, selection screen, bots, saves (CI) |
+| `docs/PHASE_18_EXPANDED_ARSENAL.md` | Phase 18: the expanded arsenal, weapon list, compatibility, measurements |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

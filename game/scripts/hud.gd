@@ -23,6 +23,7 @@ const Ammo := preload("res://scripts/ui_hud_ammo.gd")
 const Minimap := preload("res://scripts/ui_hud_minimap.gd")
 const KillFeed := preload("res://scripts/ui_hud_killfeed.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
+const WeaponSelect := preload("res://scripts/ui_weapon_select.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
@@ -101,6 +102,8 @@ var _confirm_action: Callable
 var _controls_card: PanelContainer
 var pause_settings: SettingsPanel
 var menu_settings: SettingsPanel
+## The weapon selection screen (Phase 18): a page of the main menu.
+var weapon_select: WeaponSelect
 
 var results
 var _profile_panel: Control
@@ -407,6 +410,15 @@ func _build_menu(root: Control) -> void:
 	menu_settings.closed.connect(func() -> void: show_menu_page("single"))
 	_pages.settings = _centered(area, menu_settings)
 	_pages.credits = _build_credits(area)
+	# The weapon selection screen covers the whole menu (it needs the room).
+	weapon_select = WeaponSelect.new()
+	weapon_select.chosen.connect(_weapons_chosen)
+	weapon_select.closed.connect(func() -> void: show_menu_page("single"))
+	var cover := UI.backdrop(0.82)
+	cover.name = "WeaponsPage"
+	_menu.add_child(cover)
+	_centered(cover, weapon_select)
+	_pages.weapons = cover
 	show_menu_page("single")
 
 
@@ -443,7 +455,7 @@ func _build_single_page(area: Control) -> Control:
 	card.add_child(box)
 	box.add_child(UI.label("SINGLE PLAYER  ·  ARENA MATCH AGAINST BOTS", UI.SIZE_HEADING, INK))
 	box.add_child(UI.section("Match"))
-	for key in ["map", "mode", "size", "score", "time", "difficulty", "primary"]:
+	for key in ["map", "mode", "size", "score", "time", "difficulty", "weapons"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		box.add_child(row)
@@ -554,7 +566,6 @@ func _refresh_menu() -> void:
 		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d %s" % [n, "points" if s.mode == "dom" else "kills"], n, int(s.score_limit) == n])],
 		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
 		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
-		"primary": ["Your weapon", WeaponData.PRIMARIES.map(func(w: String) -> Array: return [String(WeaponData.WEAPONS[w].name), w, s.primary == w, Progression.unlock_level("weapon", w)])],
 	}
 	for key in options:
 		var row: HBoxContainer = _option_rows[key]
@@ -583,11 +594,54 @@ func _refresh_menu() -> void:
 			var value = opt[1]
 			b.pressed.connect(func() -> void: _choose(key, value))
 			row.add_child(b)
+	_weapons_row(_option_rows.weapons)
 	_menu_summary.text = MatchSettings.describe(s)
 	var map_id := String(s.get("map", "compound"))
 	var info: Dictionary = MapCatalog.info(map_id)
 	_map_info.text = "%s\n%s   ·   %s" % [String(info.description), String(info.size), String(info.players)]
 	_map_preview.texture = MapCatalog.preview(map_id)
+
+
+## The "Weapons" row (Phase 18): the chosen primary and sidearm, and the button that
+## opens the weapon selection screen.
+func _weapons_row(row: HBoxContainer) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	var name_label := UI.label("Weapons", UI.SIZE_BODY, UI.DIM)
+	name_label.custom_minimum_size = Vector2(120, 0)
+	row.add_child(name_label)
+	var s := _menu_settings
+	var chosen := UI.label("%s   ·   %s" % [String(WeaponData.WEAPONS[String(s.primary)].name), String(WeaponData.WEAPONS[String(s.get("sidearm", "pistol"))].name)],
+			UI.SIZE_BODY, UI.INK)
+	chosen.name = "ChosenWeapons"
+	chosen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(chosen)
+	var b := UI.button("Choose weapons", open_weapon_select, false, 15)
+	b.name = "ChooseWeapons"
+	b.custom_minimum_size = Vector2(190, 32)
+	row.add_child(b)
+
+
+func open_weapon_select() -> void:
+	var s := _menu_settings
+	weapon_select.open(String(s.primary), String(s.get("sidearm", "pistol")),
+			main.profile.level() if main != null else 99, main.profile.attachments if main != null else {})
+	show_menu_page("weapons")
+
+
+func _weapons_chosen(primary: String, sidearm: String) -> void:
+	_menu_settings.primary = primary
+	_menu_settings.sidearm = sidearm
+	if main != null:
+		# The training ground uses the remembered choice too.
+		main.match_settings.primary = primary
+		main.match_settings.sidearm = sidearm
+		var remembered: Dictionary = Settings.match_settings.duplicate()
+		remembered.primary = primary
+		remembered.sidearm = sidearm
+		Settings.match_settings = remembered
+	_refresh_menu.call_deferred()
 
 
 func _choose(key: String, value) -> void:
@@ -613,8 +667,6 @@ func _choose(key: String, value) -> void:
 		"difficulty":
 			s.difficulty = value
 			main.difficulty = value
-		"primary":
-			s.primary = value
 	_refresh_menu.call_deferred()  # not while the pressed button is handling its signal
 
 

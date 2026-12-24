@@ -20,8 +20,11 @@ extends RefCounted
 
 const WeaponKit := preload("res://scripts/weapons/weapon_kit.gd")
 const AttachmentDesigns := preload("res://scripts/weapons/attachment_designs.gd")
+const ArsenalDesigns := preload("res://scripts/weapons/arsenal_designs.gd")
 
-const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
+const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher",
+		"ar_bullpup", "ar_battle", "ar_raider", "smg_wasp", "smg_tunnel", "lmg_anvil", "lmg_bulwark",
+		"dmr_warden", "dmr_ranger", "sniper_breaker", "shotgun_riot", "pistol_magnum", "pistol_viper"]
 
 
 ## The attachment categories each weapon accepts (attachment_def.gd): a weapon only
@@ -33,6 +36,20 @@ const SLOTS := {
 	"sniper": ["muzzle", "stock"],
 	"pistol": ["optic", "underbarrel", "muzzle"],
 	"launcher": [],
+	# Phase 18 (arsenal_designs.gd). Fixed magazines and stocks are part of these guns.
+	"ar_bullpup": ["optic", "underbarrel", "muzzle", "cosmetic"],
+	"ar_battle": ["optic", "underbarrel", "muzzle", "cosmetic"],
+	"ar_raider": ["optic", "underbarrel", "muzzle", "cosmetic"],
+	"smg_wasp": ["optic", "muzzle", "cosmetic"],
+	"smg_tunnel": ["optic", "muzzle"],
+	"lmg_anvil": ["optic", "muzzle", "cosmetic"],
+	"lmg_bulwark": ["optic", "muzzle", "cosmetic"],
+	"dmr_warden": ["optic", "underbarrel", "muzzle", "cosmetic"],
+	"dmr_ranger": ["optic", "muzzle", "cosmetic"],
+	"sniper_breaker": [],
+	"shotgun_riot": ["optic", "underbarrel", "cosmetic"],
+	"pistol_magnum": ["optic"],
+	"pistol_viper": ["optic", "muzzle"],
 }
 
 
@@ -52,7 +69,8 @@ static func design(id: String, detail := 1) -> Dictionary:
 		"launcher":
 			_launcher(d)
 		_:
-			_rifle(d)
+			if not ArsenalDesigns.build(id, d):
+				_rifle(d)
 	_finish(d)
 	return d
 

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=9 format=3]
+[gd_resource type="Resource" load_steps=10 format=3]
 
 [ext_resource type="Resource" path="res://resources/ads/iron.tres" id="1_gnfvi"]
 [ext_resource type="Resource" path="res://resources/ads/launcher_aperture.tres" id="2_yek3o"]
@@ -7,8 +7,9 @@
 [ext_resource type="Resource" path="res://resources/ads/reflex_mini.tres" id="5_ymucc"]
 [ext_resource type="Resource" path="res://resources/ads/holo.tres" id="6_2rn4f"]
 [ext_resource type="Resource" path="res://resources/ads/scope_8x.tres" id="7_ev2ny"]
+[ext_resource type="Resource" path="res://resources/ads/scope_3x.tres" id="9_s3x18"]
 [ext_resource type="Script" path="res://scripts/ads/ads_library.gd" id="8_e441e"]
 
 [resource]
 script = ExtResource("8_e441e")
-profiles = Array[Resource]([ExtResource("1_gnfvi"), ExtResource("2_yek3o"), ExtResource("3_0y437"), ExtResource("4_fx2vm"), ExtResource("5_ymucc"), ExtResource("6_2rn4f"), ExtResource("7_ev2ny")])
+profiles = Array[Resource]([ExtResource("1_gnfvi"), ExtResource("2_yek3o"), ExtResource("3_0y437"), ExtResource("4_fx2vm"), ExtResource("5_ymucc"), ExtResource("6_2rn4f"), ExtResource("7_ev2ny"), ExtResource("9_s3x18")])

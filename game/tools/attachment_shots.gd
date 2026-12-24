@@ -30,6 +30,10 @@ const FULL := {
 
 var out := "user://attachment_shots"
 var parts := ["studio", "aim", "third", "panel"]
+## --weapons=a,b: only these weapons (Phase 18: any of WeaponDesigns.IDS).
+var ids: Array = IDS.duplicate()
+## --defaults-only: the studio shoots each weapon once, with its default attachments.
+var defaults_only := false
 var main
 
 
@@ -48,6 +52,10 @@ func _initialize() -> void:
 			Settings.fov = float(a.get_slice("=", 1))
 		elif a.begins_with("--only="):
 			parts = Array(a.get_slice("=", 1).split(","))
+		elif a.begins_with("--weapons="):
+			ids = Array(a.get_slice("=", 1).split(","))
+		elif a == "--defaults-only":
+			defaults_only = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -74,6 +82,8 @@ func _run() -> void:
 		await _third()
 	if "panel" in parts:
 		await _panel()
+	if "select" in parts:
+		await _select()
 	quit(0)
 
 
@@ -101,9 +111,9 @@ func _studio() -> void:
 	cam.fov = 30.0
 	stage.add_child(cam)
 	cam.make_current()
-	for id in IDS:
+	for id in ids:
 		var shots := [["default", {}]]
-		for att in AttachmentCatalog.all_ids():
+		for att in ([] if defaults_only else AttachmentCatalog.all_ids()):
 			var d = AttachmentCatalog.get_def(att)
 			if AttachmentCatalog.compatible(id, att) and att != AttachmentCatalog.default_id(id, d.category):
 				shots.append([att, {d.category: att}])
@@ -126,12 +136,20 @@ func _aim() -> void:
 	p.rotation.y = 0.0
 	# (The HUD stays: it draws the scope, and aimed shots check the crosshair is gone.)
 	main.hud.visible = true
-	for id in IDS:
+	for id in ids:
 		p.arsenal.give(id)
 	p.weapon.scripted = true
-	for id in ["rifle", "smg", "shotgun", "pistol", "sniper", "launcher"]:
+	for id in ids:
 		p.arsenal.equip(p.arsenal.slot_index(id))
+		if defaults_only:
+			# (Phase 18) from the hip, with the arms, then aimed with the default sight.
+			p.weapon.aim_held = false
+			for i in 40:
+				await physics_frame
+			await _shot("hip_%s" % id)
 		var optics: Array = AttachmentCatalog.choices(id, "optic") + [""] if AttachmentCatalog.categories(id).has("optic") else [""]
+		if defaults_only:
+			optics = [AttachmentCatalog.default_id(id, "optic")]
 		for optic in optics:
 			if optic == "":
 				p.attachments.unequip(id, "optic")
@@ -159,7 +177,7 @@ func _third() -> void:
 	soldier.build(1, "rifle", manager)
 	soldier.global_position = main.player.global_position + Vector3(0, 0, 4)
 	soldier.global_position.y = main.player.global_position.y
-	for id in IDS:
+	for id in ids:
 		soldier.set_weapon(id)
 		for i in 20:
 			await physics_frame
@@ -168,6 +186,32 @@ func _third() -> void:
 	soldier.queue_free()
 	cam.queue_free()
 	main.hud.visible = true
+
+
+## The weapon selection screen (Phase 18), from the main menu: all weapons, then a few
+## categories, each with a different weapon selected.
+func _select() -> void:
+	if main == null:
+		main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		for i in 10:
+			await process_frame
+	var hud = main.hud
+	hud.open_weapon_select()
+	for i in 10:
+		await process_frame
+	var ws = hud.weapon_select
+	for v in [["", "ar_battle"], ["assault", "ar_bullpup"], ["lmg", "lmg_anvil"], ["dmr", "dmr_warden"], ["sniper", "sniper_breaker"],
+			["shotgun", "shotgun_riot"], ["pistol", "pistol_magnum"], ["smg", "smg_wasp"]]:
+		ws.set_filter(v[0])
+		ws.select(v[1])
+		for i in 30:
+			await process_frame
+		await _shot("select_%s" % (v[0] if v[0] != "" else "all"))
+	hud.show_menu_page("single")
+	for i in 6:
+		await process_frame
+	await _shot("select_menu_row")
 
 
 func _panel() -> void:

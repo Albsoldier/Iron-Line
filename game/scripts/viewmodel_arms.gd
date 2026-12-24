@@ -15,6 +15,20 @@ const HANDS := {
 	"sniper": {"right": Vector3(0.0, -0.074, 0.157), "left": Vector3(0.0, -0.042, -0.2), "left_style": "under"},
 	"pistol": {"right": Vector3(0.0, -0.058, 0.05), "left": Vector3(-0.02, -0.066, 0.044), "left_style": "wrap"},
 	"launcher": {"right": Vector3(0.0, -0.13, -0.05), "left": Vector3(0.0, -0.12, -0.3), "left_style": "under"},
+	# Phase 18 (arsenal_designs.gd).
+	"ar_bullpup": {"right": Vector3(0.0, -0.049, 0.018), "left": Vector3(0.0, -0.026, -0.2), "left_style": "under"},
+	"ar_battle": {"right": Vector3(0.0, -0.032, 0.048), "left": Vector3(0.0, -0.019, -0.33), "left_style": "under"},
+	"ar_raider": {"right": Vector3(0.0, -0.049, 0.048), "left": Vector3(0.0, -0.023, -0.28), "left_style": "under"},
+	"smg_wasp": {"right": Vector3(0.0, -0.049, 0.018), "left": Vector3(0.0, -0.06, -0.1), "left_style": "under"},
+	"smg_tunnel": {"right": Vector3(0.0, -0.048, 0.048), "left": Vector3(0.0, -0.012, -0.2), "left_style": "under"},
+	"lmg_anvil": {"right": Vector3(0.0, -0.064, 0.078), "left": Vector3(0.0, 0.004, -0.27), "left_style": "under"},
+	"lmg_bulwark": {"right": Vector3(0.0, -0.052, 0.058), "left": Vector3(0.0, -0.014, -0.3), "left_style": "under"},
+	"dmr_warden": {"right": Vector3(0.0, -0.07, 0.06), "left": Vector3(0.0, -0.011, -0.32), "left_style": "under"},
+	"dmr_ranger": {"right": Vector3(0.0, -0.074, 0.075), "left": Vector3(0.0, -0.04, -0.35), "left_style": "under"},
+	"sniper_breaker": {"right": Vector3(0.0, -0.064, 0.068), "left": Vector3(0.0, -0.043, -0.28), "left_style": "under"},
+	"shotgun_riot": {"right": Vector3(0.0, -0.054, 0.048), "left": Vector3(0.0, -0.013, -0.3), "left_style": "under"},
+	"pistol_magnum": {"right": Vector3(0.0, -0.045, 0.035), "left": Vector3(-0.02, -0.053, 0.03), "left_style": "wrap"},
+	"pistol_viper": {"right": Vector3(0.0, -0.06, 0.04), "left": Vector3(0.0, -0.05, -0.125), "left_style": "wrap"},
 }
 
 ## Where each elbow sits relative to its hand (down, back and out, towards the

@@ -24,7 +24,8 @@ const AdsProfile := preload("res://scripts/ads/ads_profile.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
 
-const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
+## Every weapon with a model (Phase 18: the expanded arsenal too).
+const IDS := preload("res://scripts/weapons/weapon_designs.gd").IDS
 
 var _failed := false
 var _count := 0

@@ -13,10 +13,18 @@ extends Node3D
 const SOLDIER := preload("res://models/characters/soldier.glb")
 
 ## Our weapon ids -> the soldier model's own gun meshes.
+## (Phase 18: a new weapon borrows the hand pose of its family's mesh; its own model
+## keeps its real length: _fit_gun scales by the family's reference weapon.)
 const GUN_MESHES := {
 	"rifle": "AK", "smg": "SMG", "shotgun": "Shotgun", "sniper": "Sniper",
 	"pistol": "Pistol", "launcher": "RocketLauncher",
+	"ar_bullpup": "AK", "ar_battle": "AK", "ar_raider": "AK", "lmg_anvil": "AK", "lmg_bulwark": "AK",
+	"dmr_warden": "AK", "dmr_ranger": "AK", "smg_wasp": "SMG", "smg_tunnel": "SMG",
+	"sniper_breaker": "Sniper", "shotgun_riot": "Shotgun", "pistol_magnum": "Pistol", "pistol_viper": "Pistol",
 }
+## The weapon each original mesh was measured against (scale and placement).
+const GUN_REFERENCE := {"AK": "rifle", "SMG": "smg", "Shotgun": "shotgun", "Sniper": "sniper",
+		"Pistol": "pistol", "RocketLauncher": "launcher"}
 const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
 const AttachmentManager := preload("res://scripts/weapons/attachment_manager.gd")
 
@@ -117,7 +125,7 @@ func _fit_gun(id: String, orig: MeshInstance3D) -> Node3D:
 	var back := Vector3.RIGHT * -float(fit[0])     # our +Z (towards the stock)
 	var up: Vector3 = fit[1] * float(fit[2])        # our +Y
 	var basis := Basis(up.cross(back), up, back)
-	var ours := WeaponVisuals.bounds(id, 0)
+	var ours := WeaponVisuals.bounds(String(GUN_REFERENCE.get(String(orig.name), id)), 0)
 	var theirs := orig.get_aabb()
 	var scale := theirs.size.x / ours.size.z
 	var b := basis * Basis.from_scale(Vector3.ONE * scale)

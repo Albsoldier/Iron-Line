@@ -123,7 +123,8 @@ func present_shot(ends: Array) -> void:
 		Effects.tracer(fx_parent, muzzle_pos, ends[0])
 	Effects.flash(fx_parent, muzzle_pos)
 	var wid := String(shown.get("weapon_id", _weapon_at_start))
-	Sfx.play_3d(fx_parent, String(WeaponData.WEAPONS.get(wid, WeaponData.WEAPONS.rifle).sound), muzzle_pos, -1.0)
+	var ws: Dictionary = WeaponData.WEAPONS.get(wid, WeaponData.WEAPONS.rifle)
+	Sfx.play_3d(fx_parent, String(ws.sound), muzzle_pos, -1.0, 0.04, float(ws.get("sound_pitch", 1.0)))
 
 
 ## A snapshot from the host. Older than what's already shown, or a repeat: ignored.

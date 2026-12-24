@@ -532,6 +532,24 @@ Built:
 
 Details: [PHASE_17_FUNCTIONAL_ADS.md](PHASE_17_FUNCTIONAL_ADS.md).
 
+### Phase 18 — Expanded weapon arsenal
+
+Status: **built, awaiting review** (branch `claude/phase-18-expanded-arsenal`).
+Built:
+- 13 new fictional weapons made in code (`arsenal_designs.gd`), for 18 to choose
+  from: 4 assault rifles, 3 SMGs, 2 LMGs, 2 marksman rifles, 2 sniper rifles,
+  2 shotguns, 3 pistols; the original six unchanged;
+- each with statistics, hands, a third-person model, attachment slots and
+  compatibility, sights (Phase 17) and a pitched gunshot; a new Combat Scope 3x;
+- a weapon selection screen (category filters, 3D preview, statistics, compatible
+  attachments) and a chosen sidearm, in matches, LAN (protocol 6) and the training
+  ground;
+- bots use the whole arsenal (a weapon set per match, fair between teams);
+- unlock fields ready for Phase 19 (all new weapons available for now);
+- `arsenal_test.gd` (CI); the attachment, ADS and visuals tests cover all 19 weapons.
+
+Details: [PHASE_18_EXPANDED_ARSENAL.md](PHASE_18_EXPANDED_ARSENAL.md).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

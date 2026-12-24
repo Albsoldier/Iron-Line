@@ -157,7 +157,8 @@ static func _track(p: Node, sound: String) -> void:
 		p.queue_free())
 
 
-static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation := 0.03) -> void:
+## `pitch` shifts the whole sound (weapons that share a gunshot family, Phase 18).
+static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation := 0.03, pitch := 1.0) -> void:
 	# (A paused node starts no sound: it would wait, paused, and play late.)
 	if node == null or not node.is_inside_tree() or not node.can_process() or not _admit(sound):
 		return
@@ -165,7 +166,7 @@ static func play(node: Node, sound: String, volume_db := 0.0, pitch_variation :=
 	p.stream = stream(sound)
 	p.volume_db = volume_db
 	p.bus = bus_of(sound)
-	p.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_variation, pitch_variation))
 	node.add_child(p)
 	_track(p, sound)
 	p.play()
@@ -177,7 +178,7 @@ static func ui(node: Node, sound: String, volume_db := 0.0) -> void:
 
 
 ## A sound at a place in the world: quieter with distance, and from its direction.
-static func play_3d(parent: Node, sound: String, pos: Vector3, volume_db := 0.0, pitch_variation := 0.04) -> void:
+static func play_3d(parent: Node, sound: String, pos: Vector3, volume_db := 0.0, pitch_variation := 0.04, pitch := 1.0) -> void:
 	if parent == null or not parent.is_inside_tree() or not parent.can_process():
 		return
 	var listener := _listener(parent)
@@ -209,7 +210,7 @@ static func play_3d(parent: Node, sound: String, pos: Vector3, volume_db := 0.0,
 	p.attenuation_filter_cutoff_hz = 6000.0
 	p.attenuation_filter_db = -18.0
 	p.area_mask = 1 | AUDIO_AREA_LAYER  # the building's reverb (audio.gd)
-	p.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_variation, pitch_variation))
 	parent.add_child(p)
 	p.global_position = pos
 	_track(p, sound)

@@ -274,7 +274,8 @@ func _engage(delta: float) -> void:
 	bot.aim_target = aim_point + offset
 
 	# Movement while fighting: short-range guns close in first.
-	var preferred := 12.0 if bot.weapon_id == "shotgun" else (20.0 if bot.weapon_id == "smg" else 999.0)
+	var cat := String(bot.gun_stats.get("category", ""))
+	var preferred := 12.0 if cat == "shotgun" else (20.0 if cat == "smg" else 999.0)
 	if dist > OBJECTIVE_FIGHT_RANGE and _objective_needed():
 		# Domination: a far enemy doesn't stop it going for its zone (it shoots on the way).
 		bot.crouching = false

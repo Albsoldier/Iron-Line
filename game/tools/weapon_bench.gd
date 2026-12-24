@@ -17,6 +17,8 @@ const Profile := preload("res://scripts/profile.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 
 const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
+## --weapons=a,b: measure these instead (Phase 18: any of WeaponDesigns.IDS).
+var ids: Array = IDS.duplicate()
 
 var main
 var frames := 120
@@ -42,6 +44,8 @@ func _initialize() -> void:
 			Settings.graphics_quality = a.get_slice("=", 1)
 		elif a == "--attachments=full":
 			full_attachments = true
+		elif a.begins_with("--weapons="):
+			ids = Array(a.get_slice("=", 1).split(","))
 		elif a.begins_with("--frames="):
 			frames = int(a.get_slice("=", 1))
 	_run.call_deferred()
@@ -50,15 +54,15 @@ func _initialize() -> void:
 func _run() -> void:
 	# 4 first: the cold build, before anything has built a weapon.
 	var t := Time.get_ticks_usec()
-	for id in IDS:
+	for id in ids:
 		var m: Node3D = WeaponModels.build(id, true)
 		m.free()
-	print("BENCH build all six (cold, with arms): %.1f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
+	print("BENCH build all %d (cold, with arms): %.1f ms" % [ids.size(), (Time.get_ticks_usec() - t) / 1000.0])
 	t = Time.get_ticks_usec()
-	for id in IDS:
+	for id in ids:
 		var m: Node3D = WeaponModels.build(id, true)
 		m.free()
-	print("BENCH build all six (cached): %.1f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
+	print("BENCH build all %d (cached): %.1f ms" % [ids.size(), (Time.get_ticks_usec() - t) / 1000.0])
 
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -71,7 +75,7 @@ func _run() -> void:
 	var p = main.player
 	p.global_position = Vector3(0, 0, 6)
 	p.rotation.y = 0.0
-	for id in IDS:
+	for id in ids:
 		p.arsenal.give(id)
 	p.weapon.scripted = true
 	if full_attachments:
@@ -87,7 +91,7 @@ func _run() -> void:
 		for id in FULL:
 			WeaponVisuals.build(id, 0, FULL[id]).free()
 		print("BENCH third-person merged meshes for five configurations (first time): %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
-	for id in IDS:
+	for id in ids:
 		p.arsenal.equip(p.arsenal.slot_index(id))
 		p.weapon.aim_held = false
 		await _settle()
@@ -118,14 +122,14 @@ func _run() -> void:
 	# Switching through all six, twice.
 	var times: Array[float] = []
 	for round in 2:
-		for id in IDS:
+		for id in ids:
 			p.arsenal.equip(p.arsenal.slot_index(id))
 			var r := await _measure(20)
 			times.append(float(r.avg))
 	var avg := 0.0
 	for x in times:
 		avg += x
-	print("BENCH switching (12 changes) | frame ms avg %.2f | worst case avg %.2f" % [avg / times.size(), times.max()])
+	print("BENCH switching (%d changes) | frame ms avg %.2f | worst case avg %.2f" % [times.size(), avg / times.size(), times.max()])
 
 	# A reload.
 	p.arsenal.equip(p.arsenal.slot_index("rifle"))

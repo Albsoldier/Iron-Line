@@ -34,7 +34,16 @@ const GUN_NOISE := 70.0
 const CALLOUT_RANGE := 35.0
 const NAMES := ["Viper", "Hawk", "Bishop", "Raven", "Saber", "Ghost", "Mako", "Atlas", "Kodiak", "Falcon"]
 ## The bots' guns, by bot number: mostly rifles, with SMGs, shotguns and snipers.
-const BOT_WEAPONS := ["rifle", "smg", "rifle", "shotgun", "sniper", "rifle", "smg", "rifle", "shotgun", "sniper"]
+## Bots' weapons, by place in the team (the same on both teams: fair). Phase 18: four
+## sets of five from the expanded arsenal; each match on this computer uses the next set
+## (the first match the original one), so every weapon turns up with bots.
+const BOT_WEAPONS := ["rifle", "smg", "rifle", "shotgun", "sniper",
+		"ar_raider", "smg_wasp", "lmg_bulwark", "dmr_warden", "shotgun_riot",
+		"ar_bullpup", "smg_tunnel", "lmg_anvil", "dmr_ranger", "sniper_breaker",
+		"ar_battle", "smg", "ar_raider", "shotgun_riot", "dmr_warden"]
+const BOT_WEAPON_SET := 5
+## Matches started in this run of the game (picks the bots' weapon set).
+static var matches_started := 0
 const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 
 var level  # arena_level.gd
@@ -143,6 +152,8 @@ func _ready() -> void:
 		for i in int(settings.ffa_bots):
 			teams.append(i + 1)
 	var in_team := {}  # how many bots each team has so far
+	var weapon_set: int = (matches_started % (BOT_WEAPONS.size() / BOT_WEAPON_SET)) * BOT_WEAPON_SET
+	matches_started += 1
 	for i in teams.size():
 		var bot := BotScript.new()
 		bot.bot_name = NAMES[i % NAMES.size()]
@@ -151,7 +162,7 @@ func _ready() -> void:
 		# The same loadouts on both teams (by place in the team); free-for-all by order.
 		var k: int = int(in_team.get(teams[i], 0)) if is_team_mode() else i
 		in_team[teams[i]] = k + 1
-		bot.weapon_id = BOT_WEAPONS[k % BOT_WEAPONS.size()]
+		bot.weapon_id = BOT_WEAPONS[(weapon_set + k) % BOT_WEAPONS.size()]
 		bot.skill = skill
 		bot.skirmish = self
 		bot.rng.seed = hash(bot.bot_name) + i
