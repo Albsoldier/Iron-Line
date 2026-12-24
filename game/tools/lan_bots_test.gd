@@ -203,6 +203,16 @@ func _team_match_with_bots() -> void:
 	var a = main.net_match.soldiers[_ids.A]
 	var enemy_bot = sk.bots.filter(func(b) -> bool: return b.team != a.team)[0]
 	var eid: int = main.net_match._id_of(enemy_bot)
+	# Everyone else stands well clear first, facing away (as lan_combat_test's duels).
+	# Otherwise a frozen bot, the host's player or B can stand between the two, and the
+	# bot's shots hit them instead of A (its line of sight looks only for walls): an
+	# intermittent "the bot never hits A".
+	var aside := 0
+	for s in main.net_match.soldiers.values():
+		if s == a or s == enemy_bot or not is_instance_valid(s):
+			continue
+		main.authority.respawn(s, Transform3D(Basis.from_euler(Vector3(0, PI * 0.5, 0)), Vector3(14 + 3 * aside, 0, -14)))
+		aside += 1
 	for b in sk.bots:
 		if b != enemy_bot:
 			b.process_mode = Node.PROCESS_MODE_DISABLED  # the others wait
@@ -214,8 +224,24 @@ func _team_match_with_bots() -> void:
 		if victim == a:
 			a.health = 100
 	main.authority.damage_applied.connect(keep_alive)
-	_check(await _until(func() -> bool: return _damage_log.any(func(e: Array) -> bool: return e[0] == _ids.A and e[1] == eid), 8.0),
-			"a Hard bot spots A and shoots it, through the host's authority")
+	# What the bot does meanwhile (printed if it never hits A, to find out why).
+	var trace := []
+	var shots0: int = enemy_bot.shots_fired
+	var sampler := func() -> void:
+		if trace.size() < 40 and Engine.get_process_frames() % 15 == 0:
+			trace.append("%s/%s/%s" % [enemy_bot.brain.state_name(), "A" if enemy_bot.brain.target == a else str(enemy_bot.brain.target),
+					str(enemy_bot.global_position.snapped(Vector3.ONE * 0.1))])
+	process_frame.connect(sampler)
+	var ticks0 := Engine.get_physics_frames()
+	var hit_a: bool = await _until(func() -> bool: return _damage_log.any(func(e: Array) -> bool: return e[0] == _ids.A and e[1] == eid), 8.0)
+	process_frame.disconnect(sampler)
+	print("  info game time while waiting: %.1f s" % ((Engine.get_physics_frames() - ticks0) / 60.0))
+	if not hit_a:
+		print("  info the bot (%s, %s, mag %d, alive %s, health %d) fired %d shots; A at %s (alive %s); states: %s" % [
+				enemy_bot.bot_name, enemy_bot.arsenal.weapon_id(), int(enemy_bot.arsenal.slots[enemy_bot.arsenal.current].mag),
+				str(enemy_bot.alive), int(enemy_bot.health), enemy_bot.shots_fired - shots0, str(a.global_position.snapped(Vector3.ONE * 0.1)),
+				str(a.alive), ", ".join(trace)])
+	_check(hit_a, "a Hard bot spots A and shoots it, through the host's authority")
 	enemy_bot.process_mode = Node.PROCESS_MODE_DISABLED  # it stops (and stands still for the next part)
 	main.authority.damage_applied.disconnect(keep_alive)
 	a.health = 100
