@@ -494,6 +494,25 @@ Built:
 Details: [PHASE_15_WEAPON_GRAPHICS.md](PHASE_15_WEAPON_GRAPHICS.md). **Not done:**
 measurements on a real GPU (this environment renders in software).
 
+### Phase 16 — Modular weapon attachment system
+
+Status: **built, awaiting review** (branch `claude/phase-16-weapon-attachments`).
+Visual only: no gameplay effects, unlocks or loadout menu yet. Built:
+- attachment definitions as resources (`game/resources/attachments/`), a catalogue
+  that checks compatibility and cleans configurations, and a manager per soldier
+  (equip, unequip, replace, reset, defaults);
+- 27 attachments in six categories: the Phase 15 default parts plus 10 new ones
+  (Mini Reflex, Vertical Grip, Tactical Light, Compensator, Suppressor, Extended
+  and Polymer magazines, Skeleton and Precision stocks, Sling Mount);
+- first person (parts on the markers; the sight and muzzle follow the optic and
+  muzzle device) and third person (one merged mesh per configuration);
+- saved in the profile (optional key, version 3 kept), synced over LAN (validated by
+  the host), valid random looks for bots;
+- a development-only test panel (F8 on the training ground);
+- `attachments_test.gd` and `lan_attachments_test.gd` (CI).
+
+Details: [PHASE_16_WEAPON_ATTACHMENTS.md](PHASE_16_WEAPON_ATTACHMENTS.md).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

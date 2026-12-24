@@ -14,6 +14,7 @@
 ## and the others as puppets (net_match.gd). LAN matches don't pause.
 extends Node3D
 
+const AttachmentPanel := preload("res://scripts/dev/attachment_panel.gd")
 const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
@@ -56,6 +57,8 @@ var presenter: CombatPresenter
 var player: PlayerScript
 var skirmish: Skirmish  # only in the arena
 var hud: Hud
+## The development attachment panel when open (Phase 16, dev/attachment_panel.gd).
+var attachment_panel: AttachmentPanel
 ## This computer's player profile (profile.gd), loaded at start-up.
 var profile
 ## What the last match earned: {xp_gained, level_up, new_unlocks, saved, note}.
@@ -167,6 +170,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	player.rotation.y = level.spawn_yaw
 	player.loadout = WeaponData.RANGE_LOADOUT if mode == "range" else WeaponData.loadout(arena_settings.primary)
 	player.camo = profile.worn_camo()
+	player.attachments.load_configs(profile.attachments)  # (Phase 16) cleaned: unknown ids show the default
 	add_child(player)
 	var input := LocalInput.new()
 	input.name = "LocalInput"
@@ -578,6 +582,8 @@ func _before_quit() -> void:
 
 
 func _set_state(state: String) -> void:
+	if state != "playing":
+		close_attachment_panel()
 	if state != "lan" and lan_open and lan_menu != null:
 		lan_menu.close()
 		lan_open = false
@@ -590,8 +596,44 @@ func _set_state(state: String) -> void:
 	hud.show_state(state)
 
 
+## Opens the development attachment panel: the player stops, the mouse is free.
+func open_attachment_panel() -> void:
+	if attachment_panel != null or player == null:
+		return
+	attachment_panel = AttachmentPanel.new()
+	attachment_panel.name = "AttachmentPanel"
+	add_child(attachment_panel)
+	attachment_panel.setup(self)
+	player.input_enabled = false
+	_had_capture = false
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_attachment_panel() -> void:
+	if attachment_panel == null:
+		return
+	attachment_panel.queue_free()
+	attachment_panel = null
+	if player != null:
+		player.input_enabled = playing
+	if playing and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.is_end_screen_open() or lan_open:
+		return
+	# The development attachment panel (Phase 16): F8 on the training ground.
+	if attachment_panel != null:
+		if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8):
+			close_attachment_panel()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 \
+			and playing and mode == "range" and AttachmentPanel.enabled():
+		open_attachment_panel()
+		get_viewport().set_input_as_handled()
 		return
 	if hud.is_profile_open():
 		if event.is_action_pressed("pause"):
@@ -613,7 +655,7 @@ func _process(delta: float) -> void:
 	if _collect_wait <= 0.0:
 		_collect_wait = 1.0
 		EnvironmentKit.collect_stale()  # other maps' finished background loads (Phase 14)
-	if not playing or player.scripted or DisplayServer.get_name() == "headless":
+	if not playing or player.scripted or DisplayServer.get_name() == "headless" or attachment_panel != null:
 		return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not _had_capture:

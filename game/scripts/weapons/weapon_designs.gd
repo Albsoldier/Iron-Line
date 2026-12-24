@@ -4,23 +4,42 @@
 ##
 ## Each design gives:
 ## - "base": the gun without its attachments (receiver, barrel, handguard, grip...);
-## - "parts": mount marker -> {"id", "kit"}, each default attachment built in its
-##   marker's own space, so Phase 16 can swap it without touching the base;
+## - "parts": mount marker -> {"id"}: the default attachment on each mount (built by
+##   attachment_designs.gd, in the marker's own space, so it can be swapped);
 ## - "markers": name -> position (weapon space: barrel along -Z, up +Y, the grip point
 ##   at the origin, the same as the old models, so the arms and aiming still fit);
-## - "sight_height", "eye_relief", "sight_type", "muzzle_tip" (from the Muzzle marker).
+## - "sight_height", "eye_relief", "sight_type", "muzzle_tip": with the default
+##   attachments (the default optic's sight, the default muzzle device's tip);
+## - "base_sight", "base_eye_relief", "base_sight_type": the gun's own iron sights,
+##   when it has some (used when no optic is fitted);
+## - "slots": the attachment categories it accepts besides its defaults
+##   (attachment_def.gd).
 ## `detail` 1 is first person; 0 is the third-person level (fewer sides, no bevels or
 ## small details: weapon_kit.gd).
 extends RefCounted
 
 const WeaponKit := preload("res://scripts/weapons/weapon_kit.gd")
+const AttachmentDesigns := preload("res://scripts/weapons/attachment_designs.gd")
 
 const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
 
 
+## The attachment categories each weapon accepts (attachment_def.gd): a weapon only
+## offers the slots listed here, whatever an attachment's own list says.
+const SLOTS := {
+	"rifle": ["optic", "underbarrel", "muzzle", "magazine", "stock", "cosmetic"],
+	"smg": ["optic", "underbarrel", "muzzle", "magazine", "stock", "cosmetic"],
+	"shotgun": ["optic", "underbarrel", "cosmetic"],
+	"sniper": ["muzzle", "stock"],
+	"pistol": ["optic", "underbarrel", "muzzle"],
+	"launcher": [],
+}
+
+
 static func design(id: String, detail := 1) -> Dictionary:
-	var d := {"base": WeaponKit.new(detail), "parts": {}, "markers": {}, "detail": detail,
-			"sight_height": 0.0, "eye_relief": 0.3, "sight_type": "iron", "muzzle_tip": Vector3.ZERO}
+	var d := {"base": WeaponKit.new(detail), "parts": {}, "markers": {}, "detail": detail, "id": id,
+			"sight_height": 0.0, "eye_relief": 0.3, "sight_type": "iron", "muzzle_tip": Vector3.ZERO,
+			"slots": SLOTS.get(id, [])}
 	match id:
 		"smg":
 			_smg(d)
@@ -34,13 +53,46 @@ static func design(id: String, detail := 1) -> Dictionary:
 			_launcher(d)
 		_:
 			_rifle(d)
+	_finish(d)
 	return d
 
 
-static func _part(d: Dictionary, marker: String, id: String) -> WeaponKit:
-	var k := WeaponKit.new(int(d.detail))
-	d.parts[marker] = {"id": id, "kit": k}
-	return k
+static var _defaults := {}
+
+
+## Weapon `id`'s default attachments: {mount marker: attachment id} (cached).
+static func design_defaults(id: String) -> Dictionary:
+	if not _defaults.has(id):
+		var d := design(id, 0)
+		var out := {}
+		for marker in d.parts:
+			out[marker] = String(d.parts[marker].id)
+		_defaults[id] = out
+	return _defaults[id]
+
+
+## Sets the default attachment on `marker`.
+static func _part(d: Dictionary, marker: String, id: String) -> void:
+	d.parts[marker] = {"id": id}
+
+
+## The sight and the muzzle tip with the default attachments: the default optic's sight
+## if it has one, else the gun's own iron sights; the muzzle device's tip, else the
+## Muzzle marker.
+static func _finish(d: Dictionary) -> void:
+	var optic: Dictionary = AttachmentDesigns.info(String(d.parts.get("OpticMount", {}).get("id", "")), d.id)
+	if optic.has("sight"):
+		d.markers["SightAlignment"] = d.markers.OpticMount + optic.sight
+		d.sight_height = d.markers.SightAlignment.y
+		d.eye_relief = float(optic.eye_relief)
+		d.sight_type = String(optic.sight_type)
+	elif d.has("base_sight"):
+		d.markers["SightAlignment"] = d.base_sight
+		d.sight_height = d.base_sight.y
+		d.eye_relief = float(d.base_eye_relief)
+		d.sight_type = "iron"
+	var muzzle: Dictionary = AttachmentDesigns.info(String(d.parts.get("Muzzle", {}).get("id", "")), d.id)
+	d.muzzle_tip = d.markers.Muzzle + muzzle.get("tip", Vector3.ZERO)
 
 
 static func _pts(a: Array) -> PackedVector2Array:
@@ -96,29 +148,10 @@ static func _rifle(d: Dictionary) -> void:
 	k.box("steel", Vector3(-0.036, bore - 0.006, -0.25), Vector3(-0.031, bore + 0.006, -0.234), 0.0006)
 
 	# Attachments (each in its marker's space).
-	var muz := _part(d, "Muzzle", "birdcage")        # flash hider
-	muz.tube("steel", 0.011, Vector2.ZERO, -0.052, 0.0, 0, 0.0015)
-	if int(d.detail) >= 1:
-		for a in 4:
-			var ang := TAU * a / 4.0 + 0.4
-			var c := Vector3(cos(ang), sin(ang), 0) * 0.0108
-			muz.slot(c + Vector3(-0.0022, -0.0022, -0.04), c + Vector3(0.0022, 0.0022, -0.014))
-	var mag := _part(d, "MagazineSlot", "mag_30")    # a curved 30-round magazine
-	mag.profile("metal", _pts([[0.031, 0.0], [-0.031, 0.0], [-0.036, -0.03], [-0.045, -0.062], [-0.058, -0.094], [-0.074, -0.124],
-			[-0.03, -0.138], [-0.017, -0.106], [-0.006, -0.074], [0.003, -0.044], [0.012, -0.02]]), -0.0115, 0.0115, 0.0018)
-	mag.profile("polymer", _pts([[-0.079, -0.122], [-0.026, -0.14], [-0.023, -0.148], [-0.081, -0.13]]), -0.0125, 0.0125, 0.0012)   # floor plate
-	for i in 3:
-		mag.side_slots(0.0115, -0.034 - i * 0.03, -0.028 - i * 0.03, -0.028 - i * 0.012, -0.008 - i * 0.011)   # ribs
-	var stock := _part(d, "StockSlot", "carbine_stock")
-	stock.profile("polymer", _pts([[0.055, 0.03], [0.198, 0.03], [0.2, -0.086], [0.188, -0.092], [0.13, -0.05], [0.07, -0.022], [0.055, -0.012]]), -0.017, 0.017, 0.0022)
-	stock.box("rubber", Vector3(-0.018, -0.094, 0.198), Vector3(0.018, 0.034, 0.212), 0.002)   # butt pad
-	stock.slot(Vector3(-0.0178, -0.03, 0.1), Vector3(0.0178, 0.012, 0.17))
-	var optic := _part(d, "OpticMount", "red_dot")   # a tube red-dot sight on a riser
-	optic.box("metal", Vector3(-0.0115, 0.0, -0.022), Vector3(0.0115, 0.016, 0.022))
-	optic.ring("metal", 0.019, 0.0155, Vector2(0, 0.036), -0.034, 0.03)
-	optic.ring("metal", 0.0205, 0.0155, Vector2(0, 0.036), -0.036, -0.026)          # objective bell
-	optic.box("metal", Vector3(0.017, 0.028, -0.008), Vector3(0.026, 0.044, 0.012))   # turret
-	optic.ring("glass", 0.0156, 0.0138, Vector2(0, 0.036), -0.0255, -0.0245)        # the lens's coated rim (the view stays clear)
+	_part(d, "Muzzle", "birdcage")        # flash hider
+	_part(d, "MagazineSlot", "mag_30")    # a curved 30-round magazine
+	_part(d, "StockSlot", "carbine_stock")
+	_part(d, "OpticMount", "red_dot")   # a tube red-dot sight on a riser
 	d.markers = {
 		"OpticMount": Vector3(0, top + 0.0095, -0.03),
 		"UnderbarrelMount": Vector3(0, bore - 0.031, -0.33),
@@ -128,12 +161,6 @@ static func _rifle(d: Dictionary) -> void:
 		"CosmeticSlot": Vector3(-0.0135, 0.045, 0.0),
 		"EjectionPort": Vector3(0.0142, 0.041, -0.01),
 	}
-	var dot_centre: Vector3 = d.markers.OpticMount + Vector3(0, 0.036, 0)
-	d.markers["SightAlignment"] = dot_centre
-	d.sight_height = dot_centre.y
-	d.eye_relief = 0.26
-	d.sight_type = "red_dot"
-	d.muzzle_tip = d.markers.Muzzle + Vector3(0, 0, -0.052)
 
 
 # --- K5 Compact --------------------------------------------------------------------
@@ -162,40 +189,19 @@ static func _smg(d: Dictionary) -> void:
 	k.profile("steel", _pts([[0.07, -0.024], [0.076, -0.024], [0.078, -0.042], [0.072, -0.044]]), -0.0026, 0.0026, 0.0006)
 	k.box("steel", Vector3(-0.0165, -0.012, 0.1), Vector3(-0.0145, 0.0, 0.118), 0.0005)   # selector
 
-	var muz := _part(d, "Muzzle", "thread_cap")
-	muz.tube("steel", 0.0098, Vector2.ZERO, -0.02, 0.0, 0, 0.0012)
-	var mag := _part(d, "MagazineSlot", "mag_smg")   # straight, the left hand holds it
-	mag.box("metal", Vector3(-0.0105, -0.118, -0.019), Vector3(0.0105, 0.0, 0.019), 0.0016)
-	mag.box("polymer", Vector3(-0.0118, -0.126, -0.023), Vector3(0.0118, -0.116, 0.023), 0.0012)
-	for i in 3:
-		mag.side_slots(0.0105, -0.03 - i * 0.03, -0.024 - i * 0.03, -0.012, 0.012)
-	var stock := _part(d, "StockSlot", "folding_stock")   # folded beside the receiver's rear
-	stock.tube("metal", 0.006, Vector2(0.0, 0.004), 0.0, 0.118, 8)
-	stock.tube("metal", 0.006, Vector2(0.0, -0.045), 0.0, 0.118, 8)
-	stock.box("polymer", Vector3(-0.014, -0.064, 0.112), Vector3(0.014, 0.02, 0.128), 0.002)
-	stock.box("rubber", Vector3(-0.015, -0.066, 0.126), Vector3(0.015, 0.022, 0.134), 0.0015)
-	var optic := _part(d, "OpticMount", "holo")   # a holographic sight: an open window
-	optic.box("metal", Vector3(-0.017, 0.0, -0.036), Vector3(0.017, 0.013, 0.03), 0.0015)
-	optic.box("metal", Vector3(-0.018, 0.013, -0.036), Vector3(-0.0145, 0.05, -0.022), 0.001)   # window frame: left
-	optic.box("metal", Vector3(0.0145, 0.013, -0.036), Vector3(0.018, 0.05, -0.022), 0.001)     # right
-	optic.box("metal", Vector3(-0.018, 0.046, -0.036), Vector3(0.018, 0.051, -0.022), 0.001)    # top
-	optic.box("glass", Vector3(-0.0145, 0.013, -0.0305), Vector3(0.0145, 0.0155, -0.0295), 0.0)    # the window's lower edge
-	optic.box("metal", Vector3(0.017, 0.004, -0.006), Vector3(0.024, 0.012, 0.02), 0.001)        # buttons
+	_part(d, "Muzzle", "thread_cap")
+	_part(d, "MagazineSlot", "mag_smg")   # straight, the left hand holds it
+	_part(d, "StockSlot", "folding_stock")   # folded beside the receiver's rear
+	_part(d, "OpticMount", "holo")   # a holographic sight: an open window
 	d.markers = {
 		"OpticMount": Vector3(0, top + 0.0085, -0.02),
-		"UnderbarrelMount": Vector3(0, -0.026, -0.15),
+		"UnderbarrelMount": Vector3(0, 0.0, -0.155),   # under the receiver, ahead of the magazine
 		"Muzzle": Vector3(0, bore, -0.284),
 		"MagazineSlot": Vector3(0, -0.04, -0.068),
 		"StockSlot": Vector3(0, 0.03, 0.14),
 		"CosmeticSlot": Vector3(-0.016, 0.03, -0.05),
 		"EjectionPort": Vector3(0.0166, 0.033, -0.03),
 	}
-	var c: Vector3 = d.markers.OpticMount + Vector3(0, 0.031, -0.029)
-	d.markers["SightAlignment"] = c
-	d.sight_height = c.y
-	d.eye_relief = 0.24
-	d.sight_type = "red_dot"
-	d.muzzle_tip = d.markers.Muzzle + Vector3(0, 0, -0.02)
 
 
 # --- M12 Breacher --------------------------------------------------------------------
@@ -231,16 +237,9 @@ static func _shotgun(d: Dictionary) -> void:
 		z += 0.016
 	k.box("metal", Vector3(-0.004, -0.02, -0.15), Vector3(0.004, 0.004, -0.1), 0.0006)   # action bar
 
-	var muz := _part(d, "Muzzle", "choke")
-	muz.tube("steel", 0.0122, Vector2.ZERO, -0.016, 0.0, 0, 0.0015)
-	var stock := _part(d, "StockSlot", "fixed_stock")
-	stock.profile("fde", _pts([[0.0, 0.03], [0.0, -0.024], [0.03, -0.036], [0.19, -0.094], [0.2, -0.096], [0.2, -0.012], [0.07, 0.004], [0.03, 0.012], [0.012, 0.026]]), -0.017, 0.017, 0.0025)
-	stock.box("rubber", Vector3(-0.018, -0.098, 0.198), Vector3(0.018, 0.0, 0.214), 0.002)
-	stock.side_slots(0.017, -0.04, -0.02, 0.08, 0.15)
-	var shells := _part(d, "CosmeticSlot", "shell_carrier")   # spare shells on the left side
-	for i in 4:
-		shells.tube("fde", 0.0055, Vector2(0, 0.0 + 0.0), -0.03 + i * 0.014, -0.03 + i * 0.014 + 0.012, 8, 0.0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.006, 0.0, 0.0)))
-	shells.box("polymer", Vector3(-0.004, -0.014, -0.034), Vector3(0.0, 0.014, 0.024), 0.001)
+	_part(d, "Muzzle", "choke")
+	_part(d, "StockSlot", "fixed_stock")
+	_part(d, "CosmeticSlot", "shell_carrier")   # spare shells on the left side
 	d.markers = {
 		"OpticMount": Vector3(0, 0.04, -0.02),
 		"UnderbarrelMount": Vector3(0, -0.034, -0.24),
@@ -250,12 +249,8 @@ static func _shotgun(d: Dictionary) -> void:
 		"CosmeticSlot": Vector3(-0.0165, 0.006, -0.03),
 		"EjectionPort": Vector3(0.0165, 0.017, -0.02),
 	}
-	var c := Vector3(0, 0.052, 0.064)
-	d.markers["SightAlignment"] = c
-	d.sight_height = c.y
-	d.eye_relief = 0.28
-	d.sight_type = "iron"
-	d.muzzle_tip = d.markers.Muzzle + Vector3(0, 0, -0.016)
+	d.base_sight = Vector3(0, 0.052, 0.064)   # notch and bead
+	d.base_eye_relief = 0.28
 
 
 # --- SR-9 Longbow --------------------------------------------------------------------
@@ -285,30 +280,10 @@ static func _sniper(d: Dictionary) -> void:
 	k.profile("steel", _pts([[0.084, -0.03], [0.09, -0.03], [0.093, -0.046], [0.087, -0.048]]), -0.0026, 0.0026, 0.0006)
 	k.box("steel", Vector3(-0.0045, -0.04, -0.32), Vector3(0.0045, -0.03, -0.3), 0.0006)   # sling stud
 
-	var muz := _part(d, "Muzzle", "brake")
-	muz.box("steel", Vector3(-0.012, -0.011, -0.05), Vector3(0.012, 0.011, 0.0), 0.0018)
-	for i in 3:
-		muz.side_slots(0.012, -0.006, 0.006, -0.044 + i * 0.014, -0.036 + i * 0.014)
-	var mag := _part(d, "MagazineSlot", "mag_box")
-	mag.box("metal", Vector3(-0.012, -0.05, -0.034), Vector3(0.012, 0.0, 0.034), 0.0016)
-	mag.box("polymer", Vector3(-0.013, -0.058, -0.037), Vector3(0.013, -0.048, 0.037), 0.0012)
-	var stock := _part(d, "StockSlot", "chassis_stock")
-	stock.profile("fde", _pts([[0.0, 0.008], [0.29, 0.012], [0.3, -0.098], [0.284, -0.104], [0.2, -0.074], [0.11, -0.06], [0.06, -0.044], [0.0, -0.034]]), -0.019, 0.019, 0.0025)
-	stock.box("fde", Vector3(-0.017, 0.012, 0.1), Vector3(0.017, 0.03, 0.24), 0.003)     # cheek rest
-	stock.box("rubber", Vector3(-0.02, -0.106, 0.298), Vector3(0.02, 0.016, 0.314), 0.002)
-	stock.side_slots(0.019, -0.05, -0.02, 0.15, 0.24)
-	var scope := _part(d, "OpticMount", "scope_8x")
-	for zz in [-0.06, 0.05]:
-		scope.box("metal", Vector3(-0.011, 0.0, zz - 0.009), Vector3(0.011, 0.03, zz + 0.009), 0.0012)   # rings' bases
-		scope.ring("metal", 0.016, 0.013, Vector2(0, 0.04), zz - 0.009, zz + 0.009)
-	scope.tube("metal", 0.0128, Vector2(0, 0.04), -0.13, 0.12)
-	scope.tube("metal", 0.022, Vector2(0, 0.04), -0.19, -0.13, 0, 0.002, Transform3D.IDENTITY, 0.0128)   # objective bell
-	scope.tube("metal", 0.024, Vector2(0, 0.04), -0.205, -0.19, 0, 0.0015)
-	scope.tube("glass", 0.02, Vector2(0, 0.04), -0.2065, -0.205)
-	scope.tube("metal", 0.017, Vector2(0, 0.04), 0.12, 0.175, 0, 0.002, Transform3D.IDENTITY, 0.019)  # eyepiece
-	scope.tube("glass", 0.0165, Vector2(0, 0.04), 0.175, 0.1765)
-	scope.tube("metal", 0.0095, Vector2.ZERO, 0.0, 0.016, 12, 0.0015, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.0525, 0.0)))   # elevation turret (up)
-	scope.tube("metal", 0.0085, Vector2.ZERO, 0.0, 0.014, 12, 0.0015, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.0125, 0.04, 0.0)))    # windage turret (right)
+	_part(d, "Muzzle", "brake")
+	_part(d, "MagazineSlot", "mag_box")
+	_part(d, "StockSlot", "chassis_stock")
+	_part(d, "OpticMount", "scope_8x")
 	d.markers = {
 		"OpticMount": Vector3(0, bore + 0.0225, -0.01),
 		"UnderbarrelMount": Vector3(0, -0.032, -0.4),
@@ -318,12 +293,6 @@ static func _sniper(d: Dictionary) -> void:
 		"CosmeticSlot": Vector3(-0.022, -0.012, -0.3),
 		"EjectionPort": Vector3(0.017, 0.021, 0.0),
 	}
-	var c: Vector3 = d.markers.OpticMount + Vector3(0, 0.04, 0.0)
-	d.markers["SightAlignment"] = c
-	d.sight_height = c.y
-	d.eye_relief = 0.36
-	d.sight_type = "scope"
-	d.muzzle_tip = d.markers.Muzzle + Vector3(0, 0, -0.05)
 
 
 # --- P9 Sidearm ----------------------------------------------------------------------
@@ -356,8 +325,7 @@ static func _pistol(d: Dictionary) -> void:
 	k.box("metal", Vector3(0.0022, 0.037, 0.04), Vector3(0.0095, 0.0475, 0.052), 0.0006)
 	k.box("metal", Vector3(-0.0022, 0.037, -0.138), Vector3(0.0022, 0.0475, -0.13), 0.0005)
 	k.box("glass", Vector3(-0.0012, 0.0435, -0.1385), Vector3(0.0012, 0.0455, -0.1375), 0.0)
-	var mag := _part(d, "MagazineSlot", "mag_pistol")   # the base plate below the grip
-	mag.profile("polymer", _pts([[-0.018, 0.0], [0.016, 0.0], [0.02, -0.008], [-0.018, -0.008]]), -0.013, 0.013, 0.0012)
+	_part(d, "MagazineSlot", "mag_pistol")   # the base plate below the grip
 	d.markers = {
 		"OpticMount": Vector3(0, 0.037, 0.02),
 		"UnderbarrelMount": Vector3(0, -0.016, -0.11),
@@ -367,12 +335,8 @@ static func _pistol(d: Dictionary) -> void:
 		"CosmeticSlot": Vector3(-0.0122, 0.02, -0.05),
 		"EjectionPort": Vector3(0.007, 0.037, -0.035),
 	}
-	var c := Vector3(0, 0.0465, 0.046)
-	d.markers["SightAlignment"] = c
-	d.sight_height = c.y
-	d.eye_relief = 0.32
-	d.sight_type = "iron"
-	d.muzzle_tip = d.markers.Muzzle
+	d.base_sight = Vector3(0, 0.0465, 0.046)   # three-dot sights
+	d.base_eye_relief = 0.32
 
 
 # --- RL-4 Launcher --------------------------------------------------------------------
@@ -396,11 +360,7 @@ static func _launcher(d: Dictionary) -> void:
 	k.box("metal", Vector3(-0.07, 0.03, -0.16), Vector3(-0.04, 0.045, -0.04), 0.0015)   # sight bracket
 	k.box("metal", Vector3(-0.048, 0.0, -0.15), Vector3(-0.03, 0.04, -0.05), 0.0015)
 
-	var sight := _part(d, "OpticMount", "folding_sight")
-	sight.ring("metal", 0.012, 0.0085, Vector2(0, 0.025), -0.004, 0.004, 12)          # rear aperture
-	sight.box("metal", Vector3(-0.003, 0.0, -0.003), Vector3(0.003, 0.014, 0.003), 0.0005)
-	sight.box("metal", Vector3(-0.0015, 0.016, -0.084), Vector3(0.0015, 0.031, -0.08), 0.0004)   # front post
-	sight.box("metal", Vector3(-0.004, 0.0, -0.086), Vector3(0.004, 0.017, -0.078), 0.0005)
+	_part(d, "OpticMount", "folding_sight")
 	d.markers = {
 		"OpticMount": Vector3(-0.06, 0.045, -0.06),
 		"UnderbarrelMount": Vector3(0, -0.055, -0.3),
@@ -410,9 +370,3 @@ static func _launcher(d: Dictionary) -> void:
 		"CosmeticSlot": Vector3(0.055, 0.0, -0.2),
 		"EjectionPort": Vector3(0, 0, 0.37),
 	}
-	var c: Vector3 = d.markers.OpticMount + Vector3(0, 0.025, 0.0)
-	d.markers["SightAlignment"] = c
-	d.sight_height = c.y
-	d.eye_relief = 0.3
-	d.sight_type = "launcher"
-	d.muzzle_tip = d.markers.Muzzle

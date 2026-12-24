@@ -43,11 +43,12 @@ status: `docs/ROADMAP.md`.
     (`authority test passed`), `results_test.gd` (`results test passed`) and
     `environment_test.gd` (`environment test passed`), `maps_modes_test.gd`
     (`maps and modes test passed`), `release_test.gd` (`release test passed`) and
-    `weapon_visuals_test.gd` (`weapon visuals test passed`);
+    `weapon_visuals_test.gd` (`weapon visuals test passed`) and `attachments_test.gd`
+    (`attachments test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
-    `lan_bots_test.gd` (`lan bots test passed`), `lan_results_test.gd` (`lan results
+    `lan_bots_test.gd` (`lan bots test passed`), `lan_attachments_test.gd` (`lan attachments test passed`), `lan_results_test.gd` (`lan results
     test passed`), `lan_stability_test.gd` (`lan stability test passed`) and
     `lan_modes_test.gd` (`lan modes test passed`), without
     `--fixed-fps`;
@@ -129,6 +130,15 @@ status: `docs/ROADMAP.md`.
   rate or authority. `assets/weapons/textures_hq` is Windows-only; its detail texture
   is GPU-compressed with mipmaps but not imported as a normal map (its blue channel is
   roughness). Run `weapon_shots.gd` with `--fixed-fps 60` so effects are caught.
+- **Weapon attachments (Phase 16):** definitions are resources in
+  `resources/attachments/` listed in `library.tres`; saves and network messages use
+  their `id` only, never a path, and an id never changes once released. Anything read
+  from a save or the network goes through `AttachmentCatalog.clean()` (unknown or
+  incompatible entries show the default). Attachments are visual only: never put
+  gameplay modifiers in `attachment_def.gd` (a separate resource, applied by the
+  authority, when they come). The profile's `attachments` key is optional (profile
+  version 3 kept); keep unknown ids in the file. The LAN protocol is 5. The test panel
+  (`dev/attachment_panel.gd`) stays development-only.
   Returning to the main menu unloads a match that can't be continued. Measure with
   `tools/perf_bench.gd` (CPU, memory, repeated matches), `tools/map_soak.gd` (stuck or
   falling bots) and the in-game benchmark (`--iron-line-benchmark-map=all`).

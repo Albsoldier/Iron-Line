@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_ye60t"]
+
+[resource]
+script = ExtResource("1_ye60t")
+id = "compensator"
+display_name = "Compensator"
+description = "A short ported compensator (visual only: recoil is unchanged)."
+category = "muzzle"
+compatible_weapons = PackedStringArray("rifle", "smg", "sniper")
+design = "compensator"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

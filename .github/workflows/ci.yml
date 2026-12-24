@@ -224,6 +224,20 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " weapon_visuals.log; then exit 1; fi
           grep -q "weapon visuals test passed" weapon_visuals.log
 
+      - name: Attachments test (library, manager, visuals, saves, bots, cleanup, test panel)
+        run: |
+          set -o pipefail
+          timeout 600 godot --headless --path game --fixed-fps 60 --script res://tools/attachments_test.gd 2>&1 | tee attachments.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " attachments.log; then exit 1; fi
+          grep -q "attachments test passed" attachments.log
+
+      - name: LAN attachments test (host validation, sync to clients, late loading, switching)
+        run: |
+          set -o pipefail
+          timeout 400 godot --headless --path game --script res://tools/lan_attachments_test.gd 2>&1 | tee lan_attachments.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " lan_attachments.log; then exit 1; fi
+          grep -q "lan attachments test passed" lan_attachments.log
+
       - name: LAN modes test (Domination and the new maps over LAN)
         run: |
           set -o pipefail

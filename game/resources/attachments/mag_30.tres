@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_pmhag"]
+
+[resource]
+script = ExtResource("1_pmhag")
+id = "mag_30"
+display_name = "30-Round Magazine"
+description = "The AR-7's curved steel magazine."
+category = "magazine"
+compatible_weapons = PackedStringArray("rifle")
+design = "mag_30"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_t01w7"]
+
+[resource]
+script = ExtResource("1_t01w7")
+id = "mag_pistol"
+display_name = "Pistol Magazine"
+description = "The P9's magazine base plate."
+category = "magazine"
+compatible_weapons = PackedStringArray("pistol")
+design = "mag_pistol"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

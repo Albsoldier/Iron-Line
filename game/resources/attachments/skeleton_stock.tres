@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_wpsbg"]
+
+[resource]
+script = ExtResource("1_wpsbg")
+id = "skeleton_stock"
+display_name = "Skeleton Stock"
+description = "A light open-frame stock."
+category = "stock"
+compatible_weapons = PackedStringArray("rifle", "smg")
+design = "skeleton_stock"
+mount = ""
+weapon_offsets = {
+"smg": Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, -0.05)
+}
+unlock_requirement = {}
+placeholder = false

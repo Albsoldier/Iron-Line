@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_4pm6h"]
+
+[resource]
+script = ExtResource("1_4pm6h")
+id = "chassis_stock"
+display_name = "Chassis Stock"
+description = "The SR-9's chassis stock with cheek rest."
+category = "stock"
+compatible_weapons = PackedStringArray("sniper")
+design = "chassis_stock"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

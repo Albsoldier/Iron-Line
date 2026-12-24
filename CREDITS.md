@@ -45,6 +45,10 @@ CC0 1.0. Its blue colour isn't used. Fetched by `tools/weapons/fetch_textures.py
 
 The polymer grain, muzzle flash, smoke and casings are generated in code.
 
+The weapon attachments (Phase 16: optics, grips, lights, muzzle devices, magazines,
+stocks, the sling mount; `game/scripts/weapons/attachment_designs.gd`) are original
+designs built in code too, using the same materials. No other assets.
+
 ### Textures: Poly Haven
 
 From [Poly Haven](https://polyhaven.com), CC0 1.0. Colour (and two normal) maps at

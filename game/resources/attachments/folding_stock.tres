@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_vtgm6"]
+
+[resource]
+script = ExtResource("1_vtgm6")
+id = "folding_stock"
+display_name = "Folding Stock"
+description = "The K5's side-folding stock, folded."
+category = "stock"
+compatible_weapons = PackedStringArray("smg")
+design = "folding_stock"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

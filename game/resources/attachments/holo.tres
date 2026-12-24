@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_q83k4"]
+
+[resource]
+script = ExtResource("1_q83k4")
+id = "holo"
+display_name = "Holographic Sight"
+description = "An open-window holographic sight. The K5's standard optic."
+category = "optic"
+compatible_weapons = PackedStringArray("rifle", "smg", "shotgun")
+design = "holo"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

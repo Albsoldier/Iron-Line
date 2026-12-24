@@ -12,6 +12,7 @@ extends CharacterBody3D
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Effects := preload("res://scripts/effects.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const AttachmentManager := preload("res://scripts/weapons/attachment_manager.gd")
 const BotModel := preload("res://scripts/bot_model.gd")
 const BotBrain := preload("res://scripts/bot_brain.gd")
 const Stairs := preload("res://scripts/stairs.gd")
@@ -35,6 +36,10 @@ const GRENADES := 1
 
 var team := 1
 var bot_name := "Bot"
+## What its weapon wears (Phase 16, visual only). Unless set before it enters the tree
+## (or `random_attachments` is off), it picks a valid random look from its name.
+var attachments := AttachmentManager.new()
+var random_attachments := true
 ## Show this bot's name above its head (the player's teammates).
 var nameplate := false
 var skill: Dictionary = {}
@@ -116,8 +121,11 @@ func _ready() -> void:
 	arsenal.equip_delay = false
 	arsenal.grenade_count = GRENADES
 	arsenal.set_loadout([weapon_id])
+	if random_attachments and attachments.to_dict().is_empty():
+		# (Phase 16) a valid look of its own, the same for the same name.
+		attachments.load_configs({weapon_id: AttachmentManager.random_config(weapon_id, bot_name)})
 	model = BotModel.new()
-	model.build(team, weapon_id)
+	model.build(team, weapon_id, attachments)
 	add_child(model)
 
 	# Sized to the toon soldier: short legs, a stocky body and a big helmeted head.

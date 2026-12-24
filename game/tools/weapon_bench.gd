@@ -7,6 +7,8 @@
 ## 2. Continuous fire (the K5, full auto, 180 frames): frame time and the effects alive.
 ## 3. Switching through all six weapons, and a reload: frame time.
 ## 4. The weapons' build time (the first time each is made, then cached).
+## 5. (Phase 16) With --attachments=full every weapon wears a full configuration, and
+##    the time to change configurations is measured (first time, then cached).
 ## Prints one line per case. Writes nothing to the player's files.
 extends SceneTree
 
@@ -18,6 +20,15 @@ const IDS := ["rifle", "smg", "shotgun", "sniper", "pistol", "launcher"]
 
 var main
 var frames := 120
+var full_attachments := false
+## A full configuration per weapon (as tools/attachment_shots.gd).
+const FULL := {
+	"rifle": {"optic": "holo", "underbarrel": "vertical_grip", "muzzle": "suppressor", "magazine": "mag_extended", "stock": "skeleton_stock", "cosmetic": "sling_mount"},
+	"smg": {"optic": "reflex_mini", "underbarrel": "tac_light", "muzzle": "compensator", "magazine": "mag_polymer", "stock": "skeleton_stock"},
+	"shotgun": {"optic": "red_dot", "underbarrel": "tac_light"},
+	"sniper": {"muzzle": "suppressor", "stock": "precision_stock"},
+	"pistol": {"optic": "reflex_mini", "underbarrel": "tac_light", "muzzle": "suppressor"},
+}
 
 
 func _initialize() -> void:
@@ -29,6 +40,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--quality="):
 			Settings.graphics_quality = a.get_slice("=", 1)
+		elif a == "--attachments=full":
+			full_attachments = true
 		elif a.begins_with("--frames="):
 			frames = int(a.get_slice("=", 1))
 	_run.call_deferred()
@@ -61,6 +74,19 @@ func _run() -> void:
 	for id in IDS:
 		p.arsenal.give(id)
 	p.weapon.scripted = true
+	if full_attachments:
+		var WeaponVisuals = load("res://scripts/weapons/weapon_visuals.gd")
+		var t0 := Time.get_ticks_usec()
+		p.attachments.load_configs(FULL)
+		print("BENCH apply full configurations to six first-person weapons (first time): %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+		p.attachments.reset_all()
+		t0 = Time.get_ticks_usec()
+		p.attachments.load_configs(FULL)
+		print("BENCH the same again (cached parts): %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+		t0 = Time.get_ticks_usec()
+		for id in FULL:
+			WeaponVisuals.build(id, 0, FULL[id]).free()
+		print("BENCH third-person merged meshes for five configurations (first time): %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 	for id in IDS:
 		p.arsenal.equip(p.arsenal.slot_index(id))
 		p.weapon.aim_held = false

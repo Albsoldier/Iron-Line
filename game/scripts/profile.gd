@@ -32,6 +32,10 @@ var abandoned := 0
 var best_rank := 0
 ## Sleeve colour (viewmodel_arms.gd CAMOS), worn only when unlocked.
 var camo := "woodland"
+## What each weapon wears (Phase 16, visual only): {weapon id: {category: attachment
+## id}}, defaults left out. Kept as read (an id this version doesn't know survives for
+## a newer one); attachment_catalog.gd checks it before use.
+var attachments := {}
 ## The last matches, newest last: {at, mode, difficulty, result, kills, deaths, headshots, xp, lan}.
 var recent: Array = []
 

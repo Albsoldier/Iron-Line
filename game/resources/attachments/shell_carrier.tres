@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_1ng3i"]
+
+[resource]
+script = ExtResource("1_1ng3i")
+id = "shell_carrier"
+display_name = "Shell Carrier"
+description = "Spare shells on the receiver's side. The M12's standard."
+category = "cosmetic"
+compatible_weapons = PackedStringArray("shotgun")
+design = "shell_carrier"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

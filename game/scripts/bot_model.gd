@@ -18,6 +18,7 @@ const GUN_MESHES := {
 	"pistol": "Pistol", "launcher": "RocketLauncher",
 }
 const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
+const AttachmentManager := preload("res://scripts/weapons/attachment_manager.gd")
 
 ## How each original gun mesh lies in its own space (measured from soldier.glb):
 ## its long axis is X, 2 units long; [muzzle direction along X, up axis, up sign].
@@ -46,6 +47,9 @@ var _anim: AnimationPlayer
 var _gun: Node3D  # the gun shown (one of _guns)
 var _guns := {}  # weapon id -> its model, made when first carried
 var _gun_tip: Node3D  # the shown gun's muzzle tip
+## The soldier's attachments (Phase 16): every gun shown wears its configuration and
+## follows its changes. Null: defaults.
+var attachments: AttachmentManager
 var _playing := ""
 var _dead := false
 var _hit_left := 0.0
@@ -58,7 +62,10 @@ var _was_on_floor := true
 static var _mats := {}
 
 
-func build(team: int, weapon_id := "rifle") -> void:
+func build(team: int, weapon_id := "rifle", manager: AttachmentManager = null) -> void:
+	attachments = manager
+	if attachments != null:
+		attachments.changed.connect(_on_attachments_changed)
 	_root = SOLDIER.instantiate()
 	_root.rotation.y = PI  # the model faces +Z; soldiers here face -Z
 	_root.scale = Vector3.ONE * SCALE
@@ -105,7 +112,7 @@ func set_weapon(id: String) -> void:
 
 ## Iron Line's model of weapon `id`, placed where the original gun mesh `orig` is.
 func _fit_gun(id: String, orig: MeshInstance3D) -> Node3D:
-	var gun := WeaponVisuals.build(id, 0)
+	var gun := WeaponVisuals.build(id, 0, attachments.config(id) if attachments != null else {})
 	var fit: Array = GUN_FIT.get(String(orig.name), GUN_FIT.AK)
 	var back := Vector3.RIGHT * -float(fit[0])     # our +Z (towards the stock)
 	var up: Vector3 = fit[1] * float(fit[2])        # our +Y
@@ -122,6 +129,13 @@ func _fit_gun(id: String, orig: MeshInstance3D) -> Node3D:
 	gun.add_child(tip)
 	orig.get_parent().add_child(gun)
 	return gun
+
+
+## A gun's attachments changed: the gun shown for that weapon wears them (its tip moves
+## with the muzzle device).
+func _on_attachments_changed(weapon_id: String) -> void:
+	if _guns.has(weapon_id) and attachments != null:
+		attachments.apply_to(_guns[weapon_id])
 
 
 ## Recolours the uniform (the "Character_Main" and "Pants" materials) for the team.

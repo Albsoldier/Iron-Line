@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_s2foq"]
+
+[resource]
+script = ExtResource("1_s2foq")
+id = "choke"
+display_name = "Choke"
+description = "The M12's choke."
+category = "muzzle"
+compatible_weapons = PackedStringArray("shotgun")
+design = "choke"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/attachment_def.gd" id="1_f1fun"]
+
+[resource]
+script = ExtResource("1_f1fun")
+id = "sling_mount"
+display_name = "Sling Mount"
+description = "A sling swivel and a short strap on the receiver's side (visual only)."
+category = "cosmetic"
+compatible_weapons = PackedStringArray("rifle", "smg", "shotgun")
+design = "sling_mount"
+mount = ""
+weapon_offsets = {}
+unlock_requirement = {}
+placeholder = false
