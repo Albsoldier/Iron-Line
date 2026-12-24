@@ -44,6 +44,8 @@ func _initialize() -> void:
 			out = a.get_slice("=", 1)
 		elif a.begins_with("--quality="):
 			Settings.graphics_quality = a.get_slice("=", 1)
+		elif a.begins_with("--fov="):
+			Settings.fov = float(a.get_slice("=", 1))
 		elif a.begins_with("--only="):
 			parts = Array(a.get_slice("=", 1).split(","))
 	DirAccess.make_dir_recursive_absolute(out)
@@ -122,13 +124,15 @@ func _aim() -> void:
 	var p = main.player
 	p.global_position = Vector3(0, 0, 6)
 	p.rotation.y = 0.0
-	main.hud.visible = false
+	# (The HUD stays: it draws the scope, and aimed shots check the crosshair is gone.)
+	main.hud.visible = true
 	for id in IDS:
 		p.arsenal.give(id)
 	p.weapon.scripted = true
-	for id in ["rifle", "smg", "shotgun", "pistol"]:
+	for id in ["rifle", "smg", "shotgun", "pistol", "sniper", "launcher"]:
 		p.arsenal.equip(p.arsenal.slot_index(id))
-		for optic in AttachmentCatalog.choices(id, "optic") + [""]:
+		var optics: Array = AttachmentCatalog.choices(id, "optic") + [""] if AttachmentCatalog.categories(id).has("optic") else [""]
+		for optic in optics:
 			if optic == "":
 				p.attachments.unequip(id, "optic")
 			else:
@@ -168,11 +172,16 @@ func _third() -> void:
 
 func _panel() -> void:
 	main.player.camera.make_current()
+	main.hud.visible = true
 	main.player.attachments.equip("rifle", "holo")
 	main.player.attachments.equip("rifle", "suppressor")
 	main.player.arsenal.equip(main.player.arsenal.slot_index("rifle"))
 	main.open_attachment_panel()
-	for i in 30:
+	for i in 10:
+		await physics_frame
+	main.attachment_panel.set_aim_preview(true)  # (Phase 17: the aimed view behind the panel)
+	for i in 40:
 		await physics_frame
 	await _shot("panel")
+	main.attachment_panel.set_aim_preview(false)
 	main.close_attachment_panel()

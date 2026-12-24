@@ -44,7 +44,7 @@ status: `docs/ROADMAP.md`.
     `environment_test.gd` (`environment test passed`), `maps_modes_test.gd`
     (`maps and modes test passed`), `release_test.gd` (`release test passed`) and
     `weapon_visuals_test.gd` (`weapon visuals test passed`) and `attachments_test.gd`
-    (`attachments test passed`);
+    (`attachments test passed`) and `ads_test.gd` (`ads test passed`);
   - `lan_test.gd` (`lan test passed`), `lan_process_test.gd` (`lan process test
     passed`), `lan_sync_test.gd` (`lan sync test passed`), `net_sync_unit_test.gd`
     (`net sync unit test passed`), `lan_combat_test.gd` (`lan combat test passed`) and
@@ -139,6 +139,14 @@ status: `docs/ROADMAP.md`.
   authority, when they come). The profile's `attachments` key is optional (profile
   version 3 kept); keep unknown ids in the file. The LAN protocol is 5. The test panel
   (`dev/attachment_panel.gd`) stays development-only.
+- **Aiming down sights (Phase 17):** presentation only. The gameplay aim (`_aim`,
+  `aim_time`, spread, movement speed while aiming) stays in `weapon.gd`/`weapon_data.gd`
+  and is untouched; the view has its own blend (`ads_amount()`). How a sight looks
+  comes from ADS profiles (`resources/ads/`, `ads_profile.gd`) picked by
+  `AdsCatalog.profile_for(weapon, optic)`: never write per-weapon or per-optic numbers
+  into the camera or weapon code. The view must return to the hip on weapon switch,
+  death, pause and menus (`reset_ads()`). New settings are optional keys with
+  defaults (`Settings.ADS_DEFAULTS`); the aim key can't be the fire button.
   Returning to the main menu unloads a match that can't be continued. Measure with
   `tools/perf_bench.gd` (CPU, memory, repeated matches), `tools/map_soak.gd` (stuck or
   falling bots) and the in-game benchmark (`--iron-line-benchmark-map=all`).

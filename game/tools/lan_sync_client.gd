@@ -161,6 +161,9 @@ func _act(action: String, args: Array) -> void:
 			p.weapon.switch_to(int(args[0]))
 		"reload":
 			p.weapon.reload()
+		"ads":
+			p.weapon.scripted = true
+			p.weapon.aim_held = bool(args[0])  # (Phase 17: aim down sights; "aim" aims at a target)
 		"nudge":
 			p.global_position += Vector3(float(args[0]), 0, 0)  # a wrong prediction
 		"pause":
@@ -303,6 +306,8 @@ func _report() -> Dictionary:
 	out.pos = p.global_position
 	out.yaw = p.rotation.y
 	out.attachments = p.attachments.to_dict()
+	out.ads = {"state": p.weapon.ads_state(), "amount": p.weapon.ads_amount(),
+			"sight": p.weapon.ads_profile.id if p.weapon.ads_profile != null else ""}
 	out.team = p.team
 	out.slot = p.arsenal.current
 	out.stats = nm.stats()
@@ -316,7 +321,7 @@ func _report() -> Dictionary:
 		puppets[id] = {"bot": pp.is_bot, "alive": pp.alive, "name": pp.player_name, "team": pp.team, "pos": pp.global_position, "yaw": pp.rotation.y,
 				"pitch": st.get("pitch", 0.0), "crouch": st.get("crouch", 0.0), "weapon": st.get("weapon_id", ""),
 				"anim": pp.body.playing(), "visible": pp.visible, "buffer": pp.snapshots.size(),
-				"attachments": pp.attachments.to_dict(), "gun": _gun_info(pp.body)}
+				"attachments": pp.attachments.to_dict(), "gun": _gun_info(pp.body), "aiming": bool(st.get("aiming", false))}
 	out.puppets = puppets
 	# This computer runs no bots: no bot.gd (with a brain) anywhere in its tree. (A
 	# whole-tree search, so only when asked: it costs a frame.)

@@ -30,6 +30,9 @@ static func info(id: String, weapon_id: String) -> Dictionary:
 			return {"sight": Vector3(0, 0.04, 0), "eye_relief": 0.36, "sight_type": "scope"}
 		"folding_sight":
 			return {"sight": Vector3(0, 0.025, 0), "eye_relief": 0.3, "sight_type": "launcher"}
+		"iron_sights":
+			# The rear aperture's centre; the front post lines up with it (Phase 17).
+			return {"sight": Vector3(0, 0.0205, _iron_rear(weapon_id)), "eye_relief": 0.2, "sight_type": "iron"}
 		"birdcage":
 			return {"tip": Vector3(0, 0, -0.052)}
 		"thread_cap":
@@ -65,6 +68,8 @@ static func build(id: String, weapon_id: String, detail := 1) -> Dictionary:
 			_scope_8x(k)
 		"folding_sight":
 			_folding_sight(k)
+		"iron_sights":
+			_iron_sights(k, weapon_id)
 		# Underbarrel.
 		"vertical_grip":
 			_vertical_grip(k)
@@ -199,6 +204,31 @@ static func _folding_sight(k: WeaponKit) -> void:
 	k.box("metal", Vector3(-0.003, 0.0, -0.003), Vector3(0.003, 0.014, 0.003), 0.0005)
 	k.box("metal", Vector3(-0.0015, 0.016, -0.084), Vector3(0.0015, 0.031, -0.08), 0.0004)   # front post
 	k.box("metal", Vector3(-0.004, 0.0, -0.086), Vector3(0.004, 0.017, -0.078), 0.0005)
+
+
+## Flip-up iron sights on the top rail (Phase 17): a rear aperture near the back of the
+## rail and a front post near its front, both standing up. Fits the AR-7 and the K5,
+## whose standard optic otherwise covers the rail. Distances from the mount, along Z.
+const IRON_SPAN := {"rifle": [0.09, -0.355], "smg": [0.13, -0.16]}
+
+
+static func _iron_rear(weapon_id: String) -> float:
+	return float(IRON_SPAN.get(weapon_id, IRON_SPAN.rifle)[0])
+
+
+static func _iron_sights(k: WeaponKit, weapon_id: String) -> void:
+	var span: Array = IRON_SPAN.get(weapon_id, IRON_SPAN.rifle)
+	var rear := float(span[0])
+	var front := float(span[1])
+	# Rear: a clamp, a standing leaf and the aperture ring.
+	k.box("metal", Vector3(-0.009, 0.0, rear - 0.01), Vector3(0.009, 0.006, rear + 0.01), 0.0008)
+	k.box("metal", Vector3(-0.009, 0.006, rear - 0.003), Vector3(0.009, 0.014, rear + 0.003), 0.0006)
+	k.ring("metal", 0.0065, 0.0028, Vector2(0, 0.0205), rear - 0.0025, rear + 0.0025, 12)
+	# Front: a clamp, two protective ears and the post between them.
+	k.box("metal", Vector3(-0.009, 0.0, front - 0.009), Vector3(0.009, 0.006, front + 0.009), 0.0008)
+	k.box("metal", Vector3(-0.0095, 0.006, front - 0.003), Vector3(-0.006, 0.026, front + 0.003), 0.0005)
+	k.box("metal", Vector3(0.006, 0.006, front - 0.003), Vector3(0.0095, 0.026, front + 0.003), 0.0005)
+	k.box("steel", Vector3(-0.0012, 0.006, front - 0.0012), Vector3(0.0012, 0.0205, front + 0.0012), 0.0003)
 
 
 # --- Underbarrel (new) ----------------------------------------------------------------

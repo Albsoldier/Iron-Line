@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=29 format=3]
+[gd_resource type="Resource" load_steps=30 format=3]
 
 [ext_resource type="Resource" path="res://resources/attachments/red_dot.tres" id="1_2xxur"]
 [ext_resource type="Resource" path="res://resources/attachments/holo.tres" id="2_k0fl3"]
@@ -28,7 +28,8 @@
 [ext_resource type="Resource" path="res://resources/attachments/shell_carrier.tres" id="26_o7xf8"]
 [ext_resource type="Script" path="res://scripts/weapons/attachment_library.gd" id="27_8gesm"]
 [ext_resource type="Resource" path="res://resources/attachments/sling_mount.tres" id="27_k0fl3"]
+[ext_resource type="Resource" path="res://resources/attachments/iron_sights.tres" id="28_xka8p"]
 
 [resource]
 script = ExtResource("27_8gesm")
-attachments = Array[Resource]([ExtResource("1_2xxur"), ExtResource("2_k0fl3"), ExtResource("3_xka8p"), ExtResource("4_0lmk1"), ExtResource("5_45hyt"), ExtResource("6_t31q5"), ExtResource("7_hgxq2"), ExtResource("8_e6sdi"), ExtResource("9_giwtj"), ExtResource("10_7hjnc"), ExtResource("11_8b0bm"), ExtResource("12_63fbd"), ExtResource("13_dbftf"), ExtResource("14_mpfja"), ExtResource("15_kiuc5"), ExtResource("16_3s7p0"), ExtResource("17_nsdpu"), ExtResource("18_14jix"), ExtResource("19_18blt"), ExtResource("20_hgyw6"), ExtResource("21_xahsc"), ExtResource("22_u5sme"), ExtResource("23_cae3f"), ExtResource("24_208hw"), ExtResource("25_cbxd1"), ExtResource("26_o7xf8"), ExtResource("27_k0fl3")])
+attachments = Array[Resource]([ExtResource("1_2xxur"), ExtResource("2_k0fl3"), ExtResource("3_xka8p"), ExtResource("4_0lmk1"), ExtResource("5_45hyt"), ExtResource("6_t31q5"), ExtResource("7_hgxq2"), ExtResource("8_e6sdi"), ExtResource("9_giwtj"), ExtResource("10_7hjnc"), ExtResource("11_8b0bm"), ExtResource("12_63fbd"), ExtResource("13_dbftf"), ExtResource("14_mpfja"), ExtResource("15_kiuc5"), ExtResource("16_3s7p0"), ExtResource("17_nsdpu"), ExtResource("18_14jix"), ExtResource("19_18blt"), ExtResource("20_hgyw6"), ExtResource("21_xahsc"), ExtResource("22_u5sme"), ExtResource("23_cae3f"), ExtResource("24_208hw"), ExtResource("25_cbxd1"), ExtResource("26_o7xf8"), ExtResource("27_k0fl3"), ExtResource("28_xka8p")])

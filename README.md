@@ -289,6 +289,10 @@ game tells you when that happens.
 | `game/tools/attachments_test.gd`, `lan_attachments_test.gd` | attachments: library, manager, visuals, saves, cleanup, panel; over LAN with two client processes (CI) |
 | `game/tools/attachment_shots.gd` | screenshots of every attachment on every weapon, through the sights, in third person |
 | `docs/PHASE_16_WEAPON_ATTACHMENTS.md` | Phase 16: attachment architecture, library, adding attachments, LAN sync, saves, measurements |
+| `game/resources/ads/` | aiming-down-sights profiles (Phase 17): one `.tres` per kind of sight, listed in `library.tres` |
+| `game/scripts/ads/` | aiming down sights: the profile (`ads_profile.gd`), library, catalogue (picks the sight from the fitted optic), the reusable reticle (`reticle.gd`) |
+| `game/tools/ads_test.gd` | aiming down sights: sights per optic, states, scope, interruptions, settings, the test panel (CI) |
+| `docs/PHASE_17_FUNCTIONAL_ADS.md` | Phase 17: ADS architecture, sights, settings, measurements, visual checks |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

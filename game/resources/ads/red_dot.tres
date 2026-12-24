@@ -1,0 +1,22 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ads/ads_profile.gd" id="1_mqsy3"]
+
+[resource]
+script = ExtResource("1_mqsy3")
+id = "red_dot"
+weapon_id = ""
+optic_id = "red_dot"
+sight_type = "red_dot"
+sight_reference = "SightAlignment"
+camera_offset = Vector3(0, 0, 0)
+fov_mult = 0.0
+magnification = 1.0
+transition = 0.0
+reticle_style = "dot"
+reticle_size_mrad = 12.0
+reticle_color = Color(1, 0.16, 0.1, 1)
+reticle_brightness = 1.0
+ads_sensitivity_mult = 1.0
+scoped_sensitivity_mult = 1.0
+hide_weapon = false

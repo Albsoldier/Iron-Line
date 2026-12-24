@@ -9,7 +9,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Graphics := preload("res://scripts/graphics.gd")
 
 const TABS := ["graphics", "audio", "controls", "gameplay"]
-## The key bindings shown (read-only: the game has no rebinding), by action.
+## The key bindings shown, by action (the aim control can be changed: Phase 17).
 const CONTROLS := [
 	["Move", ["move_forward", "move_left", "move_back", "move_right"]], ["Look", []], ["Fire", ["fire"]], ["Aim", ["aim"]],
 	["Reload", ["reload"]], ["Jump", ["jump"]], ["Sprint", ["sprint"]], ["Crouch", ["crouch"]], ["Grenade", ["grenade"]],
@@ -19,6 +19,8 @@ const CONTROLS := [
 
 signal closed
 signal graphics_changed
+## The reticle brightness setting moved (the weapon in hand updates its reticle).
+signal reticle_brightness_changed
 
 var tab_bar: TabBar
 var pages := {}
@@ -28,6 +30,11 @@ var audio_sliders := {}
 var mute_box: CheckBox
 var vsync_box: CheckBox
 var _size_row: HBoxContainer
+## Phase 17 (for tests too): the aiming controls, and the aim key being rebound.
+var ads_sliders := {}
+var aim_mode_row: HBoxContainer
+var aim_key_button: Button
+var _capturing_aim := false
 
 
 func _init() -> void:
@@ -137,6 +144,26 @@ func _build_controls(p: VBoxContainer) -> void:
 	_slider(p, "Gamepad look speed", 0.5, 10.0, 0.1, Settings.gamepad_sensitivity,
 			func(v: float) -> void: Settings.gamepad_sensitivity = v)
 	_check(p, "Invert look up / down", Settings.invert_y, func(on: bool) -> void: Settings.invert_y = on)
+	# Aiming down sights (Phase 17).
+	p.add_child(UI.section("Aiming"))
+	ads_sliders["ads_sensitivity"] = _slider(p, "Aimed sensitivity", Settings.ADS_SENS_MIN, Settings.ADS_SENS_MAX, 0.05,
+			Settings.ads_sensitivity, func(v: float) -> void: Settings.ads_sensitivity = v, true)
+	ads_sliders["scoped_sensitivity"] = _slider(p, "Scope sensitivity", Settings.ADS_SENS_MIN, Settings.ADS_SENS_MAX, 0.05,
+			Settings.scoped_sensitivity, func(v: float) -> void: Settings.scoped_sensitivity = v, true)
+	aim_mode_row = _choice_row(p, "Aim", ["Hold", "Toggle"], 1 if Settings.aim_toggle else 0,
+			func(i: int) -> void: Settings.aim_toggle = i == 1)
+	var key_row := HBoxContainer.new()
+	p.add_child(key_row)
+	_name(key_row, "Aim key")
+	aim_key_button = UI.button(Settings.binding_text(Settings.aim_binding), func() -> void: start_aim_capture())
+	aim_key_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key_row.add_child(aim_key_button)
+	var reset := HBoxContainer.new()
+	p.add_child(reset)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset.add_child(spacer)
+	reset.add_child(UI.button("Restore aiming defaults", func() -> void: restore_ads_defaults()))
 	p.add_child(UI.section("Keys"))
 	p.add_child(controls_grid())
 
@@ -145,6 +172,13 @@ func _build_gameplay(p: VBoxContainer) -> void:
 	p.add_child(UI.section("View"))
 	_slider(p, "Field of view", Settings.FOV_MIN, Settings.FOV_MAX, 1.0, Settings.fov,
 			func(v: float) -> void: Settings.fov = v)
+	# Phase 17: how much sights zoom when aimed (scopes always do), and reticles.
+	ads_sliders["ads_zoom"] = _slider(p, "Aimed zoom", 0.0, 1.0, 0.05, Settings.ads_zoom,
+			func(v: float) -> void: Settings.ads_zoom = v, true)
+	ads_sliders["reticle_brightness"] = _slider(p, "Reticle brightness", 0.3, 2.0, 0.05, Settings.reticle_brightness,
+			func(v: float) -> void:
+				Settings.reticle_brightness = v
+				reticle_brightness_changed.emit(), true)
 	p.add_child(UI.label("Bot difficulty, teams and limits are chosen for each match on the Single Player screen, or by the host in a LAN lobby.",
 			UI.SIZE_SMALL, UI.DIM))
 	(p.get_child(p.get_child_count() - 1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -178,6 +212,62 @@ static func _keys_text(actions: Array) -> String:
 			if t != "" and t not in names and not t in ["Up", "Down", "Left", "Right"]:
 				names.append(t)
 	return "  ·  ".join(names) if not names.is_empty() else "—"
+
+
+# --- Aiming (Phase 17) --------------------------------------------------------------
+
+## Waits for the next key or mouse button and makes it the aim control (Esc cancels;
+## the left button fires, so it can't aim).
+func start_aim_capture() -> void:
+	_capturing_aim = true
+	aim_key_button.text = "Press a key or mouse button…  (Esc cancels)"
+
+
+func _input(event: InputEvent) -> void:
+	if not _capturing_aim or not event.is_pressed() or event.is_echo():
+		return
+	var b := {}
+	if event is InputEventKey:
+		var code := (event as InputEventKey).physical_keycode
+		if code == KEY_ESCAPE:
+			_end_capture()
+			get_viewport().set_input_as_handled()
+			return
+		b = {"type": "key", "code": int(code)}
+	elif event is InputEventMouseButton:
+		b = {"type": "mouse", "code": int((event as InputEventMouseButton).button_index)}
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	set_aim_binding(b)
+
+
+## Uses binding `b` for aiming, if it may be (not the fire button or the wheel).
+func set_aim_binding(b: Dictionary) -> bool:
+	var ok := Settings.valid_binding(b) and not b.is_empty()
+	if ok:
+		Settings.aim_binding = {} if Settings.binding_event(b).is_match(Settings.binding_event({})) else b
+		Settings.apply_aim_binding()
+		Settings.save_settings()
+	_end_capture()
+	return ok
+
+
+func _end_capture() -> void:
+	_capturing_aim = false
+	aim_key_button.text = Settings.binding_text(Settings.aim_binding)
+
+
+func restore_ads_defaults() -> void:
+	Settings.restore_ads_defaults()
+	for key in ads_sliders:
+		(ads_sliders[key] as HSlider).value = float(Settings.ADS_DEFAULTS[key])
+	for b in aim_mode_row.get_children():
+		if b is Button:
+			(b as Button).button_pressed = (b as Button).text == "Hold"
+	_end_capture()
+	reticle_brightness_changed.emit()
+	Settings.save_settings()
 
 
 # --- Audio helpers (the same keys as Settings) ---------------------------------------

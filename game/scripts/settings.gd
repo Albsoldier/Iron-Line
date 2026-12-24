@@ -57,6 +57,24 @@ static var match_settings := {}
 ## The sleeve camo from a version 1 settings file, for migrating the profile only:
 ## the profile owns the camo now (profile.gd).
 static var camo := "woodland"
+## Phase 17, aiming down sights. Older settings files don't have them and get these
+## defaults (ADS_DEFAULTS); older versions of the game ignore them.
+## Look sensitivity while aimed and through a scope (times the mouse/gamepad one).
+static var ads_sensitivity := 1.0
+static var scoped_sensitivity := 1.0
+## How much of a sight's zoom to use when aimed (1: all; 0: none). Scopes always zoom.
+static var ads_zoom := 1.0
+## Aiming: hold the button (false) or press once to aim and again to stop (true).
+static var aim_toggle := false
+## Reticle brightness for red-dot and holographic sights (1: normal).
+static var reticle_brightness := 1.0
+## The aim control on keyboard and mouse: {"type": "mouse"|"key", "code": int}
+## ({} = the default, the right mouse button). The gamepad keeps its left trigger.
+static var aim_binding := {}
+const ADS_DEFAULTS := {"ads_sensitivity": 1.0, "scoped_sensitivity": 1.0, "ads_zoom": 1.0, "aim_toggle": false,
+		"reticle_brightness": 1.0}
+const ADS_SENS_MIN := 0.2
+const ADS_SENS_MAX := 2.0
 ## Set by load_settings() when a damaged file was recovered or replaced.
 static var notice := ""
 
@@ -88,6 +106,13 @@ static func load_settings(path := "") -> void:
 		var style := String(cfg.get_value("video", "environment", environment_style))
 		if style in ["upgraded", "classic"]:
 			environment_style = style
+		ads_sensitivity = clampf(float(cfg.get_value("input", "ads_sensitivity", ads_sensitivity)), ADS_SENS_MIN, ADS_SENS_MAX)
+		scoped_sensitivity = clampf(float(cfg.get_value("input", "scoped_sensitivity", scoped_sensitivity)), ADS_SENS_MIN, ADS_SENS_MAX)
+		aim_toggle = bool(cfg.get_value("input", "aim_toggle", aim_toggle))
+		var ab = cfg.get_value("input", "aim_binding", aim_binding)
+		aim_binding = ab if valid_binding(ab) else {}
+		ads_zoom = clampf(float(cfg.get_value("video", "ads_zoom", ads_zoom)), 0.0, 1.0)
+		reticle_brightness = clampf(float(cfg.get_value("video", "reticle_brightness", reticle_brightness)), 0.3, 2.0)
 		volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience", ambience_volume)), 0.0, 1.0)
@@ -107,6 +132,7 @@ static func load_settings(path := "") -> void:
 		if got.source == "backup" and notice == "":
 			notice = "Your settings were restored from their backup."
 	apply_audio()
+	apply_aim_binding()
 
 
 ## Writes the settings safely (safe_file.gd): a crash can't lose the last good copy.
@@ -119,6 +145,13 @@ static func save_settings(path := "") -> void:
 	cfg.set_value("input", "gamepad_sensitivity", gamepad_sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
 	cfg.set_value("video", "fov", fov)
+	cfg.set_value("input", "ads_sensitivity", ads_sensitivity)
+	cfg.set_value("input", "scoped_sensitivity", scoped_sensitivity)
+	cfg.set_value("input", "aim_toggle", aim_toggle)
+	if not aim_binding.is_empty():
+		cfg.set_value("input", "aim_binding", aim_binding)
+	cfg.set_value("video", "ads_zoom", ads_zoom)
+	cfg.set_value("video", "reticle_brightness", reticle_brightness)
 	if graphics_quality != "":
 		cfg.set_value("video", "quality", graphics_quality)
 	cfg.set_value("video", "environment", environment_style)
@@ -205,6 +238,7 @@ static func ensure_input_map() -> void:
 	_bind("crouch", [_key(KEY_CTRL), _key(KEY_C), _button(JOY_BUTTON_B)])
 	_bind("fire", [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
+	apply_aim_binding()  # (Phase 17: the player's own aim control, if they chose one)
 	_bind("reload", [_key(KEY_R), _button(JOY_BUTTON_X)])
 	_bind("weapon_next", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _button(JOY_BUTTON_Y)])
 	_bind("weapon_prev", [_mouse(MOUSE_BUTTON_WHEEL_UP)])
@@ -217,6 +251,59 @@ static func ensure_input_map() -> void:
 	_bind("grenade", [_key(KEY_G), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _button(JOY_BUTTON_START)])
 	_bind("scoreboard", [_key(KEY_TAB), _button(JOY_BUTTON_BACK)])
+
+
+## Puts the aim control on `aim_binding` (keyboard and mouse); the gamepad's trigger
+## stays. Called at startup and when the player rebinds it.
+static func apply_aim_binding() -> void:
+	if not InputMap.has_action("aim"):
+		return
+	for e in InputMap.action_get_events("aim"):
+		if e is InputEventKey or e is InputEventMouseButton:
+			InputMap.action_erase_event("aim", e)
+	InputMap.action_add_event("aim", binding_event(aim_binding))
+
+
+## The input event for a binding ({} = the right mouse button).
+static func binding_event(b: Dictionary) -> InputEvent:
+	if valid_binding(b) and not b.is_empty():
+		if String(b.type) == "key":
+			return _key(int(b.code))
+		return _mouse(int(b.code))
+	return _mouse(MOUSE_BUTTON_RIGHT)
+
+
+static func valid_binding(b) -> bool:
+	if not b is Dictionary:
+		return false
+	if b.is_empty():
+		return true
+	if not (b.get("type") in ["mouse", "key"] and (b.get("code") is int or b.get("code") is float)):
+		return false
+	var code := int(b.code)
+	if String(b.type) == "mouse":
+		return code >= MOUSE_BUTTON_LEFT and code <= MOUSE_BUTTON_XBUTTON2 and code not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
+	return code > 0 and code not in [KEY_ESCAPE]
+
+
+## A binding as text ("Right click", "Q"...).
+static func binding_text(b: Dictionary) -> String:
+	var e := binding_event(b)
+	if e is InputEventKey:
+		return OS.get_keycode_string((e as InputEventKey).physical_keycode)
+	return {MOUSE_BUTTON_RIGHT: "Right click", MOUSE_BUTTON_MIDDLE: "Middle click", MOUSE_BUTTON_XBUTTON1: "Mouse button 4",
+			MOUSE_BUTTON_XBUTTON2: "Mouse button 5"}.get((e as InputEventMouseButton).button_index, "Mouse button %d" % (e as InputEventMouseButton).button_index)
+
+
+## The ADS settings back to their defaults (and the aim control to the right button).
+static func restore_ads_defaults() -> void:
+	ads_sensitivity = ADS_DEFAULTS.ads_sensitivity
+	scoped_sensitivity = ADS_DEFAULTS.scoped_sensitivity
+	ads_zoom = ADS_DEFAULTS.ads_zoom
+	aim_toggle = ADS_DEFAULTS.aim_toggle
+	reticle_brightness = ADS_DEFAULTS.reticle_brightness
+	aim_binding = {}
+	apply_aim_binding()
 
 
 static func _bind(action: StringName, events: Array) -> void:

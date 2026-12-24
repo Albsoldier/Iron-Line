@@ -513,6 +513,25 @@ Visual only: no gameplay effects, unlocks or loadout menu yet. Built:
 
 Details: [PHASE_16_WEAPON_ATTACHMENTS.md](PHASE_16_WEAPON_ATTACHMENTS.md).
 
+### Phase 17 — Functional ADS and optical sights
+
+Status: **built, awaiting review** (branch `claude/phase-17-functional-ads`).
+Presentation only: the gameplay aim, spread, damage and authority are unchanged.
+Built:
+- aiming down sights driven by ADS profiles (`game/resources/ads/`), picked from the
+  fitted optic: iron sights, red-dot and holographic reticles, a scope (overlay and
+  magnification), the launcher's aperture; an unknown optic falls back to iron sights;
+- a reusable reticle drawn inside the optic's window; flip-up iron sights for the
+  AR-7 and K5 (whose standard optic otherwise covers the rail);
+- view states (hip, entering, aiming, exiting, reloading, sprinting, switching), with
+  the view reset on weapon switch, death, pause and menus;
+- settings: aimed and scope sensitivity, aimed zoom, hold or toggle, reticle
+  brightness, a rebindable aim key, and a reset;
+- the test panel's ADS section (preview, alignment, transition, brightness);
+- `ads_test.gd` (CI); LAN checks for aiming added to `lan_attachments_test.gd`.
+
+Details: [PHASE_17_FUNCTIONAL_ADS.md](PHASE_17_FUNCTIONAL_ADS.md).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

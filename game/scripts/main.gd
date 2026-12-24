@@ -584,6 +584,8 @@ func _before_quit() -> void:
 func _set_state(state: String) -> void:
 	if state != "playing":
 		close_attachment_panel()
+		if player != null and is_instance_valid(player) and player.weapon != null:
+			player.weapon.reset_ads()  # (Phase 17) no aimed view or scope under a menu
 	if state != "lan" and lan_open and lan_menu != null:
 		lan_menu.close()
 		lan_open = false

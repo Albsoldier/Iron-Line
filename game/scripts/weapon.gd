@@ -14,6 +14,9 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const Effects := preload("res://scripts/effects.gd")
 const WeaponFx := preload("res://scripts/weapons/weapon_fx.gd")
+const AdsCatalog := preload("res://scripts/ads/ads_catalog.gd")
+const AdsProfile := preload("res://scripts/ads/ads_profile.gd")
+const Reticle := preload("res://scripts/ads/reticle.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
 
@@ -56,7 +59,15 @@ var infinite_reserve: bool:
 	get: return player.arsenal.infinite_reserve
 	set(value): player.arsenal.infinite_reserve = value
 
-var _aim := 0.0
+var _aim := 0.0  # the gameplay aim (spread, movement): weapon_data.gd aim_time
+## Phase 17, aiming down sights (presentation only): the sight in use (from the fitted
+## optic, ads_catalog.gd), the view's own blend (0 hip .. 1 aimed), and the reticle.
+var ads_profile: AdsProfile
+var _ads := 0.0
+var _ads_wanted := false
+var _reticle: MeshInstance3D
+var _reticle_setting := -1.0  # the brightness setting last applied
+var _ads_ref: Node3D  # the sight marker lined up when aimed (looked up when the sight changes)
 var _bloom := 0.0
 var _since_shot := 99.0
 var _trigger_was := false
@@ -150,21 +161,96 @@ func aim_amount() -> float:
 	return _aim
 
 
+## The aimed view's field of view, as a share of the hip one (Phase 17): a scope's
+## magnification, else the sight's or the weapon's zoom, scaled by the player's ADS
+## zoom setting (scopes always zoom).
 func aim_fov_mult() -> float:
-	return float(stats().aim_fov_mult)
+	var p := ads_profile
+	if p != null and p.is_scope():
+		return 1.0 / maxf(float(p.magnification), 1.0)
+	var mult := float(stats().aim_fov_mult)
+	if p != null and float(p.fov_mult) > 0.0:
+		mult = float(p.fov_mult)
+	return lerpf(1.0, mult, Settings.ads_zoom)
 
 
 ## Fully aimed through a scope: the HUD draws the scope and the gun is hidden.
 func is_scoped() -> bool:
-	return bool(stats().get("scope", false)) and _aim > 0.9
+	return ads_profile != null and ads_profile.is_scope() and _ads > 0.9
+
+
+## The aimed view's blend (Phase 17, presentation): 0 at the hip, 1 aimed.
+func ads_amount() -> float:
+	return _ads
+
+
+## What the first-person view is doing: "hip", "entering", "aiming", "exiting",
+## "reloading", "sprinting" or "switching".
+func ads_state() -> String:
+	if is_switching():
+		return "switching"
+	if is_reloading():
+		return "reloading"
+	if player.sprinting:
+		return "sprinting"
+	if _ads >= 0.999:
+		return "aiming"
+	if _ads <= 0.001:
+		return "hip"
+	return "entering" if _ads_wanted else "exiting"
+
+
+## Back to the hip view at once (Phase 17): play stopped (pause, menus) or the soldier
+## died. Nothing aimed or scoped is left on screen.
+func reset_ads() -> void:
+	_ads = 0.0
+	_ads_wanted = false
+	aim_held = false
+
+
+## The sight in use changed (a weapon switch or an attachment): pick its profile and
+## rebuild the reticle. A missing or invalid optic gets the iron-sight view.
+func refresh_ads() -> void:
+	if _models.is_empty() or current >= _models.size():
+		return
+	var model := _models[current]
+	var sight: Dictionary = model.get_meta("sight", {})
+	var optic := String(sight.get("optic", ""))
+	ads_profile = AdsCatalog.profile_for(weapon_id(), optic)
+	_ads_ref = model.get_node_or_null("Markers/" + String(ads_profile.sight_reference if ads_profile != null else "SightAlignment")) as Node3D
+	if _reticle != null and is_instance_valid(_reticle):
+		_reticle.get_parent().remove_child(_reticle)
+		_reticle.queue_free()
+	_reticle = null
+	if ads_profile != null and ads_profile.has_reticle() and player.local:
+		var anchor := model.get_node_or_null("Markers/" + String(ads_profile.sight_reference)) as Node3D
+		if anchor != null:
+			var aim_z := float((stats().aim_pos as Vector3).z)
+			_reticle = Reticle.make(ads_profile, absf(aim_z + anchor.position.z))
+			anchor.add_child(_reticle)
+	_update_reticle_brightness()
+
+
+func _update_reticle_brightness() -> void:
+	_reticle_setting = Settings.reticle_brightness
+	if _reticle != null and ads_profile != null:
+		Reticle.set_brightness(_reticle, float(AdsCatalog.value(ads_profile, "reticle_brightness")) * Settings.reticle_brightness)
 
 
 func move_mult() -> float:
 	return float(stats().get("move_mult", 1.0))
 
 
+## Look speed while aimed (Phase 17): the weapon's own, times the sight's and the
+## player's ADS (or scoped) sensitivity, following the aimed view.
 func look_scale() -> float:
-	return lerpf(1.0, float(stats().aim_look_mult), _aim)
+	var mult := float(stats().aim_look_mult)
+	if ads_profile != null:
+		if ads_profile.is_scope():
+			mult *= float(ads_profile.scoped_sensitivity_mult) * Settings.scoped_sensitivity
+		else:
+			mult *= float(ads_profile.ads_sensitivity_mult) * Settings.ads_sensitivity
+	return lerpf(1.0, mult, _ads)
 
 
 func recoil_recover() -> float:
@@ -243,6 +329,7 @@ func _physics_process(delta: float) -> void:
 
 	var can_aim: bool = aim_held and not player.sprinting and not is_reloading() and not is_switching()
 	_aim = move_toward(_aim, 1.0 if can_aim else 0.0, delta / float(s.aim_time))
+	_ads_wanted = can_aim and player.alive
 
 	var pulled := trigger_held and not _trigger_was
 	if trigger_held and (bool(s.auto) or pulled):
@@ -333,6 +420,8 @@ func _on_attachments_changed(weapon_id: String) -> void:
 			var muzzle: Vector3 = _models[i].get_meta("muzzle")
 			_flash.position = muzzle
 			_flash_light.position = muzzle
+		if i == current:
+			refresh_ads()  # (Phase 17) the new optic's view, without a restart
 
 ## Builds or removes models so there is one per carried weapon, in slot order.
 func _sync_models() -> void:
@@ -377,6 +466,8 @@ func _on_equipped(index: int) -> void:
 	var muzzle: Vector3 = model.get_meta("muzzle")
 	_flash.position = muzzle
 	_flash_light.position = muzzle
+	_ads = 0.0  # (Phase 17) a new weapon comes up at the hip: no scope left on screen
+	refresh_ads()
 	if player.local:
 		Sfx.play(self, "equip", -8.0)
 
@@ -384,12 +475,26 @@ func _on_equipped(index: int) -> void:
 func _process(delta: float) -> void:
 	var s := stats()
 	var model := _models[current]
-	model.visible = not is_scoped()
-	var aim_e := ease(_aim, -2.0)
+	# The aimed view (Phase 17): its own blend, over the sight's transition time (by
+	# default the weapon's aim time, so the picture and the accuracy move together).
+	if not player.alive:
+		_ads = 0.0
+	else:
+		var t := float(AdsCatalog.value(ads_profile, "transition")) if ads_profile != null else 0.0
+		if t <= 0.0:
+			t = float(s.aim_time)
+		_ads = move_toward(_ads, 1.0 if _ads_wanted else 0.0, delta / maxf(t, 0.01))
+	model.visible = not (is_scoped() and ads_profile.hide_weapon)
+	if _reticle != null and _reticle_setting != Settings.reticle_brightness:
+		_update_reticle_brightness()  # (the setting moved)
+	var aim_e := ease(_ads, -2.0)
 	var aim_pos: Vector3 = s.aim_pos
-	if model.has_meta("sight_height"):
-		# Line the sights up with the centre of the screen (the SightAlignment marker).
-		aim_pos = Vector3(0.0, -float(model.get_meta("sight_height")), aim_pos.z)
+	var ref := _ads_ref if _ads_ref != null and is_instance_valid(_ads_ref) and _ads_ref.is_inside_tree() and model.is_ancestor_of(_ads_ref) else null
+	if ref != null and (ads_profile == null or ads_profile.sight_type != "launcher"):
+		# Line the sight in use up with the centre of the screen.
+		aim_pos = Vector3(-ref.position.x, -ref.position.y, aim_pos.z)
+	if ads_profile != null:
+		aim_pos += AdsCatalog.value(ads_profile, "camera_offset") as Vector3
 	var pos: Vector3 = (s.hip_pos as Vector3).lerp(aim_pos, aim_e)
 	var rot := Vector3.ZERO
 
@@ -407,16 +512,16 @@ func _process(delta: float) -> void:
 		rot.x -= 0.7 * k
 
 	_kick = move_toward(_kick, 0.0, delta * 12.0)
-	pos.z += 0.045 * _kick * lerpf(1.0, 0.5, _aim)
-	rot.x += 0.07 * _kick * lerpf(1.0, 0.3, _aim)
-	rot.z += 0.03 * _kick * _kick_roll * lerpf(1.0, 0.3, _aim)  # (Phase 15) a little roll
+	pos.z += 0.045 * _kick * lerpf(1.0, 0.5, _ads)
+	rot.x += 0.07 * _kick * lerpf(1.0, 0.3, _ads)
+	rot.z += 0.03 * _kick * _kick_roll * lerpf(1.0, 0.3, _ads)  # (Phase 15) a little roll
 
 	# Walking bob and idle breathing (Phase 15): the gun only; the camera doesn't move.
 	var flat := Vector2(player.velocity.x, player.velocity.z).length()
 	var walking := clampf(flat / 5.0, 0.0, 1.0) if player.is_on_floor() else 0.0
 	_bob_amount = move_toward(_bob_amount, walking, delta * 4.0)
 	_bob_phase += delta * lerpf(1.2, 9.0, _bob_amount) * (1.35 if player.sprinting else 1.0)
-	var bob_scale := lerpf(1.0, 0.2, _aim)
+	var bob_scale := lerpf(1.0, 0.2, _ads)
 	pos.x += sin(_bob_phase) * 0.006 * _bob_amount * bob_scale
 	pos.y += (-absf(cos(_bob_phase)) * 0.008 * _bob_amount + sin(_bob_phase * 0.5) * 0.0012 * (1.0 - _bob_amount)) * bob_scale
 	rot.z += sin(_bob_phase) * 0.01 * _bob_amount * bob_scale
@@ -427,7 +532,7 @@ func _process(delta: float) -> void:
 	_last_look = look
 	var target_sway := (turn / maxf(delta, 0.001) * 0.012).limit_length(0.06)
 	_sway = _sway.lerp(target_sway, 1.0 - exp(-delta * 10.0))
-	var sway_scale := lerpf(1.0, 0.15, _aim)
+	var sway_scale := lerpf(1.0, 0.15, _ads)
 	pos.x += _sway.x * sway_scale
 	pos.y -= _sway.y * sway_scale
 	rot.y -= _sway.x * sway_scale * 2.0
