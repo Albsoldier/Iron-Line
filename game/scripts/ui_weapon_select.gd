@@ -12,6 +12,7 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 const Progression := preload("res://scripts/progression.gd")
 const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
+const Unlocks := preload("res://scripts/unlocks.gd")
 
 ## "" is every weapon; then weapon_data.gd CATEGORIES.
 const FILTERS := ["", "assault", "smg", "lmg", "dmr", "sniper", "shotgun", "pistol"]
@@ -26,6 +27,12 @@ signal closed
 ## shown locked. Phase 19 adds levels for the new weapons; today they are all open.
 var player_level := 99
 var weapon_config := {}  # weapon id -> its attachment configuration (for the preview)
+## Phase 19: {weapon id: mastery level} and {weapon id: weapon XP} of the profile.
+var mastery := {}
+var weapon_xp := {}
+## For tests: the mastery line and bar of the selected weapon.
+var mastery_label: Label
+var mastery_bar: ProgressBar
 
 var primary := "rifle"
 var sidearm := "pistol"
@@ -117,6 +124,22 @@ func _init() -> void:
 	line.add_child(_name)
 	_category = UI.label("", UI.SIZE_SMALL, UI.OLIVE_BRIGHT, HORIZONTAL_ALIGNMENT_RIGHT)
 	line.add_child(_category)
+	# Phase 19: the weapon's mastery (or what unlocks it).
+	var mline := HBoxContainer.new()
+	mline.add_theme_constant_override("separation", 12)
+	detail.add_child(mline)
+	mastery_label = UI.label("", UI.SIZE_SMALL + 1, UI.GOLD)
+	mastery_label.name = "Mastery"
+	mastery_label.custom_minimum_size = Vector2(330, 0)
+	mline.add_child(mastery_label)
+	mastery_bar = ProgressBar.new()
+	mastery_bar.show_percentage = false
+	mastery_bar.max_value = 1.0
+	mastery_bar.custom_minimum_size = Vector2(240, 10)
+	mastery_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mastery_bar.add_theme_stylebox_override("background", UI.box(Color(0.16, 0.17, 0.15, 1.0), Color(0, 0, 0, 0), 0, 1, Vector2.ZERO))
+	mastery_bar.add_theme_stylebox_override("fill", UI.box(UI.GOLD.darkened(0.15), Color(0, 0, 0, 0), 0, 1, Vector2.ZERO))
+	mline.add_child(mastery_bar)
 	_description = UI.label("", UI.SIZE_SMALL + 1, UI.DIM)
 	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_description.custom_minimum_size = Vector2(600, 0)
@@ -127,11 +150,19 @@ func _init() -> void:
 	_stats.add_theme_constant_override("h_separation", 12)
 	_stats.add_theme_constant_override("v_separation", 3)
 	detail.add_child(_stats)
+	# (Phase 19: with the locked ones and their requirements the list can be long: it
+	# scrolls in a fixed space, so the buttons stay on screen at 1280x720.)
+	var att_scroll := ScrollContainer.new()
+	att_scroll.name = "AttachmentScroll"
+	att_scroll.custom_minimum_size = Vector2(600, 112)
+	att_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail.add_child(att_scroll)
 	_attachments = UI.label("", UI.SIZE_SMALL, UI.DIM)
 	_attachments.name = "Attachments"
 	_attachments.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_attachments.custom_minimum_size = Vector2(600, 0)
-	detail.add_child(_attachments)
+	_attachments.custom_minimum_size = Vector2(700, 0)
+	_attachments.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	att_scroll.add_child(_attachments)
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 10)
@@ -146,12 +177,18 @@ func _init() -> void:
 	actions.add_child(done)
 
 
-## Shows the screen with the current choice selected.
-func open(the_primary: String, the_sidearm: String, level: int, configs: Dictionary) -> void:
+## Shows the screen with the current choice selected. `profile` (optional, Phase 19)
+## gives each weapon's mastery.
+func open(the_primary: String, the_sidearm: String, level: int, configs: Dictionary, profile = null) -> void:
 	primary = the_primary
 	sidearm = the_sidearm
 	player_level = level
 	weapon_config = configs
+	mastery = profile.mastery() if profile != null else {}
+	weapon_xp = {}
+	if profile != null:
+		for w in profile.weapons:
+			weapon_xp[w] = profile.weapon_xp(String(w))
 	filter = ""
 	selected = primary
 	_refresh()
@@ -232,8 +269,10 @@ func _refresh() -> void:
 			mark = "  ·  SIDEARM"
 		b.text = "%s%s" % [String(w.name), mark]
 		if not unlocked(id):
-			b.text = "%s   (Lv %d)" % [String(w.name), Progression.unlock_level("weapon", id)]
+			b.text = "%s   LOCKED  (Lv %d)" % [String(w.name), Progression.unlock_level("weapon", id)]
 			b.add_theme_color_override("font_color", UI.FAINT)
+		elif int(mastery.get(id, 1)) > 1:
+			b.text += "   M%d" % int(mastery.get(id, 1))
 		b.tooltip_text = String(WeaponData.CATEGORIES.get(String(w.get("category", "")), ""))
 		b.pressed.connect(select.bind(id))
 		_list.add_child(b)
@@ -248,6 +287,22 @@ func _show_details(id: String) -> void:
 	_name.text = String(w.name).to_upper()
 	_category.text = String(WeaponData.CATEGORIES.get(String(w.get("category", "")), "")).to_upper()
 	_description.text = String(w.get("description", ""))
+	if not unlocked(id):
+		var entry := Progression.unlock_entry("weapon", id)
+		mastery_label.text = "LOCKED   ·   unlocks at level %d   ·   you are level %d" % [int(entry.get("level", 1)), player_level]
+		mastery_label.add_theme_color_override("font_color", UI.WARN)
+		mastery_bar.visible = false
+	else:
+		var wxp := int(weapon_xp.get(id, 0))
+		var wp := Progression.weapon_level_progress(wxp)
+		mastery_label.add_theme_color_override("font_color", UI.GOLD)
+		if int(wp.next_level_xp) < 0:
+			mastery_label.text = "MASTERY %d   ·   mastered" % int(wp.level)
+		else:
+			mastery_label.text = "MASTERY %d   ·   %d / %d XP to %d" % [int(wp.level), wxp - int(wp.level_xp),
+					int(wp.next_level_xp) - int(wp.level_xp), int(wp.level) + 1]
+		mastery_bar.value = float(wp.progress)
+		mastery_bar.visible = true
 	for c in _stats.get_children():
 		_stats.remove_child(c)
 		c.queue_free()
@@ -265,12 +320,7 @@ func _show_details(id: String) -> void:
 		bar.add_theme_stylebox_override("background", UI.box(Color(0.16, 0.17, 0.15, 1.0), Color(0, 0, 0, 0), 0, 1, Vector2.ZERO))
 		bar.add_theme_stylebox_override("fill", UI.box(UI.OLIVE, Color(0, 0, 0, 0), 0, 1, Vector2.ZERO))
 		_stats.add_child(bar)
-	var lines := []
-	for cat in AttachmentCatalog.categories(id):
-		var names: Array = AttachmentCatalog.choices(id, cat).map(func(a: String) -> String: return AttachmentCatalog.get_def(a).display_name)
-		if not names.is_empty():
-			lines.append("%s: %s" % [SLOT_NAMES.get(cat, cat), ", ".join(names)])
-	_attachments.text = "COMPATIBLE ATTACHMENTS\n" + ("\n".join(lines) if not lines.is_empty() else "None: this weapon takes no attachments.")
+	_attachments.text = "COMPATIBLE ATTACHMENTS\n" + "\n".join(attachment_lines(id))
 	if not unlocked(id):
 		equip_button.text = "UNLOCKS AT LEVEL %d" % Progression.unlock_level("weapon", id)
 		equip_button.disabled = true
@@ -281,6 +331,29 @@ func _show_details(id: String) -> void:
 		equip_button.text = "EQUIP AS SIDEARM" if id in WeaponData.SIDEARMS else "EQUIP AS PRIMARY"
 		equip_button.disabled = false
 	_show_model(id)
+
+
+## The attachments weapon `id` takes, by slot: unlocked ones by name, locked ones with
+## what unlocks them (Phase 19). Compatibility comes first: a slot lists only what fits.
+func attachment_lines(id: String) -> Array:
+	var lines := []
+	var lv := player_level
+	for cat in AttachmentCatalog.categories(id):
+		var have := []
+		var locked := []
+		for a in AttachmentCatalog.choices(id, cat):
+			var n := String(AttachmentCatalog.get_def(a).display_name)
+			if Unlocks.attachment_unlocked(a, id, lv, mastery):
+				have.append(n)
+			else:
+				locked.append("%s (%s)" % [n, Unlocks.describe(a, id)])
+		if have.is_empty() and locked.is_empty():
+			continue
+		var line := "%s: %s" % [SLOT_NAMES.get(cat, cat), ", ".join(have) if not have.is_empty() else "none yet"]
+		if not locked.is_empty():
+			line += "   ·   LOCKED: " + ", ".join(locked)
+		lines.append(line)
+	return lines if not lines.is_empty() else ["None: this weapon takes no attachments."]
 
 
 ## The statistics shown for weapon `id`: [label, 0..1 bar, text]. Bars compare the

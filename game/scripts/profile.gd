@@ -5,11 +5,18 @@
 extends RefCounted
 
 const Progression := preload("res://scripts/progression.gd")
+const Unlocks := preload("res://scripts/unlocks.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 const PATH := "user://profile.json"
 ## Totals kept for every profile (flat names, as in the version 1 file).
 const FIELDS := ["xp", "matches", "wins", "draws", "losses", "kills", "deaths", "headshots"]
 const RECENT_MAX := 20
 const NAME_MAX := 16
+## Match ids already counted (Phase 19): kept longer than the history, so no match is
+## ever counted twice.
+const PROCESSED_MAX := 200
+## Per-weapon progress fields (Phase 19).
+const WEAPON_FIELDS := ["xp", "kills", "headshots", "assists", "objectives", "matches", "best_level"]
 
 ## Tests point this at their own file.
 static var file := PATH
@@ -38,6 +45,18 @@ var camo := "woodland"
 var attachments := {}
 ## The last matches, newest last: {at, mode, difficulty, result, kills, deaths, headshots, xp, lan}.
 var recent: Array = []
+## Phase 19: assists and objectives (zone captures) over all matches.
+var assists := 0
+var objectives := 0
+## Phase 19: each weapon's progress: {weapon id: {xp, kills, headshots, assists,
+## objectives, matches, best_level}}. Weapons never used are left out.
+var weapons := {}
+## Phase 19: match ids already counted (the newest PROCESSED_MAX).
+var processed: Array = []
+## Phase 19: what is unlocked, as of the last save (worked out from the level and the
+## mastery levels; kept in the file for reference and to spot new unlocks).
+var unlocked_weapons: Array = []
+var unlocked_attachments := {}
 
 ## Set by profile_store.gd when loading:
 ## where it came from ("file", "tmp", "backup", "migrated", "new"), a message for the
@@ -60,6 +79,41 @@ func unlocks() -> Array:
 
 func has_unlock(kind: String, item: String) -> bool:
 	return level() >= Progression.unlock_level(kind, item)
+
+
+# --- Weapon mastery (Phase 19) ------------------------------------------------------------
+
+func weapon_xp(weapon_id: String) -> int:
+	return int(weapons.get(weapon_id, {}).get("xp", 0))
+
+
+func weapon_level(weapon_id: String) -> int:
+	return Progression.weapon_level_for_xp(weapon_xp(weapon_id))
+
+
+## {weapon id: mastery level} for every weapon with progress (others are level 1).
+func mastery() -> Dictionary:
+	var out := {}
+	for w in weapons:
+		out[w] = weapon_level(String(w))
+	return out
+
+
+## Whether attachment `att` is unlocked for weapon `weapon_id` on this profile.
+func has_attachment(att: String, weapon_id: String) -> bool:
+	return Unlocks.attachment_unlocked(att, weapon_id, level(), mastery())
+
+
+## The attachment configurations that may be worn: saved ones with locked parts left
+## out (the saved configuration itself is kept as it was).
+func usable_attachments() -> Dictionary:
+	return Unlocks.filter_all(attachments, level(), mastery())
+
+
+## Works out the unlock lists again (after a level or a mastery level changed).
+func refresh_unlocks() -> void:
+	unlocked_weapons = Unlocks.unlocked_weapons(level())
+	unlocked_attachments = Unlocks.unlocked_attachments(level(), mastery())
 
 
 func has_progress() -> bool:
@@ -113,6 +167,30 @@ func validate() -> Array:
 	recent = recent.filter(func(r) -> bool: return r is Dictionary)
 	if recent.size() > RECENT_MAX:
 		recent = recent.slice(recent.size() - RECENT_MAX)
+	for f in ["assists", "objectives"]:
+		if int(get(f)) < 0:
+			set(f, 0)
+			fixed.append(f)
+	# Weapon progress: known weapons only, whole numbers in range (Phase 19).
+	var clean_weapons := {}
+	for w in weapons:
+		var e = weapons[w]
+		if not (w is String and WeaponData.WEAPONS.has(w) and e is Dictionary):
+			fixed.append("weapons")
+			continue
+		var c := {}
+		for f in WEAPON_FIELDS:
+			c[f] = maxi(int(e.get(f, 0)) if (e.get(f, 0) is int or e.get(f, 0) is float) else 0, 0)
+		c.xp = mini(c.xp, Progression.weapon_max_xp())
+		c.headshots = mini(c.headshots, c.kills)
+		c.best_level = clampi(maxi(c.best_level, Progression.weapon_level_for_xp(c.xp)), 1, Progression.max_mastery())
+		if c != e:
+			fixed.append("weapons")
+		clean_weapons[w] = c
+	weapons = clean_weapons
+	processed = processed.filter(func(i) -> bool: return i is String and String(i).length() <= 64)
+	if processed.size() > PROCESSED_MAX:
+		processed = processed.slice(processed.size() - PROCESSED_MAX)
 	var top: int = Progression.ranks().size() - 1
 	var reached := Progression.rank_index_for_xp(xp)
 	if best_rank < reached or best_rank > top or best_rank < 0:
@@ -135,54 +213,108 @@ func worn_camo() -> String:
 	return camo if has_unlock("camo", camo) else "woodland"
 
 
-## Counts a completed match, once: a match whose id is already in the history is
-## refused (results arriving twice, a reopened results screen). `m`: {match_id, mode,
-## map, difficulty, result, kills, deaths, headshots, duration (seconds), lan, and in a
-## LAN match the host's `xp`}. XP follows progression.json, or the host's figure (kept
-## within what a match can give). Returns {duplicate, xp_gained, breakdown, level_up,
-## new_unlocks, rank_before, rank_after, promoted}.
+## Counts a completed match, once: a match id already counted is refused (results
+## arriving twice, a reopened results screen, a reconnection). `m`: {match_id, mode,
+## map, difficulty, result, kills, deaths, headshots, assists, objectives, duration
+## (seconds), lan, weapons: {weapon id: {kills, headshots, assists, objectives, used}}}.
+## In a LAN match these counts are the host's. XP follows progression.json: player XP
+## from the totals, weapon XP to each weapon from its own counts. Returns {duplicate,
+## xp_gained, breakdown, level_before, level_after, level_up, levels_gained,
+## new_unlocks, new_weapons, new_attachments [{weapon, id}], weapons [{id, xp_gained,
+## level_before, level_after, progress}], rank_before, rank_after, promoted}.
 func apply_match(m: Dictionary) -> Dictionary:
 	var id := String(m.get("match_id", ""))
 	if id != "" and has_match(id):
-		return {"duplicate": true, "xp_gained": 0, "breakdown": {}, "level_up": false, "new_unlocks": [],
+		return {"duplicate": true, "xp_gained": 0, "breakdown": {}, "level_before": level(), "level_after": level(),
+				"level_up": false, "levels_gained": 0, "new_unlocks": [], "new_weapons": [], "new_attachments": [], "weapons": [],
 				"rank_before": Progression.rank_info(xp), "rank_after": Progression.rank_info(xp), "promoted": false}
 	var before := unlocks()
 	var old_level := level()
+	var old_mastery := mastery()
+	var old_attachments := Unlocks.unlocked_attachments(old_level, old_mastery)
 	var rank_before := Progression.rank_info(xp)
-	var breakdown := Progression.xp_breakdown(m)
+	var lim: Dictionary = Progression.rules().limits
+	var report := m.duplicate()
+	report.kills = clampi(int(m.get("kills", 0)), 0, int(lim.max_kills))
+	report.headshots = clampi(int(m.get("headshots", 0)), 0, int(report.kills))
+	report.deaths = clampi(int(m.get("deaths", 0)), 0, int(lim.max_deaths))
+	report.assists = clampi(int(m.get("assists", 0)), 0, int(lim.get("max_assists", 0)))
+	report.objectives = clampi(int(m.get("objectives", 0)), 0, int(lim.get("max_objectives", 0)))
+	var breakdown := Progression.xp_breakdown(report)
 	var gained := int(breakdown.total)
-	if m.has("xp"):
-		gained = clampi(int(m.xp), 0, max_match_xp())  # the LAN host's award
-		breakdown.total = gained
 	xp = mini(xp + gained, Progression.max_xp())
 	matches += 1
-	match String(m.result):
+	match String(m.get("result", "loss")):
 		"win":
 			wins += 1
 		"draw":
 			draws += 1
 		_:
 			losses += 1
-	kills += int(m.kills)
-	deaths += int(m.deaths)
-	headshots += int(m.headshots)
+	kills += int(report.kills)
+	deaths += int(report.deaths)
+	headshots += int(report.headshots)
+	assists += int(report.assists)
+	objectives += int(report.objectives)
 	if bool(m.get("lan", false)):
 		lan_matches += 1
-	recent.append({"match_id": id if id != "" else _new_match_id(), "at": int(Time.get_unix_time_from_system()),
-			"map": String(m.get("map", "compound")), "mode": String(m.mode), "difficulty": String(m.difficulty),
-			"duration": int(m.get("duration", 0)), "result": String(m.result), "kills": int(m.kills),
-			"deaths": int(m.deaths), "headshots": int(m.headshots), "xp": gained, "lan": bool(m.get("lan", false))})
+	# Weapon XP: only to the weapon each event belongs to.
+	var weapon_results := []
+	var counts = m.get("weapons", {})
+	if counts is Dictionary:
+		var n := 0
+		for w in counts:
+			if n >= int(lim.get("max_weapons_per_match", 8)):
+				break
+			var c = counts[w]
+			if not (w is String and WeaponData.WEAPONS.has(w) and c is Dictionary):
+				continue
+			n += 1
+			var e: Dictionary = weapons.get(w, {})
+			for f in WEAPON_FIELDS:
+				e[f] = int(e.get(f, 0))
+			var lv_before := Progression.weapon_level_for_xp(int(e.xp))
+			var wg := Progression.weapon_xp(c, String(m.get("difficulty", "normal")))
+			e.xp = mini(int(e.xp) + wg, Progression.weapon_max_xp())
+			var k := clampi(int(c.get("kills", 0)), 0, int(lim.max_kills))
+			e.kills += k
+			e.headshots += clampi(int(c.get("headshots", 0)), 0, k)
+			e.assists += clampi(int(c.get("assists", 0)), 0, int(lim.get("max_assists", 0)))
+			e.objectives += clampi(int(c.get("objectives", 0)), 0, int(lim.get("max_objectives", 0)))
+			if bool(c.get("used", false)) or k > 0:
+				e.matches += 1
+			var lv_after := Progression.weapon_level_for_xp(int(e.xp))
+			e.best_level = maxi(int(e.best_level), lv_after)
+			weapons[w] = e
+			weapon_results.append({"id": w, "xp_gained": wg, "level_before": lv_before, "level_after": lv_after,
+					"progress": Progression.weapon_level_progress(int(e.xp))})
+	var mid := id if id != "" else _new_match_id()
+	recent.append({"match_id": mid, "at": int(Time.get_unix_time_from_system()),
+			"map": String(m.get("map", "compound")), "mode": String(m.get("mode", "tdm")), "difficulty": String(m.get("difficulty", "normal")),
+			"duration": int(m.get("duration", 0)), "result": String(m.get("result", "loss")), "kills": int(report.kills),
+			"deaths": int(report.deaths), "headshots": int(report.headshots), "assists": int(report.assists),
+			"objectives": int(report.objectives), "xp": gained, "lan": bool(m.get("lan", false))})
+	processed.append(mid)
 	validate()
+	refresh_unlocks()
 	var rank_after := Progression.rank_info(xp)
 	var fresh := unlocks().filter(func(u: String) -> bool: return u not in before)
-	return {"duplicate": false, "xp_gained": gained, "breakdown": breakdown, "level_up": level() > old_level,
-			"new_unlocks": fresh, "rank_before": rank_before, "rank_after": rank_after,
-			"promoted": int(rank_after.index) > int(rank_before.index)}
+	var new_weapons := Progression.unlocks_between(old_level, level()).filter(func(u: Dictionary) -> bool: return u.kind == "weapon").map(func(u: Dictionary) -> String: return String(u.item))
+	var new_attachments := []
+	for w in unlocked_attachments:
+		for att in unlocked_attachments[w]:
+			if att not in old_attachments.get(w, []):
+				new_attachments.append({"weapon": w, "id": att})
+	return {"duplicate": false, "result": String(m.get("result", "loss")), "xp_gained": gained, "breakdown": breakdown,
+			"level_before": old_level, "level_after": level(),
+			"level_up": level() > old_level, "levels_gained": level() - old_level, "new_unlocks": fresh,
+			"new_weapons": new_weapons, "new_attachments": new_attachments, "weapons": weapon_results,
+			"rank_before": rank_before, "rank_after": rank_after, "promoted": int(rank_after.index) > int(rank_before.index)}
 
 
 ## True if match `id` is already counted (it's in the recent history).
 func has_match(id: String) -> bool:
-	return recent.any(func(r: Dictionary) -> bool: return String(r.get("match_id", "")) == id)
+	return id in processed or recent.any(func(r: Dictionary) -> bool: return String(r.get("match_id", "")) == id)
 
 
 ## A LAN match left before it ended: counted, but no XP.
@@ -190,11 +322,11 @@ func record_abandoned() -> void:
 	abandoned += 1
 
 
-## The most XP one match can give (the host's figure is kept within it).
+## The most XP one match can give.
 static func max_match_xp() -> int:
 	var lim: Dictionary = Progression.rules().limits
 	return Progression.xp_for_match({"difficulty": "nightmare", "result": "win", "kills": int(lim.max_kills),
-			"headshots": int(lim.max_headshots)})
+			"headshots": int(lim.max_headshots), "assists": int(lim.get("max_assists", 0)), "objectives": int(lim.get("max_objectives", 0))})
 
 
 func rank() -> Dictionary:

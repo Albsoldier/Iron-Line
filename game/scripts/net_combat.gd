@@ -210,7 +210,11 @@ func _on_over(result: Dictionary) -> void:
 	for r in rows:
 		var s = net_match.soldiers.get(int(r.id))
 		if s != null and not r.bot:
-			r.xp = int(skirmish.report_for(s).xp)
+			var rep: Dictionary = skirmish.report_for(s)
+			r.xp = int(rep.xp)
+			# Phase 19: the counts behind the XP, which each computer turns into its own
+			# player and weapon XP (the host decides what happened; nobody else counts).
+			r.progress = {"assists": int(rep.assists), "objectives": int(rep.objectives), "weapons": rep.weapons}
 	_last_result = [safe, rows, _team_scores()]
 	_send_reliable("_match_over", _last_result)
 

@@ -96,5 +96,5 @@ func _explode(at: Vector3) -> void:
 		global_position = at
 		visible = false  # the host's explosion arrives as an event
 		return
-	load(EXPLOSIVES_PATH).explode(get_parent(), at, radius, damage, shooter, 0.6)
+	load(EXPLOSIVES_PATH).explode(get_parent(), at, radius, damage, shooter, 0.6, "launcher")
 	queue_free()

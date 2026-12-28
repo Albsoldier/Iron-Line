@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("sniper", "rifle", "ar_battle", "lmg_anvi
 design = "brake"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"mastery": 11}
 placeholder = false

@@ -10,6 +10,8 @@ const MatchSettings := preload("res://scripts/match_settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
+const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
 const INK := UI.INK
@@ -29,6 +31,11 @@ var xp_label: Label
 var rank_label: Label
 var rank_bar: ProgressBar
 var promotion_label: Label
+## Phase 19: the level and its progress, each weapon's progress, what was unlocked.
+var level_label: Label
+var level_bar: ProgressBar
+var weapons_box: VBoxContainer
+var unlocks_label: Label
 ## How long the last build took (ms), for measurements.
 var last_build_msec := 0.0
 
@@ -82,6 +89,17 @@ func _ready() -> void:
 	rank_bar.max_value = 1.0
 	rank_bar.add_theme_stylebox_override("fill", UI.box(UI.GOLD.darkened(0.15), Color(0, 0, 0, 0), 0, 2, Vector2.ZERO))
 	_box.add_child(rank_bar)
+	level_label = _label(_box, 17)
+	level_label.name = "LevelLine"
+	level_bar = _bar(_box, UI.OLIVE_BRIGHT, 520)
+	weapons_box = VBoxContainer.new()
+	weapons_box.name = "WeaponProgress"
+	weapons_box.add_theme_constant_override("separation", 2)
+	weapons_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(weapons_box)
+	unlocks_label = _label(_box, 16)
+	unlocks_label.name = "Unlocked"
+	unlocks_label.add_theme_color_override("font_color", UI.OLIVE_BRIGHT)
 	var board_title := UI.section("Final scoreboard")
 	_box.add_child(board_title)
 	grid = GridContainer.new()
@@ -145,6 +163,10 @@ func open(res: Dictionary, match_rules, player) -> void:
 			match_rules.player_headshots], 19, INK)
 	xp_label.text = "Saving your progress..." if match_rules.settings.get("player_plays", true) else ""
 	promotion_label.text = ""
+	level_label.text = ""
+	level_bar.visible = false
+	unlocks_label.text = ""
+	_clear(weapons_box)
 	_show_rank(main.profile.xp if main != null else 0)
 	# Scoreboard: bots marked once other people play.
 	_fill_grid(match_rules.scoreboard(), team_mode, my_team, match_rules)
@@ -164,28 +186,107 @@ func show_progress(r: Dictionary) -> void:
 	var b: Dictionary = r.get("breakdown", {})
 	var lines := []
 	if not b.is_empty():
-		lines.append("Completing the match  +%d" % int(b.completion))
-		lines.append("Kills  +%d" % int(b.kills))
-		if int(b.headshots) > 0:
-			lines.append("Headshot kills  +%d" % int(b.headshots))
-		lines.append("Result  +%d" % int(b.result))
+		# Phase 19: every item, in the order it happened in the match.
+		lines.append("Eliminations  +%d" % int(b.kills))
+		if int(b.get("headshots", 0)) > 0:
+			lines.append("Headshot bonus  +%d" % int(b.headshots))
+		if int(b.get("assists", 0)) > 0:
+			lines.append("Assists  +%d" % int(b.assists))
+		if int(b.get("objectives", 0)) > 0:
+			lines.append("Objectives (zones captured)  +%d" % int(b.objectives))
+		lines.append("Match completion  +%d" % int(b.completion))
+		lines.append("%s  +%d" % [{"win": "Victory", "draw": "Draw"}.get(_outcome(r), "Result"), int(b.result)])
 		if not is_equal_approx(float(b.multiplier), 1.0):
 			lines.append("Bot difficulty  ×%s" % str(b.multiplier))
 	for l in lines:
 		_line(_xp_box, l, 16, DIM)
 	var text := "+%d XP" % int(r.get("xp_gained", 0))
-	if r.get("level_up", false):
+	if int(r.get("levels_gained", 0)) > 1:
+		text += "   ·   LEVEL UP ×%d: level %d" % [int(r.levels_gained), main.profile.level()]
+	elif r.get("level_up", false):
 		text += "   ·   LEVEL UP: level %d" % main.profile.level()
-	var unlocked: Array = r.get("new_unlocks", [])
-	if not unlocked.is_empty():
-		text += "   ·   Unlocked: " + ", ".join(unlocked.map(func(id: String) -> String: return Progression.unlock_name(id)))
 	if r.get("note", "") != "":
 		text += "\n" + String(r.note)
 	xp_label.text = text
+	_show_level(main.profile.xp)
+	_show_weapons(r.get("weapons", []))
+	_show_unlocks(r)
 	if r.get("promoted", false):
 		promotion_label.text = "PROMOTED TO %s" % String(r.rank_after.name).to_upper()
 		Sfx.ui(self, "notify_promotion")
 	_show_rank(main.profile.xp)
+
+
+func _outcome(r: Dictionary) -> String:
+	return String(r.get("result", "loss"))
+
+
+## The player's level and the way to the next one (Phase 19).
+func _show_level(total_xp: int) -> void:
+	var lp := Progression.level_progress(total_xp)
+	if int(lp.next_level_xp) < 0:
+		level_label.text = "Level %d   ·   the highest level" % int(lp.level)
+	else:
+		level_label.text = "Level %d   ·   %d / %d XP to level %d" % [int(lp.level), total_xp - int(lp.level_xp),
+				int(lp.next_level_xp) - int(lp.level_xp), int(lp.level) + 1]
+	level_bar.value = float(lp.progress)
+	level_bar.visible = true
+
+
+## Each weapon used: the weapon XP it earned and its mastery level (Phase 19).
+func _show_weapons(results: Array) -> void:
+	_clear(weapons_box)
+	if results.is_empty():
+		return
+	var head := _label(weapons_box, 15)
+	head.text = "WEAPON MASTERY"
+	head.add_theme_color_override("font_color", DIM)
+	for w in results:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		weapons_box.add_child(row)
+		var name := String(WeaponData.WEAPONS.get(String(w.id), {}).get("name", String(w.id)))
+		var lv := "Mastery %d" % int(w.level_after)
+		if int(w.level_after) > int(w.level_before):
+			lv = "Mastery %d → %d" % [int(w.level_before), int(w.level_after)]
+		var l := _label(row, 16)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.custom_minimum_size = Vector2(380, 0)
+		l.text = "%s   +%d XP   ·   %s" % [name, int(w.xp_gained), lv]
+		l.add_theme_color_override("font_color", GOLD if int(w.level_after) > int(w.level_before) else INK)
+		var bar := _bar(row, UI.OLIVE, 200)
+		bar.value = float(w.progress.progress)
+
+
+## New weapons, attachments and sleeves (Phase 19).
+func _show_unlocks(r: Dictionary) -> void:
+	var parts := []
+	for w in r.get("new_weapons", []):
+		parts.append("%s (weapon)" % String(WeaponData.WEAPONS.get(String(w), {}).get("name", w)))
+	for u in r.get("new_unlocks", []):
+		if String(u).begins_with("camo_"):
+			parts.append(Progression.unlock_name(String(u)))
+	var by_att := {}
+	for a in r.get("new_attachments", []):
+		var n := String(AttachmentCatalog.get_def(String(a.id)).display_name) if AttachmentCatalog.get_def(String(a.id)) != null else String(a.id)
+		if not by_att.has(n):
+			by_att[n] = []
+		by_att[n].append(String(WeaponData.WEAPONS.get(String(a.weapon), {}).get("name", a.weapon)).get_slice(" ", 0))
+	for n in by_att:
+		parts.append("%s (%s)" % [n, ", ".join(by_att[n])])
+	unlocks_label.text = ("UNLOCKED   " + "   ·   ".join(parts)) if not parts.is_empty() else ""
+
+
+func _bar(parent: Control, c: Color, width: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(width, 12)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.add_theme_stylebox_override("fill", UI.box(c, Color(0, 0, 0, 0), 0, 2, Vector2.ZERO))
+	parent.add_child(bar)
+	return bar
 
 
 func _show_rank(total_xp: int) -> void:

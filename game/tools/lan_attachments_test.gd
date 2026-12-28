@@ -26,6 +26,7 @@ const B_SENT := {
 	"smg": {"optic": "scope_8x"},          # doesn't fit the K5
 	"bazooka": {"optic": "red_dot"},       # no such weapon
 	"pistol": "not a configuration",       # junk
+	"lmg_anvil": {"optic": "holo"},        # fits, but locked for what B states (Phase 19)
 }
 const B_KEPT := {"rifle": {"magazine": "mag_extended"}}
 ## Phase 18: B brings weapons from the expanded arsenal.
@@ -81,6 +82,12 @@ func _run() -> void:
 	await _wait(0.2)
 	main.profile.name = "Host"
 	main.profile.attachments = HOST_CONFIG.duplicate(true)
+	# Phase 19: attachments unlock with mastery. The host and A have everything; B has
+	# level 20 and mastery 8, but states mastery 1 (8 on the AR-7) to the host and sends
+	# its attachments unfiltered, like a tampered client.
+	var Dev = load("res://scripts/dev/progression_dev.gd")
+	Dev.set_level(main.profile, 50)
+	Dev.set_mastery(main.profile, "all", 20)
 	main.open_lan()
 	main.network.game_port = PORT
 	main.network.discovery_port = PORT + 1
@@ -95,6 +102,10 @@ func _run() -> void:
 		if who == "B":
 			args.append("--load-delay=2.5")  # B is ready last: it gets everyone at once, late
 			args.append("--weapons=" + B_WEAPONS)  # (Phase 18) a new primary and sidearm
+			args.append("--progress=level=20,all=8")
+			args.append("--claim=level=20,all=1,rifle=8")
+		else:
+			args.append("--progress=level=50,all=20")
 		_pids[who] = OS.create_process(OS.get_executable_path(), args)
 	var lobby = main.network.lobby
 	if not _check(await _until(func() -> bool: return lobby.players().size() == 3, 60.0), "two client processes join: three players"):
@@ -111,6 +122,8 @@ func _run() -> void:
 	_check(entries.A == A_CONFIG, "A's valid configuration is kept as sent (%s)" % str(entries.A))
 	_check(entries.B == B_KEPT, "B's invalid entries are dropped, its valid one kept (%s)" % str(entries.B))
 	_check(lobby.rejected_attachments >= 5, "the host counted B's rejected entries (%d)" % lobby.rejected_attachments)
+	_check(lobby.refused_locked >= 1 and not entries.B.has("lmg_anvil"),
+			"the host refuses what B's stated progression doesn't unlock: the holographic sight on its MG-60 (Phase 19, %d)" % lobby.refused_locked)
 
 	# 2. A match with bots.
 	_check(lobby.set_settings({"mode": "tdm", "team_size": 3, "score_limit": 50, "time_limit": 300, "difficulty": "easy", "bots": "fill"}) == "", "settings")
@@ -158,7 +171,9 @@ func _run() -> void:
 				guns_match = false
 		_check(all_match, "%s sees every other soldier's configuration as the host has it (players and bots)" % who)
 		_check(guns_match, "%s: each soldier's gun wears its configuration" % who)
-		_check(r.get("attachments", {}) == host_view[_ids[who]], "%s's own player wears what the host accepted" % who)
+		var mine = nm.soldiers[_ids[who]]
+		_check(r.get("attachments", {}) == mine.attachments.for_weapons(mine.arsenal.weapon_ids()),
+				"%s's own player wears what the host accepted, for the weapons it carries" % who)
 
 	# 3. Switching weapons: the other weapon's configuration shows.
 	var a_id: int = _ids.A

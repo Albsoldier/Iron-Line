@@ -51,30 +51,38 @@ func _run() -> void:
 # --- rules ----------------------------------------------------------------------------
 
 func _xp_rules() -> void:
+	# Phase 19 values (progression.json): completion 250, kill 100, headshot +50, assist
+	# 50, objective 150, win 500, draw 250, loss 0.
 	var x: Dictionary = Progression.rules().xp
-	_check(int(x.completion) == 100 and int(x.kill) == 25 and int(x.result.win) == 150 and int(x.result.loss) == 50
-			and int(x.result.draw) == 100, "XP values: completion 100, kill 25, win 150, draw 100, loss 50")
+	_check(int(x.completion) == 250 and int(x.kill) == 100 and int(x.headshot) == 50 and int(x.assist) == 50
+			and int(x.objective) == 150 and int(x.result.win) == 500 and int(x.result.draw) == 250 and int(x.result.loss) == 0,
+			"XP values: completion 250, kill 100, headshot 50, assist 50, objective 150, win 500, draw 250, loss 0")
 	var win := Progression.xp_breakdown({"difficulty": "normal", "result": "win", "kills": 4, "headshots": 1})
-	_check(win.completion == 100 and win.kills == 100 and win.headshots == 25 and win.result == 150 and win.total == 375,
-			"victory, 4 kills, 1 headshot on normal: 100+100+25+150 = 375 (%d)" % win.total)
+	_check(win.completion == 250 and win.kills == 400 and win.headshots == 50 and win.result == 500 and win.total == 1200,
+			"victory, 4 kills, 1 headshot on normal: 250+400+50+500 = 1200 (%d)" % win.total)
+	var obj := Progression.xp_breakdown({"difficulty": "normal", "result": "loss", "kills": 1, "assists": 2, "objectives": 3})
+	_check(obj.assists == 100 and obj.objectives == 450 and obj.total == 250 + 100 + 100 + 450,
+			"assists and objectives: 2 x 50 and 3 x 150 (%d)" % obj.total)
 	var loss := Progression.xp_breakdown({"difficulty": "normal", "result": "loss", "kills": 0, "headshots": 0})
-	_check(loss.total == 150, "defeat with no kills: 100 + 50 = 150 (%d)" % loss.total)
+	_check(loss.total == 250, "defeat with no kills: completion only, 250 (%d)" % loss.total)
 	var draw := Progression.xp_breakdown({"difficulty": "easy", "result": "draw", "kills": 2, "headshots": 0})
-	_check(draw.total == int(round((100 + 50 + 100) * 0.5)), "a draw on easy is halved (%d)" % draw.total)
+	_check(draw.total == int(round((250 + 200 + 250) * 0.5)), "a draw on easy is halved (%d)" % draw.total)
 	var night := Progression.xp_breakdown({"difficulty": "nightmare", "result": "win", "kills": 1, "headshots": 0})
-	_check(night.total == (100 + 25 + 150) * 2 and is_equal_approx(night.multiplier, 2.0), "nightmare doubles it (%d)" % night.total)
-	var cheat := Progression.xp_breakdown({"difficulty": "nightmare", "result": "win", "kills": 100000, "headshots": 900000})
+	_check(night.total == (250 + 100 + 500) * 2 and is_equal_approx(night.multiplier, 2.0), "nightmare doubles it (%d)" % night.total)
+	var cheat := Progression.xp_breakdown({"difficulty": "nightmare", "result": "win", "kills": 100000, "headshots": 900000,
+			"assists": 100000, "objectives": 100000})
 	var lim: Dictionary = Progression.rules().limits
-	_check(cheat.kills == int(lim.max_kills) * 25 and cheat.headshots <= cheat.kills, "kills and headshots are capped")
-	var odd := Progression.xp_breakdown({"difficulty": "godlike", "result": "flawless", "kills": -5})
-	_check(odd.total == 150 and odd.kills == 0, "an unknown result or difficulty counts as a loss on normal (%d)" % odd.total)
+	_check(cheat.kills == int(lim.max_kills) * 100 and cheat.headshots <= cheat.kills / 2 and cheat.assists == int(lim.max_assists) * 50
+			and cheat.objectives == int(lim.max_objectives) * 150, "kills, headshots, assists and objectives are capped")
+	var odd := Progression.xp_breakdown({"difficulty": "godlike", "result": "flawless", "kills": -5, "assists": -3})
+	_check(odd.total == 250 and odd.kills == 0 and odd.assists == 0, "an unknown result or difficulty counts as a loss on normal; negatives as 0 (%d)" % odd.total)
 
 
 func _ranks() -> void:
 	var ranks: Array = Progression.ranks()
 	var names := ranks.map(func(r: Dictionary) -> String: return String(r.name))
-	_check(names == ["Recruit", "Private", "Corporal", "Sergeant", "Lieutenant", "Captain", "Major", "Colonel"],
-			"eight ranks, Recruit to Colonel")
+	_check(names == ["Recruit", "Private", "Corporal", "Sergeant", "Lieutenant", "Captain", "Major", "Colonel",
+			"Brigadier", "Major General", "General"], "eleven ranks, Recruit to General (Phase 19: three above Colonel)")
 	var rising := true
 	for i in range(1, ranks.size()):
 		rising = rising and Progression.rank_xp(i) > Progression.rank_xp(i - 1)
@@ -89,7 +97,7 @@ func _ranks() -> void:
 	_check(mid.name == "Recruit" and is_equal_approx(mid.progress, 0.5), "halfway to Private shows half a bar")
 	_check(Progression.rank_info(p1).name == "Private" and Progression.rank_info(p1 - 1).name == "Recruit", "Private exactly at its threshold")
 	var top := Progression.rank_info(Progression.max_xp())
-	_check(top.name == "Colonel" and top.next_xp == -1 and top.progress == 1.0, "Colonel is the top, with a full bar")
+	_check(top.name == "General" and top.next_xp == -1 and top.progress == 1.0, "General is the top, with a full bar")
 
 
 func _profile_awards() -> void:
@@ -97,15 +105,15 @@ func _profile_awards() -> void:
 	var m := {"match_id": "abc123", "map": "compound", "mode": "tdm", "difficulty": "normal", "duration": 312,
 			"result": "win", "kills": 5, "deaths": 0, "headshots": 0}
 	var r: Dictionary = p.apply_match(m)
-	_check(not r.duplicate and r.xp_gained == 375 and p.xp == 375 and p.wins == 1 and p.deaths == 0,
+	_check(not r.duplicate and r.xp_gained == 1250 and p.xp == 1250 and p.wins == 1 and p.deaths == 0,
 			"zero deaths: the win counts (+%d)" % r.xp_gained)
 	var again: Dictionary = p.apply_match(m)
-	_check(again.duplicate and again.xp_gained == 0 and p.xp == 375 and p.matches == 1, "the same match id is never counted twice")
+	_check(again.duplicate and again.xp_gained == 0 and p.xp == 1250 and p.matches == 1, "the same match id is never counted twice")
 	var e: Dictionary = p.recent[-1]
 	var fields_ok := true
 	for k in ["match_id", "at", "map", "mode", "difficulty", "duration", "result", "kills", "deaths", "headshots", "xp", "lan"]:
 		fields_ok = fields_ok and e.has(k)
-	_check(fields_ok and e.match_id == "abc123" and int(e.duration) == 312 and int(e.xp) == 375, "the history entry has every field")
+	_check(fields_ok and e.match_id == "abc123" and int(e.duration) == 312 and int(e.xp) == 1250, "the history entry has every field")
 	# Promotion: just below Private.
 	p.xp = Progression.rank_xp(1) - 10
 	var promo: Dictionary = p.apply_match({"match_id": "def", "mode": "ffa", "difficulty": "normal", "result": "loss",
@@ -114,13 +122,16 @@ func _profile_awards() -> void:
 			"crossing a threshold is a promotion")
 	_check(p.best_rank == 1, "the highest rank is remembered")
 	_check(p.losses == 1 and p.deaths == 7, "zero kills: the loss and deaths count")
-	# The LAN host's award is used, but never above the most one match can earn.
+	# Phase 19: a LAN match's XP comes from the host's counts, worked out here; an "xp"
+	# figure is ignored, and the counts are capped.
 	var lan: Dictionary = p.apply_match({"match_id": "lan1", "mode": "tdm", "difficulty": "normal", "result": "draw",
-			"kills": 1, "deaths": 1, "headshots": 0, "xp": 10_000_000, "lan": true})
-	_check(lan.xp_gained == Profile.max_match_xp() and p.lan_matches == 1, "a LAN award is capped at the most one match can earn (%d)" % lan.xp_gained)
+			"kills": 10_000_000, "deaths": 1, "headshots": 0, "xp": 10_000_000, "lan": true})
+	_check(lan.xp_gained <= Profile.max_match_xp() and lan.xp_gained == Progression.xp_breakdown({"difficulty": "normal", "result": "draw",
+			"kills": int(Progression.rules().limits.max_kills)}).total and p.lan_matches == 1,
+			"a LAN match: XP from the host's counts, capped; a sent XP figure is ignored (%d)" % lan.xp_gained)
 	var neg: Dictionary = p.apply_match({"match_id": "lan2", "mode": "tdm", "difficulty": "normal", "result": "loss",
-			"kills": 0, "deaths": 0, "headshots": 0, "xp": -500, "lan": true})
-	_check(neg.xp_gained == 0, "and never negative")
+			"kills": -50, "deaths": 0, "headshots": -3, "assists": -9, "xp": -500, "lan": true})
+	_check(neg.xp_gained == 250 and p.kills >= 0, "negative counts count as nothing: never negative XP (%d)" % neg.xp_gained)
 	# The history keeps the latest 20.
 	for i in 30:
 		p.apply_match({"match_id": "h%d" % i, "mode": "tdm", "difficulty": "easy", "result": "loss", "kills": 0, "deaths": 0, "headshots": 0})
@@ -170,8 +181,8 @@ func _victory_screen() -> void:
 	_check(int(m.result.duration) >= 0 and String(m.result.match_id).length() == 16, "the result carries the duration and a match id")
 	_check(_xp_text(rs).contains("K/D 3.00 (no deaths)"), "K/D with no deaths (%s)" % _xp_text(rs))
 	_check(rs.xp_label.text.begins_with("+") and rs.xp_label.text.contains("XP"), "the XP earned (%s)" % rs.xp_label.text)
-	_check(_xp_text(rs).contains("Completing the match  +100") and _xp_text(rs).contains("Kills  +75")
-			and _xp_text(rs).contains("Result  +150"), "the XP breakdown, item by item")
+	_check(_xp_text(rs).contains("Match completion  +250") and _xp_text(rs).contains("Eliminations  +300")
+			and _xp_text(rs).contains("Victory  +500"), "the XP breakdown, item by item (%s)" % _xp_text(rs))
 	_check(rs.promotion_label.text == "PROMOTED TO PRIVATE", "the promotion is announced (%s)" % rs.promotion_label.text)
 	_check(rs.rank_label.text.begins_with("Private") and rs.rank_bar.value > 0.0 and rs.rank_bar.value < 1.0,
 			"the rank and its progress bar (%s)" % rs.rank_label.text)
@@ -208,7 +219,7 @@ func _defeat_screen() -> void:
 	var rs = main.hud.results
 	_check(m.over and rs.title.text == "DEFEAT", "DEFEAT (%s)" % rs.title.text)
 	_check(_xp_text(rs).contains("Kills 0") and _xp_text(rs).contains("K/D 0.00"), "zero kills: K/D 0.00")
-	_check(_xp_text(rs).contains("Result  +50"), "a defeat earns 50 for the result")
+	_check(_xp_text(rs).contains("Result  +0") and _xp_text(rs).contains("Match completion  +250"), "a defeat earns completion only")
 	_check(rs.promotion_label.text == "", "no promotion")
 	_check(main.profile.losses == 1 and main.profile.deaths == 1, "the loss is counted")
 
@@ -222,7 +233,7 @@ func _draw_and_ffa() -> void:
 	await _frames(10)
 	var rs = main.hud.results
 	_check(m.over and rs.title.text == "DRAW" and m.result.draw, "a draw")
-	_check(_xp_text(rs).contains("Result  +100") and _xp_text(rs).contains("×0.5"), "draw XP, halved on easy")
+	_check(_xp_text(rs).contains("Draw  +250") and _xp_text(rs).contains("×0.5"), "draw XP, halved on easy")
 	_check(main.profile.draws == 1, "the draw is counted")
 	main.play_match({"mode": "ffa", "ffa_bots": 3, "difficulty": "normal", "score_limit": 2, "time_limit": 300})
 	await _frames(5)

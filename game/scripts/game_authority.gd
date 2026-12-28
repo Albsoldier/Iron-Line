@@ -25,6 +25,11 @@ signal shot_fired(shooter: Node, origin: Vector3, ends: Array, hits: Array)
 signal impact(pos: Vector3, normal: Vector3, surface: String)
 ## Damage was applied (after validation).
 signal damage_applied(victim: Node, amount: int, zone: String, from: Vector3, attacker: Node, killed: bool)
+## What is dealing damage right now (Phase 19, for weapon progression): the weapon id
+## of a shot, "launcher" for a rocket's blast, "grenade", or "" (anything else). Set
+## while a shot or a blast is applied, so damage_applied and soldier_died handlers can
+## read it.
+var damage_source := ""
 ## A soldier died. `killer` can be null (a fall, a blast with no thrower).
 signal soldier_died(victim: Node, killer: Node, headshot: bool)
 signal soldier_respawned(soldier: Node)
@@ -140,11 +145,13 @@ func request_fire(shooter: Node, origin: Vector3, dir: Vector3, cone: float, pel
 	else:
 		if trace_rewind.is_valid():
 			trace_rewind.call(shooter, true)
+		damage_source = String(arsenal.weapon_id())
 		for i in int(s.get("pellets", 1)):
 			var r := trace_shot(shooter, origin, spread(aim, pellet_cone, shooter.rng), s)
 			ends.append(r.end)
 			if r.has("target"):
 				hits.append(r)
+		damage_source = ""
 		if trace_rewind.is_valid():
 			trace_rewind.call(shooter, false)
 	var best := {}
@@ -332,7 +339,7 @@ func _regen(s: Node, delta: float) -> void:
 ## A blast at `pos`: hurts everything within `radius` that it reaches in a straight
 ## line (walls and cover protect), less further out. Never the attacker's teammates;
 ## the attacker themselves by `self_mult`. Returns how many it hurt.
-func explode(pos: Vector3, radius: float, damage: float, attacker, self_mult := 0.6) -> int:
+func explode(pos: Vector3, radius: float, damage: float, attacker, self_mult := 0.6, source := "") -> int:
 	if not is_authority or not is_inside_tree():
 		return 0
 	if not is_instance_valid(attacker):  # also catches a thrower that has since been freed
@@ -367,7 +374,9 @@ func explode(pos: Vector3, radius: float, damage: float, attacker, self_mult := 
 		if whole <= 0:
 			continue
 		hurt[receiver] = true
+		damage_source = source
 		apply_damage(receiver, whole, "blast", pos, attacker)
+		damage_source = ""
 	exploded.emit(pos, radius, attacker)
 	return hurt.size()
 

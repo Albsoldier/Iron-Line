@@ -22,6 +22,7 @@ const Vitals := preload("res://scripts/ui_hud_vitals.gd")
 const Ammo := preload("res://scripts/ui_hud_ammo.gd")
 const Minimap := preload("res://scripts/ui_hud_minimap.gd")
 const KillFeed := preload("res://scripts/ui_hud_killfeed.gd")
+const Notices := preload("res://scripts/ui_hud_notices.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
 const WeaponSelect := preload("res://scripts/ui_weapon_select.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
@@ -49,6 +50,8 @@ var vitals: Vitals
 var ammo: Ammo
 var minimap: Minimap
 var killfeed: KillFeed
+## Progression notices (Phase 19): level up, weapon level up, unlocks.
+var notices: Notices
 var _stats: Label
 var _match_panel: PanelContainer
 var _match_label: Label
@@ -131,6 +134,7 @@ func bind(the_player, the_skirmish) -> void:
 	_fight_time = 0.0
 	_feed.clear()
 	killfeed.clear_all()
+	notices.clear_all()
 	_damage_marks.clear()
 	_hurt_flash = 0.0
 	hit_marker_time = 0.0
@@ -202,6 +206,10 @@ func _build_hud(root: Control) -> void:
 	ammo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ammo.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
+	notices = Notices.new()
+	_hud.add_child(notices)
+	_place(notices, Control.PRESET_CENTER_TOP, Rect2(-5, 112, 10, 10))  # (below the score; grows to its text)
+	notices.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	killfeed = KillFeed.new()
 	_hud.add_child(killfeed)
 	_place(killfeed, Control.PRESET_TOP_LEFT, Rect2(18, 16, 520, 200))
@@ -626,7 +634,8 @@ func _weapons_row(row: HBoxContainer) -> void:
 func open_weapon_select() -> void:
 	var s := _menu_settings
 	weapon_select.open(String(s.primary), String(s.get("sidearm", "pistol")),
-			main.profile.level() if main != null else 99, main.profile.attachments if main != null else {})
+			main.profile.level() if main != null else 99, main.profile.usable_attachments() if main != null else {},
+			main.profile if main != null else null)
 	show_menu_page("weapons")
 
 

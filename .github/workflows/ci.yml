@@ -245,6 +245,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " arsenal.log; then exit 1; fi
           grep -q "arsenal test passed" arsenal.log
 
+      - name: Progression test (XP, levels, mastery, unlocks, real match events, saves and migration, LAN validation)
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --path game --fixed-fps 60 --script res://tools/progression_test.gd 2>&1 | tee progression.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " progression.log; then exit 1; fi
+          grep -q "progression test passed" progression.log
+
       - name: LAN attachments test (host validation, sync to clients, late loading, switching)
         run: |
           set -o pipefail

@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("pistol")
 design = "mag_pistol"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"default": true}
 placeholder = false

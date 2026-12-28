@@ -231,6 +231,10 @@ func _validation() -> void:
 # --- The selection screen ----------------------------------------------------------------
 
 func _selection_screen() -> void:
+	# (Phase 19: weapons unlock by level. A level 20 test profile has every weapon used
+	# here; the HX-50, level 33, stays locked.)
+	main.profile.xp = int(load("res://scripts/progression.gd").levels()[19])
+	main.profile.refresh_unlocks()
 	var hud = main.hud
 	hud.open_weapon_select()
 	await _frames(3)
@@ -258,7 +262,7 @@ func _selection_screen() -> void:
 	_check(not is_instance_valid(first) or first.is_queued_for_deletion(), "the previous preview is freed: one model at a time")
 	_check(ws.equip("pistol_magnum") and ws.sidearm == "pistol_magnum", "equipping a pistol makes it the sidearm")
 	_check(ws.equip("ar_raider") and ws.primary == "ar_raider", "equipping a rifle makes it the primary")
-	_check(not ws.equip("sniper") and ws.primary == "ar_raider", "a locked weapon can't be equipped (SR-9 at level 5; this profile is level 1)")
+	_check(not ws.equip("sniper_breaker") and ws.primary == "ar_raider", "a locked weapon can't be equipped (HX-50 at level 33; this profile is level 20)")
 	await _frames(2)
 	_check(hud._menu_settings.primary == "ar_raider" and hud._menu_settings.sidearm == "pistol_magnum"
 			and main.match_settings.primary == "ar_raider", "the menu and the match settings take the choice")

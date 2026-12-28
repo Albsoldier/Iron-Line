@@ -68,10 +68,11 @@ func _main_menu(hud) -> void:
 			"the menu offers Single Player, Multiplayer, Player Profile, Settings, Credits, Exit Game (%s)" % str(names))
 	_check(String(hud._menu.find_child("Version", true, false).text).contains(String(ProjectSettings.get_setting("application/config/version"))),
 			"the menu shows the game version")
-	main.profile.xp = 2600
+	var corporal_xp: int = load("res://scripts/progression.gd").rank_xp(1) + 100  # a Private, next Corporal (from the rules: Phase 19 changed the scale)
+	main.profile.xp = corporal_xp
 	hud.show_state("start")
 	var xp: Label = hud._menu.find_child("PlayerXP", true, false)
-	_check(xp != null and xp.text.begins_with("2600 XP") and xp.text.contains("Corporal"), "and the player's rank and XP (%s)" % (xp.text if xp else "?"))
+	_check(xp != null and xp.text.begins_with("%d XP" % corporal_xp) and xp.text.contains("Corporal"), "and the player's rank and XP (%s)" % (xp.text if xp else "?"))
 	hud.show_menu_page("settings")
 	_check(hud._pages.settings.visible and not hud._pages.single.visible, "Settings opens in the menu")
 	hud.menu_settings.close()

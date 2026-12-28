@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("rifle", "smg", "sniper", "pistol", "ar_b
 design = "suppressor"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"by_category": {"pistol": {"mastery": 8}, "sniper": {"mastery": 10}}, "level": 10, "mastery": 13}
 placeholder = false

@@ -1,22 +1,78 @@
 {
-  "_comment": "Progression rules (XP, levels, ranks, unlocks), read by the game (scripts/progression.gd). Change them here only. Phase 7: XP amounts raised (completion, kill, result) and the level thresholds multiplied by migration.v3_xp_scale to keep the same pace; profiles saved before (version 2) have their XP multiplied by the same factor once. server/ (unused) reads this file too but doesn't know the completion award.",
+  "_comment": "Progression rules for the game (scripts/progression.gd, unlocks.gd): XP per event, the 50 player levels (cumulative XP), ranks, weapon and camo unlocks by level, weapon mastery levels and weapon XP. Change them here only. Attachment unlock requirements live in each attachment's resource (game/resources/attachments/*.tres, unlock_requirement). Phase 19 (profile version 4): XP per event raised and 50 levels; profiles saved before keep their level and progress (migration.v4_old_levels maps the old totals onto this table). The unused server/ keeps a frozen copy of the Phase 7 rules (server/src/progression_rules.json).",
   "xp": {
-    "completion": 100,
-    "kill": 25,
-    "headshot": 25,
+    "completion": 250,
+    "kill": 100,
+    "headshot": 50,
+    "assist": 50,
+    "objective": 150,
     "result": {
-      "win": 150,
-      "draw": 100,
-      "loss": 50
+      "win": 500,
+      "draw": 250,
+      "loss": 0
     },
     "difficulty_mult": {
       "easy": 0.5,
       "normal": 1.0,
       "hard": 1.5,
       "nightmare": 2.0
-    }
+    },
+    "_assist_rule": "assist: damaged the victim in the last assist_window seconds before another soldier killed it (not a teammate, not the killer)",
+    "assist_window": 10.0,
+    "_objective_rule": "objective: alive inside a domination zone when it is captured for your team"
   },
-  "levels": [0, 500, 1250, 2250, 3500, 5000, 7000, 9500, 12500, 16000, 20000, 25000, 31000, 38000, 46000, 55000, 65000, 77500, 92500, 110000],
+  "levels": [
+    0,
+    1500,
+    3300,
+    5400,
+    7800,
+    10500,
+    13500,
+    16800,
+    20400,
+    24300,
+    28500,
+    33000,
+    37800,
+    42900,
+    48300,
+    54000,
+    60000,
+    66300,
+    72900,
+    79800,
+    87000,
+    94500,
+    102300,
+    110400,
+    118800,
+    127500,
+    136500,
+    145800,
+    155400,
+    165300,
+    175500,
+    186000,
+    196800,
+    207900,
+    219300,
+    231000,
+    243000,
+    255300,
+    267900,
+    280800,
+    294000,
+    307500,
+    321300,
+    335400,
+    349800,
+    364500,
+    379500,
+    394800,
+    410400,
+    426300
+  ],
   "ranks": [
     {
       "name": "Recruit",
@@ -49,6 +105,18 @@
     {
       "name": "Colonel",
       "level": 19
+    },
+    {
+      "name": "Brigadier",
+      "level": 25
+    },
+    {
+      "name": "Major General",
+      "level": 35
+    },
+    {
+      "name": "General",
+      "level": 45
     }
   ],
   "unlocks": [
@@ -57,65 +125,250 @@
       "kind": "weapon",
       "item": "rifle",
       "level": 1,
-      "name": "AR-7 Carbine"
+      "name": "AR-7 Carbine",
+      "description": "Starter assault rifle",
+      "default": true
+    },
+    {
+      "id": "weapon_smg",
+      "kind": "weapon",
+      "item": "smg",
+      "level": 1,
+      "name": "K5 Compact",
+      "description": "Starter submachine gun",
+      "default": true
+    },
+    {
+      "id": "weapon_shotgun",
+      "kind": "weapon",
+      "item": "shotgun",
+      "level": 1,
+      "name": "M12 Breacher",
+      "description": "Starter shotgun",
+      "default": true
+    },
+    {
+      "id": "weapon_sniper",
+      "kind": "weapon",
+      "item": "sniper",
+      "level": 1,
+      "name": "SR-9 Longbow",
+      "description": "Starter sniper rifle",
+      "default": true
+    },
+    {
+      "id": "weapon_pistol",
+      "kind": "weapon",
+      "item": "pistol",
+      "level": 1,
+      "name": "P9 Sidearm",
+      "description": "Starter sidearm",
+      "default": true
+    },
+    {
+      "id": "weapon_lmg_bulwark",
+      "kind": "weapon",
+      "item": "lmg_bulwark",
+      "level": 1,
+      "name": "L-36 Bulwark",
+      "description": "Starter light machine gun",
+      "default": true
+    },
+    {
+      "id": "weapon_dmr_ranger",
+      "kind": "weapon",
+      "item": "dmr_ranger",
+      "level": 1,
+      "name": "DM-7 Ranger",
+      "description": "Starter marksman rifle",
+      "default": true
     },
     {
       "id": "camo_woodland",
       "kind": "camo",
       "item": "woodland",
       "level": 1,
-      "name": "Woodland sleeves"
+      "name": "Woodland sleeves",
+      "description": "Starter sleeves",
+      "default": true
     },
     {
-      "id": "weapon_smg",
+      "id": "weapon_ar_raider",
       "kind": "weapon",
-      "item": "smg",
-      "level": 2,
-      "name": "K5 Compact"
-    },
-    {
-      "id": "weapon_shotgun",
-      "kind": "weapon",
-      "item": "shotgun",
+      "item": "ar_raider",
       "level": 3,
-      "name": "M12 Breacher"
+      "name": "T-41 Raider",
+      "description": "A steady assault rifle with iron sights"
     },
     {
       "id": "camo_desert",
       "kind": "camo",
       "item": "desert",
       "level": 4,
-      "name": "Desert sleeves"
+      "name": "Desert sleeves",
+      "description": "Sleeve colour"
     },
     {
-      "id": "weapon_sniper",
+      "id": "weapon_pistol_viper",
       "kind": "weapon",
-      "item": "sniper",
+      "item": "pistol_viper",
       "level": 5,
-      "name": "SR-9 Longbow"
+      "name": "MP-18 Viper",
+      "description": "A fully automatic machine pistol"
+    },
+    {
+      "id": "weapon_smg_wasp",
+      "kind": "weapon",
+      "item": "smg_wasp",
+      "level": 7,
+      "name": "PD-9 Wasp",
+      "description": "A fast-firing personal defence weapon"
     },
     {
       "id": "camo_urban",
       "kind": "camo",
       "item": "urban",
       "level": 7,
-      "name": "Urban sleeves"
+      "name": "Urban sleeves",
+      "description": "Sleeve colour"
+    },
+    {
+      "id": "weapon_ar_bullpup",
+      "kind": "weapon",
+      "item": "ar_bullpup",
+      "level": 9,
+      "name": "BX-3 Bullpup",
+      "description": "A compact bullpup assault rifle"
     },
     {
       "id": "camo_night",
       "kind": "camo",
       "item": "night",
       "level": 10,
-      "name": "Night sleeves"
+      "name": "Night sleeves",
+      "description": "Sleeve colour"
+    },
+    {
+      "id": "weapon_shotgun_riot",
+      "kind": "weapon",
+      "item": "shotgun_riot",
+      "level": 12,
+      "name": "AS-8 Riot",
+      "description": "A semi-automatic shotgun"
+    },
+    {
+      "id": "weapon_lmg_anvil",
+      "kind": "weapon",
+      "item": "lmg_anvil",
+      "level": 15,
+      "name": "MG-60 Anvil",
+      "description": "A belt-fed light machine gun"
+    },
+    {
+      "id": "weapon_pistol_magnum",
+      "kind": "weapon",
+      "item": "pistol_magnum",
+      "level": 18,
+      "name": "R-44 Magnum",
+      "description": "A heavy revolver"
+    },
+    {
+      "id": "weapon_dmr_warden",
+      "kind": "weapon",
+      "item": "dmr_warden",
+      "level": 21,
+      "name": "MR-10 Warden",
+      "description": "A marksman rifle with a 3x scope"
+    },
+    {
+      "id": "weapon_smg_tunnel",
+      "kind": "weapon",
+      "item": "smg_tunnel",
+      "level": 24,
+      "name": "M45 Tunnel",
+      "description": "A hard-hitting submachine gun"
+    },
+    {
+      "id": "weapon_ar_battle",
+      "kind": "weapon",
+      "item": "ar_battle",
+      "level": 28,
+      "name": "FR-17 Battle Rifle",
+      "description": "A full-power battle rifle"
+    },
+    {
+      "id": "weapon_sniper_breaker",
+      "kind": "weapon",
+      "item": "sniper_breaker",
+      "level": 33,
+      "name": "HX-50 Breaker",
+      "description": "A heavy long-range rifle"
     }
   ],
+  "weapon_mastery": {
+    "_comment": "Weapon XP goes only to the weapon an event belongs to: the weapon that killed, damaged (assist) or was in hand (objective), and each weapon fired in a completed match. Times the bot difficulty, like player XP.",
+    "levels": [
+      0,
+      300,
+      750,
+      1350,
+      2100,
+      3000,
+      4050,
+      5250,
+      6600,
+      8100,
+      9750,
+      11550,
+      13500,
+      15600,
+      17850,
+      20250,
+      22800,
+      25500,
+      28350,
+      31350
+    ],
+    "xp": {
+      "kill": 100,
+      "headshot": 50,
+      "assist": 50,
+      "objective": 100,
+      "used": 100
+    }
+  },
   "limits": {
     "max_kills": 150,
     "max_deaths": 150,
     "max_headshots": 150,
-    "max_matches_per_hour": 30
+    "max_matches_per_hour": 30,
+    "max_assists": 150,
+    "max_objectives": 60,
+    "max_weapons_per_match": 8
   },
   "migration": {
-    "v3_xp_scale": 5
+    "v3_xp_scale": 5,
+    "v4_old_levels": [
+      0,
+      500,
+      1250,
+      2250,
+      3500,
+      5000,
+      7000,
+      9500,
+      12500,
+      16000,
+      20000,
+      25000,
+      31000,
+      38000,
+      46000,
+      55000,
+      65000,
+      77500,
+      92500,
+      110000
+    ]
   }
 }

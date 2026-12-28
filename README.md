@@ -5,7 +5,8 @@ against bots at four difficulty levels, or with friends over LAN. It runs on Win
 and in the browser.
 
 **Status: offline-first, Phase 6 (bots in LAN matches) of [docs/ROADMAP.md](docs/ROADMAP.md).**
-Matches earn XP; levels unlock the SMG, shotgun, sniper rifle and sleeve camos. Progress
+Matches earn XP over 50 levels, and each weapon has its own mastery (20 levels): levels
+unlock weapons and sleeve camos, mastery unlocks attachments. Progress
 is saved on your computer only: no account and no internet needed. Bots are animated toon
 soldiers, the guns are real models held in your gloved hands, and the arena has
 textures and props: all CC0, listed in [CREDITS.md](CREDITS.md). The main menu has
@@ -209,19 +210,31 @@ No internet, account or server is needed. Each computer keeps its own profile.
 
 ## Progress and saves
 
-- **XP** for every match you finish: 100 for completing it, 25 a kill, 25 more for a
-  headshot kill, and 150 for a win, 100 for a draw, 50 for a loss. Then ×0.5 on Easy,
-  ×1 Normal, ×1.5 Hard, ×2 Nightmare. Leaving a match before it ends earns nothing.
+- **XP** for every match you finish (Phase 19): 100 a kill, 50 more for a headshot
+  kill, 50 an assist (you damaged a soldier someone else then killed, within 10
+  seconds), 150 for each domination zone captured with you in it, 250 for completing
+  the match and 500 for a win (250 a draw, 0 a loss). Then ×0.5 on Easy, ×1 Normal,
+  ×1.5 Hard, ×2 Nightmare. Leaving a match before it ends, and the training ground, earn
+  nothing.
+- **Weapon mastery:** each weapon earns its own XP from its own kills, headshots,
+  assists and captures, plus 100 for every completed match it fired in. 20 mastery
+  levels per weapon; they unlock attachments for that weapon (red dot at mastery 2,
+  grip 3, holographic 5 ... magnified optics 15, cosmetics 20).
 - **Ranks**, Recruit, Private, Corporal, Sergeant, Lieutenant, Captain, Major, Colonel,
-  group the levels (Private from level 3 ... Colonel from level 19).
+  Brigadier, Major General, General, group the levels (Private from level 3 ... General
+  from level 45).
 - **Results screen** at the end of every match: victory, defeat or draw, the team
   scores, your kills, deaths and K/D, the XP item by item, your rank and a promotion,
-  and the final scoreboard. In LAN the host decides the result and the XP; each
-  computer saves its own, once per match.
-- **Levels** 1 to 20. They unlock the K5 Compact (level 2), M12 Breacher (3), SR-9
-  Longbow (5), and desert, urban and night sleeves (4, 7, 10). The Phase 18 weapons are
-  all available for now (Phase 19 adds their unlocks). The training ground has the six
-  original weapons (keys 1 to 6) plus the primary and sidearm you chose.
+  your level and its progress, each weapon's XP and mastery, what you unlocked, and the
+  final scoreboard. During a match, small notices say when you pass a level or a
+  mastery level, or unlock something. In LAN the host counts what happened; each
+  computer works out its own XP from that and saves it, once per match.
+- **Levels** 1 to 50. Level 1 has a starter in every category (AR-7, K5, L-36, DM-7,
+  SR-9, M12, P9); the others unlock from level 3 (T-41 Raider) to level 33 (HX-50
+  Breaker), with desert, urban and night sleeves at 4, 7 and 10. Locked weapons and
+  attachments show what unlocks them in the weapon selection screen. The training ground
+  has the six original weapons (keys 1 to 6) plus the primary and sidearm you chose.
+  Details: [docs/PHASE_19_UNLOCK_PROGRESSION.md](docs/PHASE_19_UNLOCK_PROGRESSION.md).
 - **Player Profile** on the main menu: your name, rank, level, stats, recent matches, unlocks
   and sleeves. It is
   saved on this computer only; nothing is sent online.
@@ -235,11 +248,12 @@ options are under Single Player. On your computer:
 
 | File | Holds |
 |---|---|
-| `profile.json` | your profile (format version 3): name, XP, totals, highest rank, sleeves, the last 20 matches |
+| `profile.json` | your profile (format version 4): name, XP, totals, highest rank, sleeves, attachment choices, each weapon's mastery, the last 20 matches |
 | `profile.json.bak` | the previous save, used if `profile.json` is ever damaged |
 | `backups/profile-<date>.json` | one copy a day, the last 7 days |
 | `profile.v1.json` | your original profile from before version 2, kept unchanged |
 | `profile.v2.json` | your profile from before version 3 (Phase 7: XP ×5 to fit the new thresholds), kept unchanged |
+| `profile.v3.json` | your profile from before version 4 (Phase 19: XP moved onto the 50-level table at the same level), kept unchanged |
 | `settings.cfg` (+ `.bak`) | settings and the last match options |
 | `account.cfg` | left over from the old online accounts; no longer used, never changed |
 
@@ -315,6 +329,11 @@ game tells you when that happens.
 | `game/scripts/ui_weapon_select.gd` | the weapon selection screen (Phase 18): category filters, 3D preview, statistics, attachments |
 | `game/tools/arsenal_test.gd` | the expanded arsenal: data, models, attachments, sights, play, selection screen, bots, saves (CI) |
 | `docs/PHASE_18_EXPANDED_ARSENAL.md` | Phase 18: the expanded arsenal, weapon list, compatibility, measurements |
+| `game/scripts/unlocks.gd` | what is unlocked: weapons by level, attachments by mastery and level (Phase 19) |
+| `game/scripts/progress_preview.gd`, `ui_hud_notices.gd` | in-match progression notices (Phase 19) |
+| `game/scripts/dev/progression_dev.gd`, `progression_panel.gd`, `game/tools/progression_dev.gd` | development-only progression tools, test profiles only (F9 with `-- --iron-line-dev --iron-line-dev-profile`) |
+| `game/tools/progression_test.gd` | unlock progression: XP, levels, mastery, unlocks, real match events, saves, LAN validation (CI) |
+| `docs/PHASE_19_UNLOCK_PROGRESSION.md` | Phase 19: XP, levels, weapon mastery, unlock tables, save migration, LAN validation |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

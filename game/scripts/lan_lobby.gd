@@ -15,6 +15,8 @@ const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Unlocks := preload("res://scripts/unlocks.gd")
+const Progression := preload("res://scripts/progression.gd")
 
 ## The lobby changed: players, settings, or lobby/in-match.
 signal changed
@@ -27,9 +29,11 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 6  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+const PROTOCOL := 7  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
 		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16);
-		# 6: the expanded arsenal and a chosen sidearm (Phase 18)
+		# 6: the expanded arsenal and a chosen sidearm (Phase 18); 7: unlock progression:
+		# players state their level and mastery, the host checks what they bring and sends
+		# each player's event counts at the end (Phase 19)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -67,6 +71,12 @@ var my_attachments := {}
 
 ## This computer's sidearm (Phase 18); the menu sets it before hosting or joining.
 var my_sidearm := "pistol"
+## This computer's progression as stated to the host (Phase 19): {level, mastery:
+## {weapon id: level}}. The menu sets it before hosting or joining.
+var my_progress := {"level": 1, "mastery": {}}
+## Host: weapons and attachments refused because the player's stated level or mastery
+## doesn't unlock them (Phase 19; for tests and the logs).
+var refused_locked := 0
 
 var _my_name := ""
 var _my_primary := "rifle"
@@ -81,6 +91,46 @@ static func clean_primary(id) -> String:
 ## A sidearm a player may bring (Phase 18): one of the game's sidearms, else the P9.
 static func clean_sidearm(id) -> String:
 	return String(id) if id is String and String(id) in WeaponData.SIDEARMS else "pistol"
+
+
+## A player's stated progression, made safe (Phase 19): {level 1..max, mastery:
+## {known weapon id: 1..max}}. It is the player's own computer's figure: the host can't
+## check it against anything, only keep it in range and make what the player brings
+## agree with it.
+static func clean_progress(p) -> Dictionary:
+	var out := {"level": 1, "mastery": {}}
+	if not p is Dictionary:
+		return out
+	var lv = p.get("level", 1)
+	out.level = clampi(int(lv) if (lv is int or lv is float) else 1, 1, Progression.max_level())
+	var m = p.get("mastery", {})
+	if m is Dictionary:
+		for w in m:
+			if out.mastery.size() >= 64:
+				break
+			var v = m[w]
+			if w is String and WeaponData.WEAPONS.has(w) and (v is int or v is float):
+				out.mastery[w] = clampi(int(v), 1, Progression.max_mastery())
+	return out
+
+
+## What a player brings, checked against their stated progression (Phase 19): a locked
+## primary or sidearm becomes the starter (AR-7, P9); locked attachments show the
+## default. Returns {primary, sidearm, attachments, refused}.
+static func allowed_loadout(primary: String, sidearm: String, configs: Dictionary, progress: Dictionary) -> Dictionary:
+	var refused := 0
+	var lv := int(progress.get("level", 1))
+	var mastery: Dictionary = progress.get("mastery", {})
+	if not Unlocks.weapon_unlocked(primary, lv):
+		primary = "rifle"
+		refused += 1
+	if not Unlocks.weapon_unlocked(sidearm, lv):
+		sidearm = "pistol"
+		refused += 1
+	var kept := Unlocks.filter_all(configs, lv, mastery)
+	for w in configs:
+		refused += (configs[w] as Dictionary).size() - (kept.get(w, {}) as Dictionary).size()
+	return {"primary": primary, "sidearm": sidearm, "attachments": kept, "refused": refused}
 var _pending := {}  # host: peer id -> seconds left to say hello
 
 
@@ -263,9 +313,7 @@ func open_as_host(player_name: String, start_settings: Dictionary, primary := "r
 	refused_requests = 0
 	lobby = {"host_name": _my_name, "state": "lobby", "settings": v.settings if v.ok else default_settings(),
 			"max_players": network.max_players, "version": game_version(),
-			"players": [{"id": 1, "name": _my_name, "team": 0, "host": true, "primary": _my_primary,
-					"sidearm": clean_sidearm(my_sidearm),
-					"attachments": AttachmentCatalog.clean_all(my_attachments).configs}]}
+			"players": [_host_entry()]}
 	joined = true
 	changed.emit()
 
@@ -441,6 +489,14 @@ func _say(text: String) -> void:
 
 # --- Client -------------------------------------------------------------------------
 
+## The host's own lobby entry, checked the same way as everyone's (Phase 19).
+func _host_entry() -> Dictionary:
+	var progress := clean_progress(my_progress)
+	var allowed := allowed_loadout(_my_primary, clean_sidearm(my_sidearm), AttachmentCatalog.clean_all(my_attachments).configs, progress)
+	return {"id": 1, "name": _my_name, "team": 0, "host": true, "primary": allowed.primary, "sidearm": allowed.sidearm,
+			"attachments": allowed.attachments, "level": int(progress.level)}
+
+
 func prepare_as_client(player_name: String, primary := "rifle") -> void:
 	_my_primary = clean_primary(primary)
 	_my_name = clean_name(player_name)
@@ -453,7 +509,8 @@ func prepare_as_client(player_name: String, primary := "rifle") -> void:
 
 func send_hello() -> void:
 	_hello.rpc_id(1, {"game": GAME_ID, "protocol": PROTOCOL, "version": game_version(), "name": _my_name,
-			"primary": _my_primary, "sidearm": clean_sidearm(my_sidearm), "attachments": my_attachments})
+			"primary": _my_primary, "sidearm": clean_sidearm(my_sidearm), "attachments": my_attachments,
+			"progress": my_progress})
 
 
 ## Asks the host to change settings: the host refuses (only it may), and says so.
@@ -506,9 +563,13 @@ func _hello(info) -> void:
 	# Attachments: only what exists and fits; the rest shows as the default (Phase 16).
 	var att := AttachmentCatalog.clean_all(info.get("attachments", {}))
 	rejected_attachments += int(att.rejected)
+	# Phase 19: only what the player's stated progression unlocks.
+	var progress := clean_progress(info.get("progress"))
+	var allowed := allowed_loadout(clean_primary(info.get("primary")), clean_sidearm(info.get("sidearm")), att.configs, progress)
+	refused_locked += int(allowed.refused)
 	players().append({"id": id, "name": player_name, "team": 0, "host": false,
-			"primary": clean_primary(info.get("primary")), "sidearm": clean_sidearm(info.get("sidearm")),
-			"attachments": att.configs})
+			"primary": allowed.primary, "sidearm": allowed.sidearm, "attachments": allowed.attachments,
+			"level": int(progress.level)})
 	_assign_teams()
 	_broadcast()
 	_say("%s joined." % player_name)

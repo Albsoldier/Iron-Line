@@ -1,6 +1,8 @@
-// XP, levels and unlocks. The rules are game/data/progression.json, shared with the
-// game (scripts/progression.gd), so both always agree.
-import RULES from "../../game/data/progression.json" with { type: "json" };
+// XP, levels and unlocks, from the rules the game had at Phase 7 (a frozen copy; it was
+// game/data/progression.json, shared with scripts/progression.gd).
+// Phase 19: a frozen copy of the rules from before the game's unlock progression. The
+// server is unused (offline-first); the game now owns game/data/progression.json.
+import RULES from "./progression_rules.json" with { type: "json" };
 
 export { RULES };
 export const RESULTS = ["win", "draw", "loss"];

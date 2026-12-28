@@ -15,14 +15,16 @@ const NOISE_RADIUS := 90.0
 ## A blast at `pos`, carried out by the gameplay authority (game_authority.gd
 ## explode()): damage, then the effects. Returns how many it hurt; 0 if `parent`
 ## isn't in a running game.
-static func explode(parent: Node, pos: Vector3, radius: float, damage: float, attacker, self_mult := 0.6) -> int:
+## `source`: what caused it, for progression (Phase 19): "launcher" (a rocket) or
+## "grenade".
+static func explode(parent: Node, pos: Vector3, radius: float, damage: float, attacker, self_mult := 0.6, source := "") -> int:
 	if parent == null or not parent.is_inside_tree():
 		return 0
 	# Found by group, not preloaded: game_authority.gd preloads this script.
 	var authority := parent.get_tree().get_first_node_in_group("game_authority")
 	if authority == null:
 		return 0
-	return authority.explode(pos, radius, damage, attacker, self_mult)
+	return authority.explode(pos, radius, damage, attacker, self_mult, source)
 
 
 ## Throws a live grenade. `velocity` in metres per second.

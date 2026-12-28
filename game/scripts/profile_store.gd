@@ -2,15 +2,23 @@
 ## written safely (safe_file.gd: tmp file, last good copy in .bak), with a daily
 ## backup, migration from older versions and recovery from damaged files.
 ##
-## The file (version 3):
-##   {"version": 3, "profile_id", "created_at", "updated_at", "name", "xp",
+## The file (version 4, Phase 19):
+##   {"version": 4, "profile_id", "created_at", "updated_at", "name", "xp",
 ##    "stats": {matches, wins, draws, losses, kills, deaths, headshots, lan_matches,
-##              abandoned},
-##    "progress": {"best_rank"},
+##              abandoned, assists, objectives},
+##    "progress": {"best_rank", "schema": 1},
 ##    "cosmetics": {"camo"},
 ##    "attachments": {weapon id: {category: attachment id}}   (optional, Phase 16),
+##    "weapons": {weapon id: {xp, kills, headshots, assists, objectives, matches,
+##                best_level}}                               (Phase 19),
+##    "unlocks": {"weapons": [ids], "attachments": {weapon id: [ids]}}   (Phase 19,
+##               worked out from the level and mastery; kept for reference),
+##    "processed": [match ids already counted, the newest 200]   (Phase 19),
 ##    "recent": [the last 20 matches: {match_id, at, map, mode, difficulty, duration,
-##               result, kills, deaths, headshots, xp, lan}]}
+##               result, kills, deaths, headshots, assists, objectives, xp, lan}]}
+## Version 3 (Phase 7 to 18): XP on the 20-level table; no weapon progress. Read as
+## version 4 with the XP moved onto the 50-level table at the same level and progress
+## (progression.gd migrate_v4_xp); the original is kept as <name>.v3.json.
 ## Version 2 (Phase 1): no "progress", shorter history entries, and XP on the old scale
 ## (multiplied by progression.json's migration.v3_xp_scale when read; the original is
 ## kept as <name>.v2.json). Version 1 (before Phase 1) had no "version": flat totals
@@ -22,10 +30,15 @@ const SafeFile := preload("res://scripts/safe_file.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 
-const VERSION := 3
+const VERSION := 4
+## The progression part's own schema number (in "progress"), for later changes.
+const PROGRESSION_SCHEMA := 1
 const DAILY_BACKUPS := 7
-const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned"]
-const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "attachments", "recent"]
+const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned", "assists", "objectives"]
+const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "attachments",
+		"weapons", "unlocks", "processed", "recent"]
+## Limits on the Phase 19 keys.
+const WEAPONS_MAX := 64
 ## Limits on the optional "attachments" key (Phase 16).
 const ATTACHMENT_WEAPONS_MAX := 16
 const ATTACHMENT_ENTRIES_MAX := 8
@@ -50,11 +63,15 @@ static func load_profile(path: String):
 	if version <= 1:
 		# Keep the original exactly as it was, once and for good.
 		SafeFile.write_once(path.get_basename() + ".v1.json", got.text)
-		data = migrate_v2(migrate_v1(data))
+		data = migrate_v3(migrate_v2(migrate_v1(data)))
 		p.source = "migrated"
 	elif version == 2:
 		SafeFile.write_once(path.get_basename() + ".v2.json", got.text)
-		data = migrate_v2(data)
+		data = migrate_v3(migrate_v2(data))
+		p.source = "migrated"
+	elif version == 3:
+		SafeFile.write_once(path.get_basename() + ".v3.json", got.text)
+		data = migrate_v3(data)
 		p.source = "migrated"
 	else:
 		p.source = String(got.source)
@@ -96,7 +113,7 @@ static func migrate_v1(d: Dictionary) -> Dictionary:
 static func migrate_v2(d: Dictionary) -> Dictionary:
 	var out := d.duplicate(true)
 	var scale := Progression.v3_xp_scale()
-	out.version = VERSION
+	out.version = 3
 	out.xp = _int(d.get("xp", 0)) * scale
 	var recent := []
 	var old = d.get("recent", [])
@@ -112,7 +129,28 @@ static func migrate_v2(d: Dictionary) -> Dictionary:
 			e.duration = 0
 			recent.append(e)
 	out.recent = recent
-	out.progress = {"best_rank": Progression.rank_index_for_xp(int(out.xp))}
+	out.progress = {"best_rank": 0}  # (worked out again on reading)
+	return out
+
+
+## A version 3 file as version 4 (Phase 19): the XP total onto the 50-level table, at
+## the same level and progress; the history's XP stays as earned (it's a record). No
+## weapon progress yet: it starts now. Every match in the history counts as processed.
+static func migrate_v3(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	out.version = VERSION
+	out.xp = Progression.migrate_v4_xp(_int(d.get("xp", 0)))
+	var processed := []
+	var recent = d.get("recent", [])
+	if recent is Array:
+		for r in recent:
+			if r is Dictionary and r.get("match_id") is String:
+				processed.append(r.match_id)
+	out.processed = processed
+	out.weapons = {}
+	var progress = d.get("progress", {})
+	out.progress = (progress.duplicate() if progress is Dictionary else {})
+	out.progress.schema = PROGRESSION_SCHEMA
 	return out
 
 
@@ -128,9 +166,12 @@ static func to_file_dict(p) -> Dictionary:
 		"name": p.name,
 		"xp": p.xp,
 		"stats": stats,
-		"progress": {"best_rank": p.best_rank},
+		"progress": {"best_rank": p.best_rank, "schema": PROGRESSION_SCHEMA},
 		"cosmetics": {"camo": p.camo},
 		"attachments": p.attachments,
+		"weapons": p.weapons,
+		"unlocks": {"weapons": p.unlocked_weapons, "attachments": p.unlocked_attachments},
+		"processed": p.processed,
 		"recent": p.recent,
 	}
 	for k in p.extra:
@@ -145,6 +186,7 @@ static func save(p) -> bool:
 	if p.read_only:
 		return false
 	p.validate()
+	p.refresh_unlocks()
 	if p.profile_id == "":
 		_new_identity(p)
 	p.updated_at = int(Time.get_unix_time_from_system())
@@ -175,12 +217,27 @@ static func _from_file(p, d: Dictionary) -> void:
 	if cosmetics is Dictionary and cosmetics.get("camo") is String:
 		p.camo = cosmetics.camo
 	p.attachments = _attachments(d.get("attachments", {}))
+	# Phase 19: weapon progress, checked structurally here and in range by validate();
+	# a damaged entry is dropped (that weapon starts again), never the whole profile.
+	var w = d.get("weapons", {})
+	p.weapons = {}
+	if w is Dictionary:
+		for k in w:
+			if p.weapons.size() >= WEAPONS_MAX:
+				break
+			if k is String and String(k).length() <= 32 and w[k] is Dictionary:
+				p.weapons[k] = w[k]
+	elif d.has("weapons"):
+		p.notice = "Your weapon progress was damaged and has been reset."
+	var done = d.get("processed", [])
+	p.processed = done.duplicate() if done is Array else []
 	var recent = d.get("recent", [])
 	p.recent = recent if recent is Array else []
 	for k in d:
 		if k not in KNOWN_KEYS:
 			p.extra[k] = d[k]
 	p.validate()
+	p.refresh_unlocks()
 
 
 ## The "attachments" key, structurally checked: {String: {String: String}}, within the
@@ -212,6 +269,7 @@ static func _new_identity(p) -> void:
 	p.created_at = int(Time.get_unix_time_from_system())
 	p.updated_at = p.created_at
 	p.camo = Settings.camo if Settings.camo != "" else "woodland"
+	p.refresh_unlocks()
 
 
 ## A good profile file: JSON whose top level is a dictionary.

@@ -16,11 +16,14 @@ const MatchSettings := preload("res://scripts/match_settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Explosives := preload("res://scripts/explosives.gd")
 const Domination := preload("res://scripts/domination.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
 signal kill(killer: Node, victim: Node, headshot: bool)
 ## The match ended. See `result`.
 signal match_over(result: Dictionary)
+## A soldier's progression counts changed (Phase 19): a kill, an assist or a capture.
+signal progress_counted(soldier: Node)
 ## Domination (Phase 13): a zone was captured or neutralised by `team`.
 signal zone_event(id: String, kind: String, team: int)
 ## Team scores changed without a kill (domination points).
@@ -123,7 +126,13 @@ func _ready() -> void:
 	var skill := BotSkill.get_skill(difficulty)
 	add_to_group("skirmish")
 	authority = GameAuthority.find(self)
+	authority.damage_applied.connect(_on_damage)
 	authority.soldier_died.connect(_on_died)
+	authority.shot_fired.connect(func(shooter: Node, _o: Vector3, _e: Array, _h: Array) -> void:
+		if stats.has(shooter):
+			_weapon_row(shooter, String(shooter.arsenal.weapon_id())).used = true)
+	if dom != null:
+		dom.zone_event.connect(_on_zone_event)
 	authority.shot_fired.connect(func(shooter: Node, _o: Vector3, _e: Array, _h: Array) -> void:
 		noise(shooter.global_position, GUN_NOISE, shooter))
 	authority.exploded.connect(func(pos: Vector3, _r: float, attacker: Node) -> void:
@@ -179,7 +188,7 @@ func _ready() -> void:
 
 func _join(soldier) -> void:
 	soldiers.append(soldier)
-	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0}
+	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0, "assists": 0, "objectives": 0, "weapons": {}}
 	if not team_kills.has(soldier.team):
 		team_kills[soldier.team] = 0
 
@@ -335,15 +344,92 @@ func pick_spawn(team: int) -> Transform3D:
 	return Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), best)
 
 
+# --- Progression events (Phase 19) -----------------------------------------------------
+# Who damaged whom (for assists), the weapon behind each kill, captures. Counted for
+# every soldier; only humans' counts become XP (report_for).
+
+## victim -> {attacker: [match time, damage source]}
+var _damage_log := {}
+
+
+## A soldier's counts for one weapon (made on first use).
+func _weapon_row(soldier, weapon_id: String) -> Dictionary:
+	var ws: Dictionary = stats[soldier].weapons
+	if not ws.has(weapon_id):
+		ws[weapon_id] = {"kills": 0, "headshots": 0, "assists": 0, "objectives": 0, "used": false}
+	return ws[weapon_id]
+
+
+static func _is_weapon(source: String) -> bool:
+	return source != "" and WeaponData.WEAPONS.has(source)
+
+
+func _on_damage(victim: Node, _amount: int, _zone: String, _from: Vector3, attacker: Node, _killed: bool) -> void:
+	if over or attacker == null or attacker == victim or not stats.has(attacker) or not stats.has(victim):
+		return
+	if "team" in attacker and "team" in victim and attacker.team == victim.team:
+		return
+	if not _damage_log.has(victim):
+		_damage_log[victim] = {}
+	_damage_log[victim][attacker] = [elapsed, authority.damage_source]
+
+
+## Assists: everyone (not the killer, not the victim's teammate) who damaged the victim
+## within the window before it died. Once per victim's death.
+func _credit_assists(victim, killer) -> void:
+	var by: Dictionary = _damage_log.get(victim, {})
+	_damage_log.erase(victim)
+	var window := float(Progression.rules().xp.get("assist_window", 10.0))
+	for a in by:
+		if a == killer or not is_instance_valid(a) or not stats.has(a):
+			continue
+		if elapsed - float(by[a][0]) > window:
+			continue
+		stats[a].assists += 1
+		var src := String(by[a][1])
+		if _is_weapon(src):
+			_weapon_row(a, src).assists += 1
+		progress_counted.emit(a)
+
+
+## Domination: a zone captured for `team` credits each of its soldiers alive inside it
+## (and the weapon in their hands).
+func _on_zone_event(id: String, kind: String, team: int) -> void:
+	if kind != "captured" or over:
+		return
+	for z in dom.zones:
+		if String(z.id) != id:
+			continue
+		var c: Vector3 = z.pos
+		for s in soldiers:
+			if not is_instance_valid(s) or not s.alive or s.team != team or not stats.has(s):
+				continue
+			var p: Vector3 = s.global_position
+			if absf(p.y - c.y) <= Domination.HEIGHT and Vector2(p.x - c.x, p.z - c.z).length() <= float(z.radius):
+				stats[s].objectives += 1
+				var w := String(s.arsenal.weapon_id())
+				if _is_weapon(w):
+					_weapon_row(s, w).objectives += 1
+				progress_counted.emit(s)
+
+
 func _on_died(victim, killer, headshot: bool) -> void:
 	if not stats.has(victim):
 		return
 	_claimed_cover.erase(victim)
 	stats[victim].deaths += 1
+	_credit_assists(victim, killer)
 	if killer != null and killer != victim and stats.has(killer):
 		stats[killer].kills += 1
 		if headshot:
 			stats[killer].headshots += 1
+		var src := String(authority.damage_source)
+		if _is_weapon(src):
+			var wr := _weapon_row(killer, src)
+			wr.kills += 1
+			if headshot:
+				wr.headshots += 1
+		progress_counted.emit(killer)
 		if killer.team != victim.team:
 			team_kills[killer.team] = int(team_kills.get(killer.team, 0)) + 1  # (kills, in every mode)
 	_respawns[victim] = PLAYER_RESPAWN if victim in humans else BOT_RESPAWN
@@ -462,10 +548,11 @@ func report_for(soldier) -> Dictionary:
 		outcome = "draw"
 	elif int(result.get("winner_team", -1)) == soldier.team:
 		outcome = "win"
-	var row: Dictionary = stats.get(soldier, {"kills": 0, "deaths": 0, "headshots": 0})
+	var row: Dictionary = stats.get(soldier, {"kills": 0, "deaths": 0, "headshots": 0, "assists": 0, "objectives": 0, "weapons": {}})
 	var report := {"match_id": match_id, "map": map, "duration": int(round(elapsed)), "mode": mode,
 			"difficulty": difficulty, "result": outcome, "kills": int(row.kills), "deaths": int(row.deaths),
-			"headshots": int(row.headshots)}
+			"headshots": int(row.headshots), "assists": int(row.get("assists", 0)), "objectives": int(row.get("objectives", 0)),
+			"weapons": (row.get("weapons", {}) as Dictionary).duplicate(true)}
 	report.breakdown = Progression.xp_breakdown(report)
 	report.xp = int(report.breakdown.total)
 	return report

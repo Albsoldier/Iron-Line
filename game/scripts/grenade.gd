@@ -46,5 +46,5 @@ func _physics_process(delta: float) -> void:
 		exploded = true
 		if visual_only:
 			return  # the host's explosion arrives as an event; net_combat.gd removes this
-		load(EXPLOSIVES_PATH).explode(get_parent(), global_position, radius, damage, thrower, self_mult)
+		load(EXPLOSIVES_PATH).explode(get_parent(), global_position, radius, damage, thrower, self_mult, "grenade")
 		queue_free()

@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("smg", "pistol", "smg_wasp", "smg_tunnel"
 design = "thread_cap"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"mastery": 6}
 placeholder = false

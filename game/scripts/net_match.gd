@@ -556,6 +556,10 @@ func _spawn_one(e: Dictionary) -> void:
 	if id == my_id:
 		var p = main.player
 		p.team = int(e.get("team", 0))
+		# Phase 19: wear what the host accepted (it checked the attachments against this
+		# player's stated progression), so every screen shows the same.
+		if e.get("attachments") is Dictionary:
+			p.attachments.load_configs(e.attachments)
 		_place_local(xform)
 		spawned = true
 		return

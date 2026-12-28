@@ -9,6 +9,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Profile := preload("res://scripts/profile.gd")
 const Ctl := preload("res://tools/lan_sync_ctl.gd")
 const NetMatch := preload("res://scripts/net_match.gd")
+const ProgressionDev := preload("res://scripts/dev/progression_dev.gd")
 
 var main
 var ctl
@@ -34,6 +35,11 @@ var _stay := false  # leaving on purpose to join again: don't finish
 var _attachments = null
 ## Phase 18: the primary and sidearm this player chose in the menu ("" = the defaults).
 var _weapons := ""
+## Phase 19: this player's real progression ("level=50,all=20,rifle=8"), and what it
+## states to the host instead (a tampered client: it then also sends its attachments
+## unfiltered).
+var _progress := ""
+var _claim := ""
 
 
 func _initialize() -> void:
@@ -46,6 +52,10 @@ func _initialize() -> void:
 			NetMatch.test_ready_delay = float(arg.get_slice("=", 1))  # a slow-loading computer
 		elif arg.begins_with("--max-seconds="):
 			_max_seconds = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--progress="):
+			_progress = arg.substr(arg.find("=") + 1)
+		elif arg.begins_with("--claim="):
+			_claim = arg.substr(arg.find("=") + 1)
 		elif arg.begins_with("--weapons="):
 			_weapons = arg.get_slice("=", 1)  # "primary,sidearm" (lan_attachments_test.gd)
 		elif arg.begins_with("--attachments="):
@@ -73,6 +83,11 @@ func _run() -> void:
 	if _weapons != "":
 		main.match_settings.primary = _weapons.get_slice(",", 0)
 		main.match_settings.sidearm = _weapons.get_slice(",", 1)
+	if _progress != "":
+		var real := _spec(_progress)
+		ProgressionDev.set_level(main.profile, int(real.level))
+		for w in real.mastery:
+			ProgressionDev.set_mastery(main.profile, String(w), int(real.mastery[w]))
 	main.open_lan()
 	main.network.session_ended.connect(func(reason: String) -> void:
 		if not _stay:
@@ -81,8 +96,28 @@ func _run() -> void:
 		if not _stay:
 			_ended.call_deferred(reason))  # refused (full, other version...) or no answer
 	main.lan_menu.join_address("127.0.0.1")
+	if _claim != "":
+		# (The hello goes once connected: what it will carry can still be changed.)
+		main.network.lobby.my_progress = _spec(_claim)
+		main.network.lobby.my_attachments = main.profile.attachments.duplicate(true)
 	physics_frame.connect(_on_physics)
 	physics_frame.connect(_combat_frame)
+
+
+## "level=20,all=1,rifle=8" -> {level, mastery: {weapon: level}} ("all": every weapon).
+func _spec(text: String) -> Dictionary:
+	var out := {"level": 1, "mastery": {}}
+	for part in text.split(","):
+		var k := part.get_slice("=", 0)
+		var v := int(part.get_slice("=", 1))
+		if k == "level":
+			out.level = v
+		elif k == "all":
+			for w in load("res://scripts/weapon_data.gd").PRIMARIES + load("res://scripts/weapon_data.gd").SIDEARMS:
+				out.mastery[w] = v
+		else:
+			out.mastery[k] = v
+	return out
 
 
 ## Each match builds a new player: count its hits and damage.
@@ -291,6 +326,10 @@ func _report() -> Dictionary:
 	out.matches = pr.matches
 	out.xp = pr.xp
 	out.progress = main.last_match_progress.duplicate()
+	var pw := {}
+	for w in pr.weapons:
+		pw[w] = pr.weapon_xp(String(w))
+	out.pweapons = pw  # (Phase 19: weapon XP by weapon)
 	out.pstats = {"wins": pr.wins, "losses": pr.losses, "draws": pr.draws, "kills": pr.kills, "deaths": pr.deaths,
 			"abandoned": pr.abandoned, "best_rank": pr.best_rank, "recent": pr.recent.map(func(e: Dictionary) -> String: return String(e.match_id))}
 	var saved = Profile.load_profile()
