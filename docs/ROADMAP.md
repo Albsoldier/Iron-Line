@@ -589,7 +589,7 @@ Details: [PHASE_20_LOADOUT_CUSTOMIZATION.md](PHASE_20_LOADOUT_CUSTOMIZATION.md).
 
 ### Phase 21 — Weapon mastery challenges and achievements
 
-Status: **built, awaiting review** (branch `claude/phase-21-mastery-challenges`).
+Status: **done** (merged).
 Built:
 - a data-driven challenge manager: 483 challenges (four lines in five tiers for each of
   18 weapons, the tiers themselves, 33 combat, match and general challenges) and 12
@@ -691,3 +691,23 @@ Still to come: pre-aiming corners.
 - No multiplayer yet: LAN play is Phases 3 to 8.
 - When signed in, progression comes from the server (`account.gd`); Phase 1 removes
   that.
+
+### Phase 22 — Soldier customization
+
+Status: **skipped** (the owner's decision); the soldiers are unchanged.
+
+### Phase 23 — Map and environment overhaul
+
+Status: **built, awaiting review** (branch `claude/phase-23-environment-overhaul`).
+Built:
+- Forward+ on Windows (OpenGL fallback; the browser stays on Compatibility), with
+  ambient occlusion, reflections, volumetric fog and glow per quality;
+- weather as a match setting (six kinds; fog capped for fair play; LAN protocol 10);
+- blended ground for Woodland and Industrial, branch-card pines, forest floor, street
+  furniture, the town's facades, guard towers; about 128 MB of CC0 Poly Haven assets;
+- an interactive environment (windows, lamps, crates, doors) decided by the authority
+  and synchronised over LAN;
+- blast walls at the spawns: no spawn-to-spawn sightlines on any map;
+- `world_test.gd` (CI) and LAN checks.
+
+Details: [PHASE_23_ENVIRONMENT_OVERHAUL.md](PHASE_23_ENVIRONMENT_OVERHAUL.md).

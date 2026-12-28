@@ -12,12 +12,14 @@
 ##   primary       the player's main weapon (weapon_data.gd PRIMARIES)
 ##   sidearm       the player's second weapon (weapon_data.gd SIDEARMS; Phase 18)
 ##   player_plays  false: bots only, the player watches (used by the CI match test)
+##   weather       weather.gd id, or "map" for the map's default (Phase 23)
 ##   countdown     seconds of "get ready" before the match starts (hold fire, no
 ##                 clock, no capturing); 0 for none. The menus and the lobby set it.
 extends RefCounted
 
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
+const Weather := preload("res://scripts/weather.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const MODES := ["tdm", "dom", "ffa"]
@@ -48,6 +50,7 @@ static func defaults() -> Dictionary:
 		"player_plays": true,
 		"map": "compound",
 		"countdown": 0,
+		"weather": "map",
 	}
 
 
@@ -64,6 +67,8 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	if not MapCatalog.has(out.map):
 		out.map = "compound"
 	out.countdown = clampi(out.countdown, 0, 15)
+	if out.weather != "map" and not Weather.has(out.weather):
+		out.weather = "map"
 	if out.primary not in WeaponData.PRIMARIES:
 		out.primary = "rifle"
 	if out.sidearm not in WeaponData.SIDEARMS:

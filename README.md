@@ -231,6 +231,13 @@ No internet, account or server is needed. Each computer keeps its own profile.
   (Black, Tan, Olive, Woodland, Arid, Gunmetal, Urban) are cosmetic and unlock with
   weapon mastery. Details:
   [docs/PHASE_20_LOADOUT_CUSTOMIZATION.md](docs/PHASE_20_LOADOUT_CUSTOMIZATION.md).
+- **Weather and environment** (Phase 23): each match has a weather (Clear, Cloudy,
+  Overcast, Light rain, Heavy rain, Fog, or the map's default), with clouds, rain, wet
+  ground and fog that never hides a soldier 40 m away. Windows renders with Forward+
+  (ambient occlusion, reflections, volumetric fog). New ground, pines, street furniture
+  and buildings; windows, lamps and small crates break when shot, and doors open as
+  you approach (decided by the host in LAN). Details:
+  [docs/PHASE_23_ENVIRONMENT_OVERHAUL.md](docs/PHASE_23_ENVIRONMENT_OVERHAUL.md).
 - **Challenges** (main menu → Challenges): every weapon has Bronze to Master tiers of
   elimination, headshot, match and streak challenges, and each tier reached unlocks a
   mastery finish (Bronze, Silver, Gold, Platinum, Master) for that weapon. There are

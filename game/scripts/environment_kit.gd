@@ -50,6 +50,23 @@ const KINDS := {
 	"planks": ["weathered_planks", 2.0, Color(0.86, 0.8, 0.74), 0.0, 1.0],
 	"bark": ["pine_bark", 1.2, Color(0.9, 0.86, 0.82), 0.0, 1.0],
 }
+## Phase 23: blended ground (shaders/ground_blend.gdshader) for these block kinds:
+## the layers [base, patch, path, accent] (Poly Haven sets), metres per copy, tints,
+## roughness, how much is patches and accent noise. The map paints the mask
+## (set_ground_mask). Kinds of one map share one material.
+const GROUNDS := {
+	"woodland": {"kinds": ["forest_floor", "dirt_road"],
+			"layers": ["forest_ground_04", "forest_leaves_02", "brown_mud_leaves_01", "mud_forest"],
+			"metres": Vector4(4.0, 3.0, 3.0, 3.2), "patch_amount": 0.5, "accent_noise": 0.35,
+			"tints": [Color(0.62, 0.64, 0.54), Color(0.78, 0.72, 0.62), Color(0.72, 0.68, 0.62), Color(0.66, 0.62, 0.56)],
+			"roughness": Vector4(0.96, 0.92, 0.94, 0.9)},
+	"industrial": {"kinds": ["asphalt", "yard"],
+			"layers": ["concrete_floor_worn_001", "road_damaged", "asphalt_02", "gravel_concrete"],
+			"metres": Vector4(4.0, 5.0, 4.0, 3.0), "patch_amount": 0.32, "accent_noise": 0.2,
+			"tints": [Color(0.8, 0.76, 0.68), Color(0.62, 0.62, 0.64), Color(0.55, 0.55, 0.57), Color(0.78, 0.76, 0.72)],
+			"roughness": Vector4(0.86, 0.92, 0.95, 0.94)},
+}
+
 ## Which block kinds and models each map's upgraded look needs (Phase 13): a map waits
 ## only for its own assets.
 const MAP_KINDS := {
@@ -59,9 +76,12 @@ const MAP_KINDS := {
 	"woodland": ["concrete", "barrier", "metal", "sandbag", "container_green", "forest_floor", "dirt_road", "planks", "bark"],
 }
 const MAP_MODELS := {
-	"compound": [],
-	"industrial": ["street_lamp_02", "concrete_road_barrier_02", "barrel_03", "old_tyre", "propane_tank"],
-	"woodland": ["rock_moss_set_01", "rock_moss_set_02", "tree_stump_01"],
+	"compound": ["ammo_box", "portable_generator", "portable_searchlight", "cement_bag"],
+	"industrial": ["street_lamp_02", "concrete_road_barrier_02", "barrel_03", "old_tyre", "propane_tank",
+			"utility_box_01", "utility_box_02", "metal_trash_can", "fire_hydrant", "security_light", "exterior_aircon_unit",
+			"covered_car", "cement_bag", "rusted_wheel_rim_01", "industrial_caged_sconce"],
+	"woodland": ["rock_moss_set_01", "rock_moss_set_02", "tree_stump_01",
+			"fern_02", "dry_branches_medium_01", "dead_tree_trunk", "tree_stump_02", "security_light"],
 }
 ## The play area's half size (the inside of the perimeter wall) and the ground block's.
 const HALF := 30.0
@@ -90,6 +110,9 @@ static func env_dir() -> String:
 static func mat(kind: String, colour: Color) -> Material:
 	if kind == "ground":
 		return terrain_material()
+	for map in GROUNDS:
+		if kind in GROUNDS[map].kinds and _ground_masks.has(map):
+			return ground_material(map)
 	if not KINDS.has(kind):
 		return null
 	var key := Graphics.platform() + "/" + kind
@@ -126,6 +149,86 @@ static func mat(kind: String, colour: Color) -> Material:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[key] = m
 	return m
+
+
+## Phase 23: the map's ground mask (R roads and paths, G hollows and edges, B painted
+## lines), painted by the map when it is built, over `rect` (x, z, width, depth).
+static var _ground_masks := {}
+static var _grounds := {}
+
+
+static func set_ground_mask(map: String, image: Image, rect: Rect2) -> void:
+	var tex := ImageTexture.create_from_image(image)
+	_ground_masks[map] = [tex, rect]
+	var key := Graphics.platform() + "/" + map
+	if _grounds.has(key):
+		_grounds[key].set_shader_parameter("mask_tex", tex)
+		_grounds[key].set_shader_parameter("mask_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+
+
+## The blended ground material of `map` (GROUNDS): one per map and platform.
+static func ground_material(map: String) -> ShaderMaterial:
+	var key := Graphics.platform() + "/" + map
+	if _grounds.has(key):
+		return _grounds[key]
+	noise_image()
+	var g: Dictionary = GROUNDS[map]
+	var m := ShaderMaterial.new()
+	m.resource_name = String(g.kinds[0])
+	m.shader = load("res://shaders/ground_blend.gdshader")
+	var names := ["base", "patch", "path", "accent"]
+	for i in 4:
+		m.set_shader_parameter(names[i] + "_tex", load(env_dir() + String(g.layers[i]) + "_albedo.jpg"))
+		m.set_shader_parameter(names[i] + "_nrm", load(env_dir() + String(g.layers[i]) + "_normal.jpg"))
+		m.set_shader_parameter(names[i] + "_tint", g.tints[i])
+	m.set_shader_parameter("metres", g.metres)
+	m.set_shader_parameter("roughness4", g.roughness)
+	m.set_shader_parameter("patch_amount", float(g.patch_amount))
+	m.set_shader_parameter("accent_noise", float(g.accent_noise))
+	m.set_shader_parameter("noise_tex", _noise_tex)
+	if _ground_masks.has(map):
+		var r: Rect2 = _ground_masks[map][1]
+		m.set_shader_parameter("mask_tex", _ground_masks[map][0])
+		m.set_shader_parameter("mask_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	_apply_ground_quality(m)
+	_grounds[key] = m
+	return m
+
+
+static func _apply_ground_quality(m: ShaderMaterial) -> void:
+	var p := Graphics.preset()
+	m.set_shader_parameter("use_normals", bool(p.terrain_normals))
+	m.set_shader_parameter("detile", bool(p.terrain_detile))
+
+
+## A mask image for set_ground_mask: `size` pixels over `rect`. paint(rect, colour)
+## through the returned painter fills world rectangles (x, z, width, depth).
+static func mask_painter(size: int, rect: Rect2) -> MaskPainter:
+	return MaskPainter.new(size, rect)
+
+
+class MaskPainter extends RefCounted:
+	var image: Image
+	var rect: Rect2
+	var _scale: float
+
+	func _init(size: int, r: Rect2) -> void:
+		image = Image.create(size, size, false, Image.FORMAT_RGB8)
+		image.fill(Color(0, 0, 0))
+		rect = r
+		_scale = float(size) / r.size.x
+
+	## Fills world rectangle `r` (x, z, width, depth) with `c`.
+	func paint(r: Rect2, c: Color) -> void:
+		var px := Rect2i(int(floor((r.position.x - rect.position.x) * _scale)), int(floor((r.position.y - rect.position.y) * _scale)),
+				maxi(int(ceil(r.size.x * _scale)), 1), maxi(int(ceil(r.size.y * _scale)), 1))
+		image.fill_rect(px.intersection(Rect2i(Vector2i.ZERO, image.get_size())), c)
+
+
+## The shared noise as a texture (Phase 23: the weather's clouds use it too).
+static func noise_texture() -> ImageTexture:
+	noise_image()
+	return _noise_tex
 
 
 ## A seamless noise image shared by the terrain shader and the dressing placement, so
@@ -228,6 +331,8 @@ static func _apply_terrain_quality(m: ShaderMaterial) -> void:
 static func apply_quality() -> void:
 	for key in _terrains:
 		_apply_terrain_quality(_terrains[key])
+	for key in _grounds:
+		_apply_ground_quality(_grounds[key])
 	for key in _mats:
 		(_mats[key] as StandardMaterial3D).normal_enabled = bool(Graphics.preset().terrain_normals) or key.ends_with("_rock")
 
@@ -515,6 +620,29 @@ static var synchronous := false
 ## Every asset file the upgraded look uses on this platform.
 ## A Poly Haven model for map dressing (Phase 13): the Windows copy (2K textures) or
 ## the browser's (1K).
+## Phase 23: the bounds of a Poly Haven prop model (real-world metres), cached: for the
+## colliders a map gives the props it places.
+static var _aabbs := {}
+
+
+static func model_aabb(model: String) -> AABB:
+	var path := prop_model_path(model)
+	if _aabbs.has(path):
+		return _aabbs[path]
+	var box := AABB(Vector3(-0.5, 0, -0.5), Vector3.ONE)
+	if ResourceLoader.exists(path):
+		var inst: Node3D = (load(path) as PackedScene).instantiate()
+		var first := true
+		for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+			var t := _scene_transform(inst, mi)
+			var b: AABB = t * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		inst.free()
+	_aabbs[path] = box
+	return box
+
+
 static func prop_model_path(model: String) -> String:
 	return "res://models/%s/%s/%s.gltf" % ["props_hq" if Graphics.high_detail() else "props_web", model, model]
 
@@ -542,6 +670,8 @@ static func asset_paths(map := "compound") -> Array:
 			var path := env_dir() + "%s_%s.jpg" % [set_name, layer]
 			if not path in paths:
 				paths.append(path)
+	for model in MAP_MODELS.compound:  # (Phase 23)
+		paths.append(prop_model_path(model))
 	return paths
 
 
@@ -555,6 +685,12 @@ static func _map_asset_paths(map: String) -> Array:
 	for set_name in sets:
 		for m in ["albedo", "normal", "arm" if hq else "rough"]:
 			paths.append(env_dir() + "%s_%s.jpg" % [set_name, m])
+	# Phase 23: the blended ground's layers.
+	for set_name in GROUNDS.get(map, {}).get("layers", []):
+		for m in ["albedo", "normal"]:
+			var path := env_dir() + "%s_%s.jpg" % [set_name, m]
+			if not path in paths:
+				paths.append(path)
 	if map == "woodland":
 		# The boulders' rock material (rock_material()).
 		for m in ["albedo", "normal"]:

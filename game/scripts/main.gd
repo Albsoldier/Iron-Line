@@ -21,6 +21,7 @@ const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
 const ArenaLevel := preload("res://scripts/arena_level.gd")
+const Weather := preload("res://scripts/weather.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const Skirmish := preload("res://scripts/skirmish.gd")
 const ProgressPreview := preload("res://scripts/progress_preview.gd")
@@ -52,6 +53,8 @@ var difficulty := "normal"
 ## The arena match's settings (match_settings.gd).
 var match_settings: Dictionary = MatchSettings.defaults()
 var level: Node3D
+## Phase 23: the weather of the map loaded (weather.gd id).
+var weather := "clear"
 ## The world's environment and sun (graphics.gd adjusts them).
 var environment: Environment
 var sun: DirectionalLight3D
@@ -164,6 +167,15 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	level.name = "Level"
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
+	# Phase 23: the match's weather (its setting, or the map's default), fixed for the
+	# match; the training ground is always clear.
+	weather = Weather.resolve(String(arena_settings.get("weather", "map")), MapCatalog.weather_of(String(arena_settings.get("map", "compound")))) \
+			if mode == "arena" else "clear"
+	level.add_child(Weather.make_node(weather, level.indoor_boxes if "indoor_boxes" in level else []))
+	# Phase 23: the interactive environment is decided by the authority (a LAN client
+	# applies what the host sends).
+	if level.get("interactive") != null:
+		level.interactive.authority = lan_role != "client"
 	# Wind, room tone in the map's buildings, its machines' hum (Phase 11).
 	if mode == "arena":
 		level.add_child(Ambience.new(true, level.indoor_boxes, level.hum_points))
@@ -224,6 +236,8 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 			skirmish.spawn_bots = not skirmish.bot_plan.is_empty()
 		skirmish.setup(level, player, arena_settings, others)
 		add_child(skirmish)
+		if level.get("interactive") != null:
+			level.interactive.soldiers = skirmish.soldiers  # (doors open for them)
 		if lan_role == "host":
 			net_match.host_register_bots(skirmish.bots)
 			add_child(net_combat)
@@ -624,6 +638,9 @@ func _apply_map_atmosphere() -> void:
 	Graphics.apply_atmosphere(environment, sun)
 	if level != null and is_instance_valid(level) and level.has_method("adjust_atmosphere"):
 		level.adjust_atmosphere(environment, sun)
+	# Phase 23: the weather on top, then the Forward+ effects (Windows).
+	Weather.apply(environment, sun, weather)
+	Graphics.apply_effects(environment)
 
 
 func start_playing() -> void:

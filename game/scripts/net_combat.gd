@@ -109,6 +109,9 @@ func bind_skirmish(sk) -> void:
 		_send_numbered("_zone_event", [id, kind, team])
 		_send_reliable("_zones", [sk.dom.state() if sk.dom != null else []]))
 	sk.match_started.connect(func() -> void: _send_reliable("_countdown", [0.0]))
+	# Phase 23: windows, lamps, crates and doors: each change, as it happens.
+	if main != null and main.level != null and main.level.get("interactive") != null:
+		main.level.interactive.changed.connect(func(id: int, state: int) -> void: _send_reliable("_env", [id, state]))
 
 
 ## Client: the HUD's view of the match.
@@ -228,6 +231,8 @@ func _on_peer_ready(id: int) -> void:
 		if skirmish.dom != null:
 			_zones.rpc_id(id, skirmish.dom.state())
 	_pickups.rpc_id(id, _pickup_states)
+	if main != null and main.level != null and main.level.get("interactive") != null:
+		_env_all.rpc_id(id, main.level.interactive.states())
 
 
 func _physics_process(delta: float) -> void:
@@ -504,6 +509,22 @@ func _pickups(states) -> void:
 	var nodes := _pickup_nodes
 	for i in mini(nodes.size(), states.size()):
 		nodes[i].net_set_available(bool(states[i]))
+
+
+## Phase 23: one interactive object's state (interactive.gd), and all of them (a late
+## joiner). Only ids and states (bytes) travel; each computer built the same objects.
+@rpc("authority", "reliable")
+func _env(id, state) -> void:
+	if is_host or not (id is int and state is int) or main == null or main.level == null or main.level.get("interactive") == null:
+		return
+	main.level.interactive.apply_state(int(id), clampi(int(state), 0, 1))
+
+
+@rpc("authority", "reliable")
+func _env_all(states) -> void:
+	if is_host or not states is PackedByteArray or main == null or main.level == null or main.level.get("interactive") == null:
+		return
+	main.level.interactive.apply_all(states)
 
 
 @rpc("authority", "reliable")

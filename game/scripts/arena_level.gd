@@ -38,7 +38,29 @@ func _add_pickups() -> void:
 
 ## Phase 9: the visual-only dressing for the current graphics settings.
 func _dress(pending: bool) -> void:
-	EnvironmentKit.dress_compound(self, blocker_boxes(), all_spawns(), pending)
+	var root: Node3D = EnvironmentKit.dress_compound(self, blocker_boxes(), all_spawns(), pending)
+	if root == null or pending or Graphics.style() != "upgraded":
+		return
+	# Phase 23: military kit against the walls (visual only, out of the lanes).
+	var kit := [
+		["ammo_box", Vector3(-27.6, 0, -27.4), 0.2], ["ammo_box", Vector3(-26.9, 0, -27.6), -0.3],
+		["ammo_box", Vector3(-27.3, 0.3, -27.5), 1.4], ["ammo_box", Vector3(27.5, 0, 27.0), 2.0],
+		["portable_generator", Vector3(26.8, 0, -27.3), 0.4], ["cement_bag", Vector3(21.0, 0, 27.6), 0.3],
+		["cement_bag", Vector3(21.6, 0, 27.7), -0.2], ["cement_bag", Vector3(21.3, 0.14, 27.65), 1.1],
+		["portable_searchlight", Vector3(-25.4, 2.0, 5.3), PI], ["portable_searchlight", Vector3(25.4, 2.0, -5.3), 0.0],
+	]
+	var far := float(Graphics.preset().detail_range) * 2.0
+	for k in kit:
+		var path: String = EnvironmentKit.prop_model_path(String(k[0]))
+		if not ResourceLoader.exists(path):
+			continue
+		var inst: Node3D = (load(path) as PackedScene).instantiate()
+		inst.transform = Transform3D(Basis.from_euler(Vector3(0, float(k[2]), 0)), k[1])
+		inst.set_meta("dressing", true)
+		for gi: GeometryInstance3D in inst.find_children("*", "GeometryInstance3D", true, false):
+			gi.visibility_range_end = far
+			gi.set_meta("dressing", true)
+		root.add_child(inst)
 
 
 func _build() -> void:
@@ -106,5 +128,47 @@ func _build() -> void:
 	prop("suv", Vector3(-20, 0, -18.5), 1.0, 1.2)
 	prop("truck_flat", Vector3(25.5, 0, -20.5), 1.0, 0.1)
 	prop("satellite_dish", Vector3(-27.5, 0, 8), 3.0, 1.0)
+	_guard_towers()
+
+
+## Phase 23: small crates on top of cover (they break when shot).
+func _add_interactive() -> void:
+	interactive.add_crate(Vector3(0.55, 0.4, 0.45), Vector3(-2.9, 1.2, -2.5), 0.3)
+	interactive.add_crate(Vector3(0.55, 0.4, 0.45), Vector3(2.8, 1.2, 2.6), -0.2)
+	interactive.add_crate(Vector3(0.5, 0.36, 0.4), Vector3(-14.0, 2.78, -9.5), 0.6)
+	interactive.add_crate(Vector3(0.5, 0.36, 0.4), Vector3(14.0, 2.78, 9.5), 2.1)
+
+
+## Phase 23: a guard tower outside each corner of the wall (out of reach: meshes only,
+## no collision): four legs, a planked cabin with a roof, sandbags at the rail.
+func _guard_towers() -> void:
+	var legs := LevelKit.mat("metal")
+	var cabin := LevelKit.mat("crate")
+	var bags := LevelKit.mat("sandbag")
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var c := Vector3(sx * 33.5, 0, sz * 33.5)
+			for lx in [-1.0, 1.0]:
+				for lz in [-1.0, 1.0]:
+					_visual(Vector3(0.25, 6.0, 0.25), c + Vector3(lx * 1.4, 3.0, lz * 1.4), legs)
+			_visual(Vector3(3.6, 0.25, 3.6), c + Vector3(0, 6.1, 0), cabin)
+			for side in [-1.0, 1.0]:
+				_visual(Vector3(3.6, 1.0, 0.25), c + Vector3(0, 6.7, side * 1.7), bags)
+				_visual(Vector3(0.25, 1.0, 3.6), c + Vector3(side * 1.7, 6.7, 0), bags)
+			for lx in [-1.0, 1.0]:
+				for lz in [-1.0, 1.0]:
+					_visual(Vector3(0.15, 1.9, 0.15), c + Vector3(lx * 1.65, 8.1, lz * 1.65), legs)
+			_visual(Vector3(4.2, 0.2, 4.2), c + Vector3(0, 9.1, 0), legs)
+
+
+## A box drawn but not solid (out of reach).
+func _visual(size: Vector3, pos: Vector3, material: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = material
+	mi.position = pos
+	add_child(mi)
 
 

@@ -14,6 +14,7 @@ const MAPS := {
 		"size": "60 x 60 m",
 		"script": "res://scripts/arena_level.gd",
 		"preview": "res://textures/maps/compound.jpg",
+		"weather": "clear",
 	},
 	"industrial": {
 		"name": "Industrial District",
@@ -22,6 +23,7 @@ const MAPS := {
 		"size": "80 x 80 m",
 		"script": "res://scripts/industrial_level.gd",
 		"preview": "res://textures/maps/industrial.jpg",
+		"weather": "overcast",
 	},
 	"woodland": {
 		"name": "Woodland Outpost",
@@ -30,12 +32,18 @@ const MAPS := {
 		"size": "80 x 80 m",
 		"script": "res://scripts/woodland_level.gd",
 		"preview": "res://textures/maps/woodland.jpg",
+		"weather": "fog",
 	},
 }
 
 
 static func has(id: String) -> bool:
 	return MAPS.has(id)
+
+
+## Phase 23: the map's default weather (weather.gd id), used when a match says "map".
+static func weather_of(id: String) -> String:
+	return String(MAPS.get(id, {}).get("weather", "clear"))
 
 
 static func name_of(id: String) -> String:

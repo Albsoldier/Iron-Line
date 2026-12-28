@@ -1,7 +1,8 @@
 # Iron Line: rules for Claude Code
 
-Iron Line is a modern military first-person shooter made with Godot 4.4.1 (GL
-Compatibility renderer). It ships as a browser game and a Windows game. Plan and
+Iron Line is a modern military first-person shooter made with Godot 4.4.1 (Forward+
+on Windows since Phase 23, with Godot's automatic OpenGL fallback; GL Compatibility in
+the browser). Keep every shader working in both renderers. It ships as a browser game and a Windows game. Plan and
 status: `docs/ROADMAP.md`.
 
 | Path | What it is |
@@ -28,6 +29,8 @@ status: `docs/ROADMAP.md`.
 | `game/textures/env_hq/`, `game/models/nature_hq/` | **Windows-only** high-detail assets (2K/4K PBR, full-detail Poly Haven models); excluded from the Web export |
 | `game/textures/env/`, `game/models/nature/` | the browser's optimised assets (and Windows' distant copies of the models) |
 | `docs/PHASE_9_ENVIRONMENT_UPGRADE.md` | Phase 9: platforms, assets, settings, measurements |
+| `game/scripts/weather.gd`, `interactive.gd`, `game/shaders/ground_blend.gdshader` | Phase 23: weather (a match setting; visual only, fog capped for fair play), the interactive environment (windows, lamps, crates, doors: the authority decides, clients apply), blended ground. Details: `docs/PHASE_23_ENVIRONMENT_OVERHAUL.md` |
+| `game/tools/world_test.gd`, `game/tools/map_shots.gd` | the world test (CI); screenshots of every map per weather |
 | `docs/PHASE_8_WINDOWS_RELEASE.md` | the Windows release: package, launcher, installing, updating, LAN testing on real PCs, measurements |
 
 ## Development
@@ -141,7 +144,8 @@ status: `docs/ROADMAP.md`.
   incompatible entries show the default). Attachments are visual only: never put
   gameplay modifiers in `attachment_def.gd` (a separate resource, applied by the
   authority, when they come). The profile's `attachments` key is optional (profile
-  version 3 kept); keep unknown ids in the file. The LAN protocol is 9 (Phase 21).
+  version 3 kept); keep unknown ids in the file. The LAN protocol is 10 (Phase 23: the
+  match's weather, interactive objects' states).
   Challenges (Phase 21, `challenges.gd`, `data/challenges.json`) are completed only in
   `profile.apply_match` from the authority's counts, and rewarded once per id; add
   challenges in the data file, not in code. Since Phase 20

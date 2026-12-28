@@ -13,6 +13,7 @@ const BotSkill := preload("res://scripts/bot_skill.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Challenges := preload("res://scripts/challenges.gd")
+const Weather := preload("res://scripts/weather.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
 const INK := UI.INK
@@ -485,6 +486,7 @@ func _settings_rows(editable: bool, parent: Control = null) -> void:
 		["Time limit", "time_limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n])],
 		["Bots", "bots", [["Fill empty places", "fill"], ["None", "none"]]],
 		["Bot skill", "difficulty", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l])],
+		["Weather", "weather", (["map"] + Weather.IDS).map(func(w: String) -> Array: return [Weather.label(w) if w != "map" else "Map", w])],
 	]
 	for r in rows:
 		var row := HBoxContainer.new()
