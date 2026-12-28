@@ -29,6 +29,7 @@ const Loadouts := preload("res://scripts/loadouts.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const Adaptive := preload("res://scripts/adaptive_difficulty.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Profile := preload("res://scripts/profile.gd")
 const GameAuthority := preload("res://scripts/game_authority.gd")
@@ -49,7 +50,7 @@ const LAN_SPAWN_PROTECTION := 1.0
 const MODES := ["range", "arena"]
 
 var mode := "range"
-var difficulty := "normal"
+var difficulty := "regular"
 ## The arena match's settings (match_settings.gd).
 var match_settings: Dictionary = MatchSettings.defaults()
 var level: Node3D
@@ -272,8 +273,11 @@ func play_match(settings: Dictionary) -> void:
 		match_settings.primary = "rifle"
 	if not profile.has_unlock("weapon", match_settings.sidearm):
 		match_settings.sidearm = "pistol"
+	# Phase 24: adaptive difficulty (single player; off unless the player turned it on).
+	match_settings.bot_skill_at = Adaptive.skill_at(Settings, String(match_settings.difficulty)) if bool(match_settings.player_plays) else -1.0
 	var remembered := match_settings.duplicate()
 	remembered.erase("player_plays")  # a bots-only match is for tests; the menu always plays
+	remembered.erase("bot_skill_at")
 	Settings.match_settings = remembered
 	Settings.difficulty = match_settings.difficulty
 	play("arena", match_settings.difficulty)
@@ -295,6 +299,10 @@ func _on_match_over(_result: Dictionary) -> void:
 		var report: Dictionary = skirmish.player_match_report()
 		report.lan = lan_match_running()
 		last_match_progress = record_match(report)
+		# Phase 24: adaptive difficulty moves for the next match (never in LAN).
+		if not report.lan and Settings.adaptive_range > 0:
+			Adaptive.after_match(Settings, String(skirmish.difficulty), report)
+			Settings.save_settings()
 		hud.show_progress(last_match_progress)
 	if lan_match_running():
 		network.lobby.end_match()  # everyone back to the lobby
@@ -734,6 +742,20 @@ func close_attachment_panel() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Phase 24: the development-only bot AI overlay (scripts/dev/ai_debug.gd), on or off.
+func toggle_ai_debug() -> bool:
+	if skirmish == null or not ProgressionDev.enabled():
+		return false
+	var old := skirmish.get_node_or_null("AiDebug")
+	if old != null:
+		old.queue_free()
+		return false
+	var d: Node3D = load("res://scripts/dev/ai_debug.gd").new()
+	d.skirmish = skirmish
+	skirmish.add_child(d)
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.is_end_screen_open() or lan_open:
 		return
@@ -741,6 +763,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 \
 			and ProgressionDev.enabled() and (not playing or mode == "range"):
 		toggle_progression_panel()
+		get_viewport().set_input_as_handled()
+		return
+	# The bot AI debug overlay (Phase 24): F10 in a match this game runs the bots of.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F10 \
+			and ProgressionDev.enabled() and playing and skirmish != null:
+		toggle_ai_debug()
 		get_viewport().set_input_as_handled()
 		return
 	# The development attachment panel (Phase 16): F8 on the training ground.

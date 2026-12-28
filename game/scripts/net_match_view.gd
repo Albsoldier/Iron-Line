@@ -17,7 +17,7 @@ const PLAYER_RESPAWN := 3.0
 
 var settings: Dictionary = MatchSettings.defaults()
 var mode := "tdm"
-var difficulty := "normal"
+var difficulty := "regular"
 var time_left := 0.0
 var over := false
 var result := {}

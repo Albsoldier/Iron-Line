@@ -45,6 +45,8 @@ var nameplate := false
 var skill: Dictionary = {}
 var skirmish  # skirmish.gd
 var brain: BotBrain
+## Phase 24: its personality (bot_personality.gd id); the brain reads the profile.
+var personality := "standard"
 var rng := RandomNumberGenerator.new()
 
 var max_health := 100
@@ -158,6 +160,7 @@ func _ready() -> void:
 	aim_yaw = rotation.y
 	aim_target = eye_position() + Basis.from_euler(Vector3(0, aim_yaw, 0)) * Vector3.FORWARD * 10.0
 	brain = BotBrain.new(self)
+	brain.set_personality(personality)
 	_authority = GameAuthority.find(self)
 	if _authority != null:
 		_authority.register(self)
@@ -250,6 +253,7 @@ func auth_take_damage(amount: int, zone: String, from: Vector3, attacker: Node) 
 func _die(killer: Node, headshot: bool) -> void:
 	alive = false
 	trigger = false
+	brain.on_died()
 	velocity = Vector3.ZERO
 	collision_layer = 0
 	for area in _hitboxes.values():
@@ -310,10 +314,24 @@ func line_clear(a: Vector3, b: Vector3) -> bool:
 
 # --- Movement --------------------------------------------------------------------
 
+## Phase 24: the same destination again (within a few centimetres, still on its way)
+## doesn't ask the navigation server for a new path.
 func go_to(point: Vector3, speed: float = RUN_SPEED) -> void:
-	nav.target_position = point
 	move_speed = speed
+	if _has_move_target and nav.target_position.distance_to(point) < 0.3 and not nav.is_navigation_finished():
+		return
+	nav.target_position = point
 	_has_move_target = true
+	count_nav_query()
+
+
+## Phase 24: navigation queries made for bots (the AI benchmark reads them).
+static var nav_queries := 0
+
+
+func count_nav_query() -> void:
+	nav_queries += 1
+	Engine.set_meta("ai_nav_queries", nav_queries)
 
 
 func stop_moving() -> void:

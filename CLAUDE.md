@@ -30,6 +30,7 @@ status: `docs/ROADMAP.md`.
 | `game/textures/env/`, `game/models/nature/` | the browser's optimised assets (and Windows' distant copies of the models) |
 | `docs/PHASE_9_ENVIRONMENT_UPGRADE.md` | Phase 9: platforms, assets, settings, measurements |
 | `game/scripts/weather.gd`, `interactive.gd`, `game/shaders/ground_blend.gdshader` | Phase 23: weather (a match setting; visual only, fog capped for fair play), the interactive environment (windows, lamps, crates, doors: the authority decides, clients apply), blended ground. Details: `docs/PHASE_23_ENVIRONMENT_OVERHAUL.md` |
+| `game/scripts/bot_brain.gd`, `bot_personality.gd`, `squads.gd`, `bot_skill.gd`, `adaptive_difficulty.gd`, `game/scripts/dev/ai_debug.gd` | Phase 24: the bot AI (states chosen by a small utility decision, noticing, memory), personalities, squads (shared sightings only), the five difficulties (old ids mapped by `BotSkill.normalize`), adaptive difficulty (single player only), the development overlay (F10). Details: `docs/PHASE_24_ADVANCED_BOT_AI.md` |
 | `game/tools/world_test.gd`, `game/tools/map_shots.gd` | the world test (CI); screenshots of every map per weather |
 | `docs/PHASE_8_WINDOWS_RELEASE.md` | the Windows release: package, launcher, installing, updating, LAN testing on real PCs, measurements |
 
@@ -144,8 +145,14 @@ status: `docs/ROADMAP.md`.
   incompatible entries show the default). Attachments are visual only: never put
   gameplay modifiers in `attachment_def.gd` (a separate resource, applied by the
   authority, when they come). The profile's `attachments` key is optional (profile
-  version 3 kept); keep unknown ids in the file. The LAN protocol is 10 (Phase 23: the
-  match's weather, interactive objects' states).
+  version 3 kept); keep unknown ids in the file. The LAN protocol is 11 (Phase 24: five
+  bot difficulties, squads and personality variety in the lobby).
+  **Bot AI (Phase 24):** bots run only on the gameplay authority; give them nothing a
+  soldier couldn't see, hear or be told by a squadmate (`bot.can_see`, `hear`,
+  `squads.report`), and never touch health or damage outside `GameAuthority`. Bot
+  difficulty ids are `recruit`, `regular`, `hardened`, `veteran`, `elite`; always pass
+  a difficulty read from a save or the network through `BotSkill.normalize` (the old
+  `easy`/`normal`/`hard`/`nightmare` map onto them).
   Challenges (Phase 21, `challenges.gd`, `data/challenges.json`) are completed only in
   `profile.apply_match` from the authority's counts, and rewarded once per id; add
   challenges in the data file, not in code. Since Phase 20

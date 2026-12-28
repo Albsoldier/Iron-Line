@@ -253,7 +253,7 @@ func _sessions() -> void:
 	var ids := configs.values().map(func(c: Dictionary) -> String: return String(c.match_id))
 	_check(ids.all(func(i: String) -> bool: return i == ids[0]) and configs[c2].settings == configs[host].settings
 			and configs[c3].players.size() == 4, "the same approved configuration (match %s)" % ids[0])
-	_check(configs[c1].match_settings.enemies == 5 and configs[c1].match_settings.difficulty == "hard", "with the host's settings")
+	_check(configs[c1].match_settings.enemies == 5 and configs[c1].match_settings.difficulty == "hardened", "with the host's settings")
 	_check(await _until(func() -> bool: return c1.lobby.in_match()) and c2.lobby.in_match(), "clients see the match running")
 	_check(host.lobby.start_match() != "", "a second start is refused while it runs")
 	_check(host.lobby.set_settings({"team_size": 3}) != "", "settings can't change during the match")
@@ -428,8 +428,8 @@ func _menus_and_match_start() -> void:
 	_check(await _until(func() -> bool: return c.lobby.joined and main.network.lobby.players().size() == 2), "a client joins the host's lobby")
 	_check(await _until(func() -> bool: return menu._box.find_children("*", "Label", true, false).any(
 			func(l: Label) -> bool: return l.text.begins_with("Ben"))), "the host's lobby lists the new player")
-	menu.choose("difficulty", "nightmare")
-	_check(await _until(func() -> bool: return c.lobby.settings().get("difficulty") == "nightmare"), "the host's lobby buttons change the settings for everyone")
+	menu.choose("difficulty", "elite")
+	_check(await _until(func() -> bool: return c.lobby.settings().get("difficulty") == "elite"), "the host's lobby buttons change the settings for everyone")
 	var single_player_before: Dictionary = main.match_settings.duplicate()
 
 	var got := [{}]
@@ -437,7 +437,7 @@ func _menus_and_match_start() -> void:
 	menu.start()
 	_check(await _until(func() -> bool: return main.playing and main.skirmish != null), "Start match: the host plays the match")
 	_check(main.authority.is_authority and main.lan_match_running(), "as the gameplay authority")
-	_check(main.skirmish.difficulty == "nightmare" and main.skirmish.settings.enemies == 4, "with the lobby's settings")
+	_check(main.skirmish.difficulty == "elite" and main.skirmish.settings.enemies == 4, "with the lobby's settings")
 	_check(await _until(func() -> bool: return not got[0].is_empty()) and got[0].settings == main.network.lobby.settings(),
 			"the client receives the same configuration")
 	_check(main.network.discovery.is_answering(), "the host still answers discovery (\"in a match\")")

@@ -18,6 +18,8 @@ const Explosives := preload("res://scripts/explosives.gd")
 const Domination := preload("res://scripts/domination.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Challenges := preload("res://scripts/challenges.gd")
+const Squads := preload("res://scripts/squads.gd")
+const Personality := preload("res://scripts/bot_personality.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
 signal kill(killer: Node, victim: Node, headshot: bool)
@@ -98,6 +100,13 @@ var spawn_bots := true
 ## single player's own rule from the settings.
 var bot_plan: Array = []
 
+## Phase 24: the bots' squads (squads.gd), the skill they all use (the difficulty, or
+## the adaptive one), reachable places for patrols (worked out once per match), and
+## each team's last spawn points (not the same spot twice in a row).
+var squads: Squads = Squads.new()
+var bot_skill: Dictionary = {}
+var _nav_points: Array = []
+var _last_spawns := {}  # team -> [[point, elapsed]]
 var _respawns := {}  # soldier -> seconds left before it respawns
 var _last_killer := {}  # soldier -> name of whoever killed it last
 var _claimed_cover := {}  # bot -> cover point
@@ -125,6 +134,10 @@ func _ready() -> void:
 	if match_id == "":
 		match_id = Crypto.new().generate_random_bytes(8).hex_encode()
 	var skill := BotSkill.get_skill(difficulty)
+	# Phase 24: adaptive difficulty (single player only; main.gd sets it before the match).
+	if settings.has("bot_skill_at") and float(settings.bot_skill_at) >= 0.0:
+		skill = BotSkill.blended(float(settings.bot_skill_at))
+	bot_skill = skill
 	add_to_group("skirmish")
 	authority = GameAuthority.find(self)
 	authority.damage_applied.connect(_on_damage)
@@ -161,30 +174,84 @@ func _ready() -> void:
 	else:
 		for i in int(settings.ffa_bots):
 			teams.append(i + 1)
-	var in_team := {}  # how many bots each team has so far
-	var weapon_set: int = (matches_started % (BOT_WEAPONS.size() / BOT_WEAPON_SET)) * BOT_WEAPON_SET
+	_weapon_set = (matches_started % (BOT_WEAPONS.size() / BOT_WEAPON_SET)) * BOT_WEAPON_SET
 	matches_started += 1
+	_personality_rng.seed = hash(match_id) if String(settings.get("personalities", "mixed")) == "mixed" else 1
 	for i in teams.size():
-		var bot := BotScript.new()
-		bot.bot_name = NAMES[i % NAMES.size()]
-		bot.name = "Bot_%s" % bot.bot_name
-		bot.team = teams[i]
-		# The same loadouts on both teams (by place in the team); free-for-all by order.
-		var k: int = int(in_team.get(teams[i], 0)) if is_team_mode() else i
-		in_team[teams[i]] = k + 1
-		bot.weapon_id = BOT_WEAPONS[(weapon_set + k) % BOT_WEAPONS.size()]
-		bot.skill = skill
-		bot.skirmish = self
-		bot.rng.seed = hash(bot.bot_name) + i
-		bot.nameplate = settings.player_plays and is_team_mode() and teams[i] == player.team
-		level.add_child(bot)
-		authority.respawn(bot, pick_spawn(bot.team))  # placed one by one, away from those already placed
-		bots.append(bot)
-		_join(bot)
+		_make_bot(teams[i], i)
+	# Phase 24: squads (per team; free-for-all bots each fight alone).
+	squads.build(bots if is_team_mode() else [], level, is_team_mode() and bool(settings.get("squads", true)))
 	for h in humans:
 		authority.respawn(h, pick_spawn(h.team))
 	if countdown_left > 0.0:
 		authority.combat_enabled = false  # hold fire until the countdown ends
+
+
+var _in_team := {}  # how many bots each team has so far
+var _weapon_set := 0
+var _personality_rng := RandomNumberGenerator.new()
+
+
+## One bot: name, team, weapon (the same loadouts on both teams, by place in the team;
+## free-for-all by order), the match's skill, a personality (the match's variety
+## setting), placed at a spawn.
+func _make_bot(team: int, i: int):
+	var bot := BotScript.new()
+	bot.bot_name = NAMES[i % NAMES.size()] if i < NAMES.size() else "%s %d" % [NAMES[i % NAMES.size()], i / NAMES.size() + 1]
+	bot.name = "Bot_%s" % bot.bot_name.replace(" ", "")
+	bot.team = team
+	var k: int = int(_in_team.get(team, 0)) if is_team_mode() else i
+	_in_team[team] = k + 1
+	bot.weapon_id = BOT_WEAPONS[(_weapon_set + k) % BOT_WEAPONS.size()]
+	bot.skill = bot_skill
+	bot.skirmish = self
+	bot.rng.seed = hash(bot.bot_name) + i
+	bot.personality = Personality.pick(String(settings.get("personalities", "mixed")), _personality_rng)
+	bot.nameplate = settings.player_plays and is_team_mode() and team == player.team
+	level.add_child(bot)
+	authority.respawn(bot, pick_spawn(bot.team))  # placed one by one, away from those already placed
+	bots.append(bot)
+	_join(bot)
+	return bot
+
+
+## Phase 24: a bot added after the start (the AI benchmark's stress test): joins its
+## team's squads like the others.
+func add_bot(team: int):
+	var bot = _make_bot(team, bots.size())
+	if is_team_mode():
+		squads.add(bot)
+	return bot
+
+
+## Phase 24: a random reachable place for a patrol, from a list worked out once per
+## match (shared by every bot: no path queries each time a bot wants to walk).
+func random_nav_point(rng: RandomNumberGenerator):
+	if _nav_points.is_empty():
+		_build_nav_points()
+	if _nav_points.is_empty():
+		return null
+	return _nav_points[rng.randi() % _nav_points.size()]
+
+
+func _build_nav_points() -> void:
+	var map: RID = level.get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0 or level.team_spawns.is_empty() or level.team_spawns[0].is_empty():
+		return
+	var from: Vector3 = NavigationServer3D.map_get_closest_point(map, level.team_spawns[0][0])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(map_id_of_level()) + 99
+	for i in 160:
+		if _nav_points.size() >= 72:
+			break
+		var p := NavigationServer3D.map_get_random_point(map, 1, false)
+		var path := NavigationServer3D.map_get_path(map, from, p, true)
+		if path.size() > 1 and path[path.size() - 1].distance_to(p) < 1.0:
+			_nav_points.append(p)
+
+
+func map_id_of_level() -> String:
+	return String(level.get("map_id")) if level != null and level.get("map_id") != null else map
 
 
 func _join(soldier) -> void:
@@ -323,9 +390,14 @@ func pick_spawn(team: int) -> Transform3D:
 	var space: PhysicsDirectSpaceState3D = level.get_world_3d().direct_space_state
 	var best: Vector3 = spawns[0]
 	var best_score := -INF
+	var recent: Array = (_last_spawns.get(team, []) as Array).filter(func(e: Array) -> bool: return elapsed - float(e[1]) < 5.0)
 	for p: Vector3 in spawns:
 		var score := 0.0
 		var nearest := 60.0
+		# Phase 24: not the spot a teammate just spawned on (they'd stand on each other).
+		for e in recent:
+			if (e[0] as Vector3).distance_to(p) < 1.0:
+				score -= 30.0
 		for e in soldiers:
 			if not e.is_alive():
 				continue
@@ -343,6 +415,13 @@ func pick_spawn(team: int) -> Transform3D:
 			best_score = score
 			best = p
 	var yaw := atan2(best.x, best.z)  # face the middle of the arena
+	recent.append([best, elapsed])
+	_last_spawns[team] = recent
+	# Phase 24: on walkable ground (the navigation mesh), never inside something.
+	if level.has_method("snap_to_mesh"):
+		var on_mesh: Vector3 = level.snap_to_mesh(best)
+		if on_mesh.distance_to(best) < 1.0:
+			best = Vector3(on_mesh.x, best.y, on_mesh.z)
 	return Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), best)
 
 
@@ -492,6 +571,7 @@ func _physics_process(delta: float) -> void:
 			_end("time")
 			return
 	_tick_respawns(delta)
+	squads.process(delta, self)
 	if dom != null and dom.tick(delta, soldiers):
 		scores_changed.emit()
 		for team in [0, 1]:

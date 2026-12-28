@@ -53,7 +53,7 @@ func _settings() -> void:
 	var d := MatchSettings.defaults()
 	_check(d.mode == "tdm" and int(d.allies) + 1 == int(d.enemies), "default match: team deathmatch, even teams")
 	var bad := MatchSettings.sanitize({"mode": "chess", "difficulty": "godlike", "allies": 50, "enemies": -3, "score_limit": 0, "time_limit": -5})
-	_check(bad.mode == "tdm" and bad.difficulty == "normal", "unknown mode and difficulty fall back to defaults")
+	_check(bad.mode == "tdm" and bad.difficulty == "regular", "unknown mode and difficulty fall back to defaults")
 	_check(int(bad.allies) + int(bad.enemies) <= MatchSettings.MAX_BOTS and int(bad.enemies) >= 1, "bot counts are clamped (%d + %d)" % [bad.allies, bad.enemies])
 	_check(int(bad.score_limit) >= 1 and int(bad.time_limit) == 0, "limits are clamped")
 	var three := MatchSettings.with_team_size(d, 3)

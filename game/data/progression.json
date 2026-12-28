@@ -12,6 +12,11 @@
       "loss": 0
     },
     "difficulty_mult": {
+      "recruit": 0.5,
+      "regular": 1.0,
+      "hardened": 1.5,
+      "veteran": 1.75,
+      "elite": 2.0,
       "easy": 0.5,
       "normal": 1.0,
       "hard": 1.5,

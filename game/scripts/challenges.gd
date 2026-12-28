@@ -25,6 +25,7 @@ const Unlocks := preload("res://scripts/unlocks.gd")
 const WeaponFinishes := preload("res://scripts/weapons/weapon_finishes.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
+const BotSkill := preload("res://scripts/bot_skill.gd")
 
 const PATH := "res://data/challenges.json"
 const SCHEMA := 1
@@ -348,9 +349,10 @@ static func record_match(profile, report: Dictionary) -> void:
 		st.stats.flawless = int(st.stats.flawless) + 1
 	var won := String(report.get("result", "")) == "win"
 	var diff := String(report.get("difficulty", "normal"))
-	if won and diff in ["hard", "nightmare"]:
+	var level := BotSkill.normalize(diff) if BotSkill.is_level(diff) else ""
+	if won and level in ["hardened", "veteran", "elite"]:
 		st.stats.hard_wins = int(st.stats.hard_wins) + 1
-	if won and diff == "nightmare":
+	if won and level == "elite":
 		st.stats.nightmare_wins = int(st.stats.nightmare_wins) + 1
 	for w in c.weapons:
 		var e: Dictionary = st.weapons.get(w, {"best_streak": 0})

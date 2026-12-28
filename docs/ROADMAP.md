@@ -711,3 +711,21 @@ Built:
 - `world_test.gd` (CI) and LAN checks.
 
 Details: [PHASE_23_ENVIRONMENT_OVERHAUL.md](PHASE_23_ENVIRONMENT_OVERHAUL.md).
+
+### Phase 24 — Advanced bot AI
+
+Status: **built, awaiting review** (branch `claude/phase-24-advanced-bot-ai`).
+Built:
+- a bot brain with 14 states, calm states chosen by a small utility decision at the
+  difficulty's pace, with minimum dwell times (no flip-flopping);
+- noticing that takes time (only what is in view; never through walls), memory of
+  sightings, reactions to unseen hits, cover before retreat, repositioning, friendly-fire
+  avoidance and making way for human teammates;
+- six personalities over one brain; squads with leaders, area goals and shared
+  sightings (only what a member saw, with a delay);
+- five difficulties (Recruit to Elite; the old four mapped; Veteran new, XP ×1.75);
+- bot options in single player and the LAN lobby (protocol 11); adaptive difficulty
+  (single player only, between matches, off by default);
+- a development-only AI overlay (F10), `ai_test.gd` (CI) and `ai_bench.gd`.
+
+Details: [PHASE_24_ADVANCED_BOT_AI.md](PHASE_24_ADVANCED_BOT_AI.md).

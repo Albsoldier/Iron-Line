@@ -1,7 +1,7 @@
 # Iron Line
 
 A modern military first-person shooter, made with **Godot 4.4.1**. Play single player
-against bots at four difficulty levels, or with friends over LAN. It runs on Windows
+against bots at five difficulty levels, or with friends over LAN. It runs on Windows
 and in the browser.
 
 **Status: offline-first, Phase 6 (bots in LAN matches) of [docs/ROADMAP.md](docs/ROADMAP.md).**
@@ -32,8 +32,10 @@ Player:
   - **Free-for-all:** you against 3, 5 or 7 bots, every soldier for themselves.
   - Each match starts with a 5-second "get ready" countdown; nobody can shoot until it
     ends.
-  - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Easy, Normal,
-    Hard, Nightmare), and your weapons: **Choose weapons** opens the weapon selection
+  - Score limit, time limit (5, 10 or 15 minutes) and bot difficulty (Recruit, Regular,
+    Hardened, Veteran, Elite; before Phase 24 these were Easy, Normal, Hard and
+    Nightmare, and saved choices carry over), the bots' options (friendly bots, squads,
+    personalities, adaptive difficulty), and your weapons: **Choose weapons** opens the weapon selection
     screen (all 18 weapons by category, a 3D preview, statistics and the attachments
     each takes). The menu remembers your last match.
   - A rocket launcher waits in the central building: walk over it to pick it up. It
@@ -238,6 +240,14 @@ No internet, account or server is needed. Each computer keeps its own profile.
   and buildings; windows, lamps and small crates break when shot, and doors open as
   you approach (decided by the host in LAN). Details:
   [docs/PHASE_23_ENVIRONMENT_OVERHAUL.md](docs/PHASE_23_ENVIRONMENT_OVERHAUL.md).
+- **Bot AI** (Phase 24): bots notice you only when you're in their view (it takes them
+  a moment far away), remember where they saw you for a while, hear gunfire, react to
+  being hit, take cover, change position, fall back when outnumbered, and move in
+  squads that share only what a member really saw. Six personalities (Standard,
+  Aggressive, Defensive, Support, Scout, Veteran) and five difficulties change how
+  they play, never their health or damage. Optional adaptive difficulty (single player,
+  off by default) nudges the bots between matches. Details:
+  [docs/PHASE_24_ADVANCED_BOT_AI.md](docs/PHASE_24_ADVANCED_BOT_AI.md).
 - **Challenges** (main menu → Challenges): every weapon has Bronze to Master tiers of
   elimination, headshot, match and streak challenges, and each tier reached unlocks a
   mastery finish (Bronze, Silver, Gold, Platinum, Master) for that weapon. There are
@@ -295,6 +305,8 @@ game tells you when that happens.
 | `game/tools/bot_test.gd` | headless test of the bots and the arena (CI runs it) |
 | `game/tools/match_test.gd` | headless test of matches, including a whole bots-only 4v4 (CI runs it) |
 | `game/tools/weapons_test.gd` | headless test of the weapons, explosives, pickups and stairs (CI runs it) |
+| `game/tools/ai_test.gd` | the bot AI: difficulties and old names, personalities, squads, noticing, memory, reactions, friendly fire, spawning, adaptive difficulty, debug overlay (CI) |
+| `game/tools/ai_bench.gd` | bot AI benchmark with 4 to 32 bots: frame time, AI time, navigation queries, memory, movement (not in CI) |
 | `game/tools/bot_aim_bench.gd` | measures how dangerous bots are at each difficulty (for tuning; not in CI) |
 | `game/tools/screenshot.gd` | renders screenshots (CI uploads them) |
 | `web/wasm-gz.js` | lets the browser build load a gzipped engine (Cloudflare Pages has a 25 MiB file limit) |
