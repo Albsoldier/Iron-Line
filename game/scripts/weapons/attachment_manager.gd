@@ -16,6 +16,7 @@ extends RefCounted
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 const AttachmentDef := preload("res://scripts/weapons/attachment_def.gd")
 const WeaponVisuals := preload("res://scripts/weapons/weapon_visuals.gd")
+const WeaponFinishes := preload("res://scripts/weapons/weapon_finishes.gd")
 
 ## A weapon's configuration changed (the models that show it update).
 signal changed(weapon_id: String)
@@ -51,6 +52,29 @@ func equip(weapon_id: String, id: String) -> bool:
 		return true
 	else:
 		c[category] = id
+	_store(weapon_id, c)
+	return true
+
+
+## Phase 20: the cosmetic finish weapon `weapon_id` wears ("default" if none).
+func finish(weapon_id: String) -> String:
+	return WeaponFinishes.of(_configs.get(weapon_id, {}))
+
+
+## Sets weapon `weapon_id`'s finish; the default clears it. False for an unknown finish.
+func set_finish(weapon_id: String, id: String) -> bool:
+	if not WeaponFinishes.has(id):
+		rejected += 1
+		return false
+	var c: Dictionary = _configs.get(weapon_id, {})
+	if id == WeaponFinishes.DEFAULT:
+		if not c.has(WeaponFinishes.KEY):
+			return true
+		c.erase(WeaponFinishes.KEY)
+	elif c.get(WeaponFinishes.KEY) == id:
+		return true
+	else:
+		c[WeaponFinishes.KEY] = id
 	_store(weapon_id, c)
 	return true
 

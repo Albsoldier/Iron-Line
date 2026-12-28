@@ -21,6 +21,8 @@ const TEAM_NAMES := {0: "Iron", 1: "Red Cell"}
 ## After this many seconds of looking with nothing found, explain what to check.
 const NOTHING_FOUND_AFTER := 5.0
 
+## Phase 20: the lobby's loadout picker (for tests).
+var loadout_pick: OptionButton
 var main  # main.gd
 var network  # network_manager.gd
 
@@ -149,7 +151,7 @@ func _set_status(text: String, warn := false) -> void:
 # --- Actions -----------------------------------------------------------------------
 
 func host_game() -> String:
-	network.lobby.my_attachments = main.profile.usable_attachments()  # (Phase 19: locked parts left out)
+	network.lobby.my_attachments = main.profile.loadout_configs()  # (19: locked parts left out; 20: the active loadout)
 	network.lobby.my_sidearm = main.lan_sidearm()
 	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery()}
 	var err: Error = network.host(main.profile.name, LanLobby.from_match_settings(main.match_settings), main.lan_primary())
@@ -168,7 +170,7 @@ func join_address(text: String) -> String:
 		var why := "That isn't an address. Type the host's IP address, like 192.168.1.20 (or 192.168.1.20:7777)."
 		_set_status(why, true)
 		return why
-	network.lobby.my_attachments = main.profile.usable_attachments()  # (Phase 19: locked parts left out)
+	network.lobby.my_attachments = main.profile.loadout_configs()  # (19: locked parts left out; 20: the active loadout)
 	network.lobby.my_sidearm = main.lan_sidearm()
 	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery()}
 	var err: Error = network.join("%s:%d" % [target.host, target.port], main.profile.name, main.lan_primary())
@@ -422,6 +424,32 @@ func _build_lobby() -> void:
 	_settings_rows(host, right)
 	_text(MatchSettings.describe(LanLobby.to_match_settings(lobby.settings())) + "  ·  " + String(LanLobby.MAPS.get(lobby.settings().get("map", ""), "")), 14, DIM)
 	_text("Each player keeps their own progress, on their own computer.", 14, DIM)
+	# Phase 20: your loadout for the next match (the host checks it).
+	right.add_child(UI.section("Your loadout"))
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 8)
+	right.add_child(lrow)
+	loadout_pick = OptionButton.new()
+	loadout_pick.name = "LobbyLoadout"
+	loadout_pick.focus_mode = Control.FOCUS_NONE
+	loadout_pick.custom_minimum_size = Vector2(220, 34)
+	var data: Dictionary = main.profile.loadouts
+	for l in data.get("items", []):
+		loadout_pick.add_item(String(l.name))
+		loadout_pick.set_item_metadata(loadout_pick.item_count - 1, String(l.id))
+		if String(l.id) == String(data.get("active", "")):
+			loadout_pick.select(loadout_pick.item_count - 1)
+	loadout_pick.item_selected.connect(func(i: int) -> void:
+		main.select_loadout(String(loadout_pick.get_item_metadata(i))))
+	lrow.add_child(loadout_pick)
+	var me: Dictionary = {}
+	for p in lobby.players():
+		if int(p.id) == multiplayer.get_unique_id():
+			me = p
+	if not me.is_empty():
+		var shown := "%s   ·   %s" % [String(WeaponData.WEAPONS.get(String(me.get("primary", "rifle")), WeaponData.WEAPONS.rifle).name),
+				String(WeaponData.WEAPONS.get(String(me.get("sidearm", "pistol")), WeaponData.WEAPONS.pistol).name)]
+		lrow.add_child(UI.label(shown + "   (as the host accepted it)", UI.SIZE_SMALL, UI.DIM))
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	_box.add_child(bottom)

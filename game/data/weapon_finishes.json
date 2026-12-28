@@ -1,0 +1,20 @@
+{
+  "_comment": "Weapon finishes (Phase 20, cosmetic only: no statistic changes). Each finish recolours a weapon's surfaces by material name (weapon_kit.gd surfaces: metal, steel, polymer, fde, od, rubber, glass, recess) to a shared material from weapon_materials.gd FINISHES, so no mesh is duplicated. Unlock: {default: true} or {mastery: n} on that weapon, and/or {level: n} for the player (unlocks.gd). Order here is the order in menus.",
+  "finishes": [
+    {"id": "default", "name": "Factory", "description": "The weapon as issued.", "unlock": {"default": true}, "surfaces": {}},
+    {"id": "black", "name": "Black", "description": "Matte black furniture and phosphate steel.", "unlock": {"default": true},
+     "surfaces": {"fde": "polymer", "od": "polymer"}},
+    {"id": "tan", "name": "Tan", "description": "Flat dark earth furniture and tan-painted steel.", "unlock": {"mastery": 3},
+     "surfaces": {"polymer": "fde", "od": "fde", "metal": "paint_tan"}},
+    {"id": "olive", "name": "Olive", "description": "Olive drab paint over the whole weapon.", "unlock": {"mastery": 6},
+     "surfaces": {"polymer": "paint_olive", "fde": "paint_olive", "od": "paint_olive", "metal": "paint_olive"}},
+    {"id": "woodland", "name": "Woodland", "description": "A three-colour woodland camouflage, hand-painted look.", "unlock": {"mastery": 10},
+     "surfaces": {"polymer": "camo_woodland", "fde": "camo_woodland", "od": "camo_woodland", "metal": "camo_woodland"}},
+    {"id": "arid", "name": "Arid", "description": "A sand and brown desert camouflage.", "unlock": {"mastery": 14},
+     "surfaces": {"polymer": "camo_arid", "fde": "camo_arid", "od": "camo_arid", "metal": "camo_arid"}},
+    {"id": "gunmetal", "name": "Gunmetal", "description": "Polished blued steel and black furniture: the mastery finish.", "unlock": {"mastery": 20},
+     "surfaces": {"metal": "gunmetal", "fde": "polymer", "od": "polymer"}},
+    {"id": "urban", "name": "Urban", "description": "A grey city camouflage, for veterans.", "unlock": {"level": 25},
+     "surfaces": {"polymer": "camo_urban", "fde": "camo_urban", "od": "camo_urban", "metal": "camo_urban"}}
+  ]
+}

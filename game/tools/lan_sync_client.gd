@@ -10,6 +10,7 @@ const Profile := preload("res://scripts/profile.gd")
 const Ctl := preload("res://tools/lan_sync_ctl.gd")
 const NetMatch := preload("res://scripts/net_match.gd")
 const ProgressionDev := preload("res://scripts/dev/progression_dev.gd")
+const Loadouts := preload("res://scripts/loadouts.gd")
 
 var main
 var ctl
@@ -80,6 +81,12 @@ func _run() -> void:
 	main.profile.name = _name
 	if _attachments != null:
 		main.profile.attachments = _attachments  # (as a profile would hold it, unchecked)
+		# (Phase 20: the active loadout's weapons wear what it says: give it these too.)
+		var act: Dictionary = main.profile.active_loadout()
+		for slot in Loadouts.SLOTS:
+			var w := String(act[slot])
+			if _attachments is Dictionary and _attachments.get(w) is Dictionary:
+				act[slot + "_config"] = _attachments[w]
 	if _weapons != "":
 		main.match_settings.primary = _weapons.get_slice(",", 0)
 		main.match_settings.sidearm = _weapons.get_slice(",", 1)
@@ -285,6 +292,19 @@ func _act(action: String, args: Array) -> void:
 			# The window's close button (or Quit): the real game's shutdown.
 			main.quit_game()
 			return
+		"loadout":
+			# (Phase 20) a new loadout [name, primary, secondary, primary config], made
+			# active: in the lobby, the host is asked to accept it.
+			var data: Dictionary = main.profile.loadouts
+			var r := Loadouts.create(data, String(args[0]))
+			var l := Loadouts.find(data, String(r.id))
+			l.primary = String(args[1])
+			l.secondary = String(args[2])
+			l.primary_config = args[3]
+			l.secondary_config = {}
+			main.select_loadout(String(r.id))
+		"loadout_active":
+			main.select_loadout(String(args[0]))
 		"set_xp":
 			main.profile.xp = int(args[0])
 			main.profile.save()
@@ -346,6 +366,11 @@ func _report() -> Dictionary:
 			"save_ms": main.last_save_msec}
 	out.in_lobby = main.lan_open and not main.lan_client_match
 	out.lobby_players = main.network.lobby.players().map(func(pl: Dictionary) -> String: return String(pl.name)) if main.network != null else []
+	out.lobby_entries = {}
+	if main.network != null:
+		for pl in main.network.lobby.players():
+			out.lobby_entries[String(pl.name)] = {"primary": pl.get("primary"), "sidearm": pl.get("sidearm"), "attachments": pl.get("attachments", {})}
+	out.active_loadout = String(main.profile.loadouts.get("active", ""))
 	if nm == null:
 		return out
 	out.spawned = nm.spawned

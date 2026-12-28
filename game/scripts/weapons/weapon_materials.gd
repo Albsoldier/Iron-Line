@@ -25,6 +25,22 @@ const FINISHES := {
 	"rubber": [Color(0.03, 0.03, 0.03), 0.0, 0.92, Color(0.05, 0.05, 0.05), 0.0, 0.9, 0.0, 0.4],
 	"glass": [Color(0.02, 0.04, 0.045), 0.6, 0.06, Color(0.02, 0.04, 0.045), 0.6, 0.06, 0.0, 0.0],
 	"recess": [Color(0.02, 0.02, 0.021), 0.2, 0.85, Color(0.02, 0.02, 0.021), 0.2, 0.85, 0.0, 0.0],
+	# Phase 20: the cosmetic finishes' paints (weapon_finishes.gd). Shared like the rest:
+	# a finish only swaps which of these a surface uses.
+	"paint_tan": [Color(0.42, 0.36, 0.27), 0.1, 0.6, Color(0.42, 0.42, 0.43), 0.9, 0.3, 0.5, 0.0],
+	"paint_olive": [Color(0.24, 0.27, 0.18), 0.1, 0.64, Color(0.4, 0.4, 0.41), 0.9, 0.3, 0.5, 0.15],
+	"gunmetal": [Color(0.16, 0.17, 0.19), 0.85, 0.24, Color(0.45, 0.46, 0.48), 0.95, 0.2, 0.35, 0.0],
+	"camo_woodland": [Color(0.27, 0.29, 0.19), 0.05, 0.7, Color(0.42, 0.42, 0.43), 0.9, 0.3, 0.45, 0.1],
+	"camo_arid": [Color(0.55, 0.47, 0.33), 0.05, 0.72, Color(0.45, 0.44, 0.42), 0.9, 0.3, 0.45, 0.1],
+	"camo_urban": [Color(0.38, 0.39, 0.4), 0.05, 0.7, Color(0.45, 0.45, 0.46), 0.9, 0.3, 0.45, 0.1],
+}
+
+## Phase 20: camouflage patterns (shader camo_amount): the base colour above, then two
+## more blotches, from a 3D noise in the weapon's own space (no textures, no UVs).
+const CAMO := {
+	"camo_woodland": [Color(0.17, 0.13, 0.08), Color(0.07, 0.08, 0.06), 9.0],
+	"camo_arid": [Color(0.38, 0.29, 0.18), Color(0.7, 0.62, 0.46), 8.0],
+	"camo_urban": [Color(0.2, 0.21, 0.22), Color(0.6, 0.61, 0.62), 10.0],
 }
 
 static var _mats := {}
@@ -53,6 +69,12 @@ static func get_material(name: String) -> ShaderMaterial:
 	m.set_shader_parameter("wear_roughness", f[5])
 	m.set_meta("wear", float(f[6]))
 	m.set_shader_parameter("grain_amount", f[7])
+	if CAMO.has(name):
+		var c: Array = CAMO[name]
+		m.set_shader_parameter("camo_amount", 1.0)
+		m.set_shader_parameter("camo_b", c[0])
+		m.set_shader_parameter("camo_c", c[1])
+		m.set_shader_parameter("camo_scale", float(c[2]))
 	_mats[name] = m
 	_apply(m)
 	return m

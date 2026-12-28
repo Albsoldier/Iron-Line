@@ -571,6 +571,22 @@ Built:
 
 Details: [PHASE_19_UNLOCK_PROGRESSION.md](PHASE_19_UNLOCK_PROGRESSION.md).
 
+### Phase 20 — Loadouts and weapon customization
+
+Status: **built, awaiting review** (branch `claude/phase-20-loadout-customization`).
+Built:
+- six starter classes and up to 10 custom loadouts (create, edit, duplicate, rename,
+  delete, set active, reset), in the profile (version 5, migrated from version 4);
+- a Loadouts page and a customization screen: an interactive 3D preview in its own
+  world, slots with equipped, locked and unfitting states, statistics with weapon
+  comparison, mastery and unlocks;
+- cosmetic weapon finishes as shared materials, unlocked by mastery or level;
+- the active loadout used in single player, on the training ground and in LAN; a
+  lobby loadout selector checked by the host (protocol 8);
+- `loadout_test.gd` (CI); LAN checks for lobby changes and finishes.
+
+Details: [PHASE_20_LOADOUT_CUSTOMIZATION.md](PHASE_20_LOADOUT_CUSTOMIZATION.md).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

@@ -25,6 +25,9 @@ const KillFeed := preload("res://scripts/ui_hud_killfeed.gd")
 const Notices := preload("res://scripts/ui_hud_notices.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
 const WeaponSelect := preload("res://scripts/ui_weapon_select.gd")
+const LoadoutsPage := preload("res://scripts/ui_loadouts.gd")
+const WeaponCustomize := preload("res://scripts/ui_weapon_customize.gd")
+const Loadouts := preload("res://scripts/loadouts.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
@@ -107,6 +110,9 @@ var pause_settings: SettingsPanel
 var menu_settings: SettingsPanel
 ## The weapon selection screen (Phase 18): a page of the main menu.
 var weapon_select: WeaponSelect
+## Phase 20: the Loadouts page and the weapon customization screen.
+var loadouts_page: LoadoutsPage
+var customize: WeaponCustomize
 
 var results
 var _profile_panel: Control
@@ -383,6 +389,8 @@ func _build_menu(root: Control) -> void:
 	_continue_button = _nav_button(nav, "Continue", func() -> void: main.start_playing())
 	_continue_button.name = "Continue"
 	_nav.single = _nav_button(nav, "Single Player", func() -> void: show_menu_page("single"))
+	_nav.loadouts = _nav_button(nav, "Loadouts", func() -> void: open_loadouts())
+	_nav.loadouts.name = "LoadoutsButton"
 	var lan := _nav_button(nav, "Multiplayer", func() -> void: main.open_lan())
 	lan.name = "LanButton"
 	lan.visible = main != null and main.lan_available()  # LAN needs the desktop build (UDP)
@@ -427,6 +435,22 @@ func _build_menu(root: Control) -> void:
 	_menu.add_child(cover)
 	_centered(cover, weapon_select)
 	_pages.weapons = cover
+	# Phase 20: the Loadouts page (over the menu, like the weapons page) and the
+	# customization screen (the whole window, opaque).
+	loadouts_page = LoadoutsPage.new()
+	loadouts_page.closed.connect(func() -> void: show_menu_page("single"))
+	loadouts_page.customize.connect(func(id: String) -> void: open_customize(id))
+	var lcover := UI.backdrop(0.86)
+	lcover.name = "LoadoutsPage"
+	_menu.add_child(lcover)
+	_centered(lcover, loadouts_page)
+	_pages.loadouts = lcover
+	customize = WeaponCustomize.new()
+	customize.closed.connect(func() -> void:
+		if main != null:
+			loadouts_page.open(main, customize.loadout_id)
+		show_menu_page("loadouts"))
+	_menu.add_child(customize)
 	show_menu_page("single")
 
 
@@ -616,9 +640,24 @@ func _weapons_row(row: HBoxContainer) -> void:
 	for child in row.get_children():
 		row.remove_child(child)
 		child.queue_free()
-	var name_label := UI.label("Weapons", UI.SIZE_BODY, UI.DIM)
+	var name_label := UI.label("Loadout", UI.SIZE_BODY, UI.DIM)
 	name_label.custom_minimum_size = Vector2(120, 0)
 	row.add_child(name_label)
+	# Phase 20: which loadout to take into the match (the active one).
+	if main != null:
+		var pick := OptionButton.new()
+		pick.name = "LoadoutPick"
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.custom_minimum_size = Vector2(190, 32)
+		var data: Dictionary = main.profile.loadouts
+		for l in data.get("items", []):
+			pick.add_item(String(l.name))
+			pick.set_item_metadata(pick.item_count - 1, String(l.id))
+			if String(l.id) == String(data.get("active", "")):
+				pick.select(pick.item_count - 1)
+		pick.item_selected.connect(func(i: int) -> void:
+			main.select_loadout(String(pick.get_item_metadata(i))))
+		row.add_child(pick)
 	var s := _menu_settings
 	var chosen := UI.label("%s   ·   %s" % [String(WeaponData.WEAPONS[String(s.primary)].name), String(WeaponData.WEAPONS[String(s.get("sidearm", "pistol"))].name)],
 			UI.SIZE_BODY, UI.INK)
@@ -627,14 +666,44 @@ func _weapons_row(row: HBoxContainer) -> void:
 	row.add_child(chosen)
 	var b := UI.button("Choose weapons", open_weapon_select, false, 15)
 	b.name = "ChooseWeapons"
-	b.custom_minimum_size = Vector2(190, 32)
+	b.custom_minimum_size = Vector2(150, 32)
 	row.add_child(b)
+	var lb := UI.button("Loadouts", open_loadouts, false, 15)
+	lb.name = "OpenLoadouts"
+	lb.custom_minimum_size = Vector2(110, 32)
+	row.add_child(lb)
+
+
+## Phase 20: the Loadouts page.
+func open_loadouts(id := "") -> void:
+	if main == null:
+		return
+	loadouts_page.open(main, id)
+	show_menu_page("loadouts")
+
+
+## Phase 20: the customization screen for loadout `id`.
+func open_customize(id: String, slot := "primary") -> void:
+	if main == null:
+		return
+	customize.open(main, id, slot)
+
+
+## Phase 20: the active loadout changed (main.gd apply_active_loadout): the menu shows
+## its weapons.
+func loadout_changed() -> void:
+	if main == null:
+		return
+	_menu_settings.primary = main.match_settings.primary
+	_menu_settings.sidearm = main.match_settings.sidearm
+	if _option_rows.has("weapons"):
+		_refresh_menu.call_deferred()
 
 
 func open_weapon_select() -> void:
 	var s := _menu_settings
 	weapon_select.open(String(s.primary), String(s.get("sidearm", "pistol")),
-			main.profile.level() if main != null else 99, main.profile.usable_attachments() if main != null else {},
+			main.profile.level() if main != null else 99, main.profile.loadout_configs() if main != null else {},
 			main.profile if main != null else null)
 	show_menu_page("weapons")
 
@@ -643,6 +712,12 @@ func _weapons_chosen(primary: String, sidearm: String) -> void:
 	_menu_settings.primary = primary
 	_menu_settings.sidearm = sidearm
 	if main != null:
+		# Phase 20: the choice goes into the active loadout (saved).
+		var data: Dictionary = main.profile.loadouts
+		var id := String(Loadouts.active(data).id)
+		Loadouts.set_weapon(data, id, "primary", primary, main.profile.level())
+		Loadouts.set_weapon(data, id, "secondary", sidearm, main.profile.level())
+		main.profile.save()
 		# The training ground uses the remembered choice too.
 		main.match_settings.primary = primary
 		main.match_settings.sidearm = sidearm

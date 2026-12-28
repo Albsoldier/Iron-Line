@@ -324,8 +324,13 @@ func _domination_match(id: String) -> void:
 	_check(captured.size() == 3, "%s: all three zones are captured during the match (%s)" % [id, ", ".join(captured.keys())])
 	_check(m.over and m.result.reason == "score", "%s: the match ends at the score limit (%s, %d s)" % [id, m.result.get("reason", "-"), frames / 60])
 	var w := int(m.result.get("winner_team", -1))
-	_check(w >= 0 and m.team_score(w) >= 100 and m.team_score(1 - w) < 100, "%s: the winner reached 100 points (%d - %d)" % [id, m.team_score(0), m.team_score(1)])
-	_check(int(m.result.team_scores[w]) == m.team_score(w), "%s: the result carries the points" % id)
+	# Both teams score on the same 2-second tick, so both can reach the limit together:
+	# then it is a draw (a legitimate result, not a failure).
+	var tie: bool = w < 0 and m.result.get("draw", false) and m.team_score(0) == m.team_score(1) and m.team_score(0) >= 100
+	_check((w >= 0 and m.team_score(w) >= 100 and m.team_score(1 - w) < 100) or tie,
+			"%s: the winner reached 100 points, or both did together for a draw (%d - %d)" % [id, m.team_score(0), m.team_score(1)])
+	var shown := w if w >= 0 else 0
+	_check(int(m.result.team_scores[shown]) == m.team_score(shown), "%s: the result carries the points" % id)
 	var kills := 0
 	var per_team := [0, 0]
 	for b in m.bots:

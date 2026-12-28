@@ -2,8 +2,8 @@
 ## written safely (safe_file.gd: tmp file, last good copy in .bak), with a daily
 ## backup, migration from older versions and recovery from damaged files.
 ##
-## The file (version 4, Phase 19):
-##   {"version": 4, "profile_id", "created_at", "updated_at", "name", "xp",
+## The file (version 5, Phase 20; version 4 plus "loadouts"):
+##   {"version": 5, "profile_id", "created_at", "updated_at", "name", "xp",
 ##    "stats": {matches, wins, draws, losses, kills, deaths, headshots, lan_matches,
 ##              abandoned, assists, objectives},
 ##    "progress": {"best_rank", "schema": 1},
@@ -14,8 +14,12 @@
 ##    "unlocks": {"weapons": [ids], "attachments": {weapon id: [ids]}}   (Phase 19,
 ##               worked out from the level and mastery; kept for reference),
 ##    "processed": [match ids already counted, the newest 200]   (Phase 19),
+##    "loadouts": {"active": id, "items": [loadouts.gd loadouts]}   (Phase 20),
 ##    "recent": [the last 20 matches: {match_id, at, map, mode, difficulty, duration,
 ##               result, kills, deaths, headshots, assists, objectives, xp, lan}]}
+## Version 4 (Phase 19): no loadouts. Read as version 5 with the six starter classes
+## and one "My loadout" made from the weapons chosen in the menu (settings.cfg) and the
+## attachments saved for them, active; the original is kept as <name>.v4.json.
 ## Version 3 (Phase 7 to 18): XP on the 20-level table; no weapon progress. Read as
 ## version 4 with the XP moved onto the 50-level table at the same level and progress
 ## (progression.gd migrate_v4_xp); the original is kept as <name>.v3.json.
@@ -29,14 +33,15 @@ extends RefCounted
 const SafeFile := preload("res://scripts/safe_file.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Progression := preload("res://scripts/progression.gd")
+const Loadouts := preload("res://scripts/loadouts.gd")
 
-const VERSION := 4
+const VERSION := 5
 ## The progression part's own schema number (in "progress"), for later changes.
 const PROGRESSION_SCHEMA := 1
 const DAILY_BACKUPS := 7
 const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned", "assists", "objectives"]
 const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "attachments",
-		"weapons", "unlocks", "processed", "recent"]
+		"weapons", "unlocks", "processed", "loadouts", "recent"]
 ## Limits on the Phase 19 keys.
 const WEAPONS_MAX := 64
 ## Limits on the optional "attachments" key (Phase 16).
@@ -72,6 +77,9 @@ static func load_profile(path: String):
 	elif version == 3:
 		SafeFile.write_once(path.get_basename() + ".v3.json", got.text)
 		data = migrate_v3(data)
+		p.source = "migrated"
+	elif version == 4:
+		SafeFile.write_once(path.get_basename() + ".v4.json", got.text)
 		p.source = "migrated"
 	else:
 		p.source = String(got.source)
@@ -138,7 +146,7 @@ static func migrate_v2(d: Dictionary) -> Dictionary:
 ## weapon progress yet: it starts now. Every match in the history counts as processed.
 static func migrate_v3(d: Dictionary) -> Dictionary:
 	var out := d.duplicate(true)
-	out.version = VERSION
+	out.version = 4
 	out.xp = Progression.migrate_v4_xp(_int(d.get("xp", 0)))
 	var processed := []
 	var recent = d.get("recent", [])
@@ -172,6 +180,7 @@ static func to_file_dict(p) -> Dictionary:
 		"weapons": p.weapons,
 		"unlocks": {"weapons": p.unlocked_weapons, "attachments": p.unlocked_attachments},
 		"processed": p.processed,
+		"loadouts": p.loadouts,
 		"recent": p.recent,
 	}
 	for k in p.extra:
@@ -229,6 +238,18 @@ static func _from_file(p, d: Dictionary) -> void:
 				p.weapons[k] = w[k]
 	elif d.has("weapons"):
 		p.notice = "Your weapon progress was damaged and has been reset."
+	# Phase 20: loadouts. Older files (and a damaged key) get the starter classes, plus
+	# one made from the player's chosen weapons and attachments when the file predates
+	# loadouts.
+	if d.get("loadouts") is Dictionary:
+		p.loadouts = Loadouts.sanitize(d.loadouts)
+	else:
+		var ms: Dictionary = Settings.match_settings
+		p.loadouts = Loadouts.sanitize(Loadouts.from_legacy(String(ms.get("primary", "rifle")), String(ms.get("sidearm", "pistol")),
+				_attachments(d.get("attachments", {})))) if not d.has("loadouts") and int(d.get("version", VERSION)) < VERSION \
+				else Loadouts.defaults()
+		if d.has("loadouts"):
+			p.notice = "Your loadouts were damaged and have been reset."
 	var done = d.get("processed", [])
 	p.processed = done.duplicate() if done is Array else []
 	var recent = d.get("recent", [])
@@ -269,6 +290,7 @@ static func _new_identity(p) -> void:
 	p.created_at = int(Time.get_unix_time_from_system())
 	p.updated_at = p.created_at
 	p.camo = Settings.camo if Settings.camo != "" else "woodland"
+	p.loadouts = Loadouts.defaults()
 	p.refresh_unlocks()
 
 

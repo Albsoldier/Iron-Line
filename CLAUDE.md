@@ -141,7 +141,11 @@ status: `docs/ROADMAP.md`.
   incompatible entries show the default). Attachments are visual only: never put
   gameplay modifiers in `attachment_def.gd` (a separate resource, applied by the
   authority, when they come). The profile's `attachments` key is optional (profile
-  version 3 kept); keep unknown ids in the file. The LAN protocol is 7 (Phase 19). The test panel
+  version 3 kept); keep unknown ids in the file. The LAN protocol is 8 (Phase 20). Since Phase 20
+  a weapon's cosmetic finish travels as the `finish` entry of its configuration
+  (`weapon_finishes.gd`); finishes are materials only, never statistics. Loadouts
+  (`loadouts.gd`) are the source of the player's weapons and configurations: edit them
+  only through its checked functions. The test panel
   (`dev/attachment_panel.gd`) stays development-only.
 - **Aiming down sights (Phase 17):** presentation only. The gameplay aim (`_aim`,
   `aim_time`, spread, movement speed while aiming) stays in `weapon.gd`/`weapon_data.gd`
@@ -177,9 +181,9 @@ status: `docs/ROADMAP.md`.
   task asks.
 - **Offline-first:** single player and LAN must work with no internet. No accounts,
   cloud saves or required servers.
-- **Save data:** `user://profile.json` (format version 4, written by
-  `profile_store.gd`), its `.bak`, `backups/`, `profile.v1.json`, `profile.v2.json` and
-  `profile.v3.json`, and
+- **Save data:** `user://profile.json` (format version 5, written by
+  `profile_store.gd`), its `.bak`, `backups/`, `profile.v1.json` to `profile.v4.json`,
+  and
   `user://settings.cfg` (Windows: `%APPDATA%\IronLine`; browser: IndexedDB). Always
   write through `safe_file.gd`. Never read, change or delete the legacy
   `user://account.cfg`. Don't change save formats or locations without discussing

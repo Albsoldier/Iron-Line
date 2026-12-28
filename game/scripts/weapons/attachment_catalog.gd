@@ -8,6 +8,7 @@ extends RefCounted
 
 const AttachmentDef := preload("res://scripts/weapons/attachment_def.gd")
 const WeaponDesigns := preload("res://scripts/weapons/weapon_designs.gd")
+const WeaponFinishes := preload("res://scripts/weapons/weapon_finishes.gd")
 const LIBRARY_PATH := "res://resources/attachments/library.tres"
 ## The longest attachment id accepted from a save or the network.
 const ID_MAX := 32
@@ -90,6 +91,13 @@ static func clean(weapon_id: String, config) -> Dictionary:
 		if not (category is String and id is String) or String(id).length() > ID_MAX:
 			rejected += 1
 			continue
+		# Phase 20: the weapon's cosmetic finish travels with its attachments.
+		if category == WeaponFinishes.KEY:
+			if not WeaponFinishes.has(id):
+				rejected += 1
+			elif id != WeaponFinishes.DEFAULT:
+				out[category] = id
+			continue
 		var d := get_def(id)
 		if d == null or d.category != category or not compatible(weapon_id, id):
 			rejected += 1
@@ -136,8 +144,17 @@ static func get_mount(id: String, category: String) -> String:
 	return d.mount_marker() if d != null else String(AttachmentDef.CATEGORY_MOUNTS.get(category, ""))
 
 
-## A short text key for a configuration (caches, logs): "optic=holo,muzzle=suppressor".
+## A short text key for a configuration (caches, logs): "optic=holo,muzzle=suppressor",
+## with ",finish=tan" at the end when it has a finish (Phase 20).
 static func key(config: Dictionary) -> String:
+	var k := parts_key(config)
+	if config.has(WeaponFinishes.KEY):
+		k += ("," if k != "" else "") + "finish=%s" % config[WeaponFinishes.KEY]
+	return k
+
+
+## The key of the parts alone (the geometry; a finish only changes materials).
+static func parts_key(config: Dictionary) -> String:
 	var parts := []
 	for category in AttachmentDef.CATEGORIES:
 		if config.has(category):

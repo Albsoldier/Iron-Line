@@ -28,6 +28,13 @@ uniform float scratch_normal_strength : hint_range(0.0, 1.0) = 0.25;
 uniform float grain_amount : hint_range(0.0, 1.0) = 0.0;   // polymer stipple
 uniform float grain_scale = 40.0;
 uniform float detail : hint_range(0.0, 1.0) = 1.0;   // 0: Low preset (flat colours)
+// Phase 20: camouflage finishes. 0 (every other material): no pattern, no cost (a
+// uniform branch). Two more colours over `albedo`, in blotches from a value noise in
+// the model's own space, so a pattern wraps the weapon without UVs or textures.
+uniform float camo_amount : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 camo_b : source_color = vec3(0.17, 0.13, 0.08);
+uniform vec3 camo_c : source_color = vec3(0.07, 0.08, 0.06);
+uniform float camo_scale = 9.0;
 
 varying vec3 obj_pos;
 varying vec3 obj_normal;
@@ -35,6 +42,20 @@ varying vec3 obj_normal;
 vec3 triplanar_weights(vec3 n) {
 	vec3 w = pow(abs(n), vec3(4.0));
 	return w / max(w.x + w.y + w.z, 0.0001);
+}
+
+float camo_hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float camo_noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(camo_hash(i), camo_hash(i + vec3(1, 0, 0)), f.x), mix(camo_hash(i + vec3(0, 1, 0)), camo_hash(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(camo_hash(i + vec3(0, 0, 1)), camo_hash(i + vec3(1, 0, 1)), f.x), mix(camo_hash(i + vec3(0, 1, 1)), camo_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
 void vertex() {
@@ -71,7 +92,15 @@ void fragment() {
 	float edge = COLOR.r;
 	float wear = smoothstep(0.62, 0.8, edge * wear_amount * (0.7 + 0.6 * rough_map) * 1.6) * detail;
 	float recess = COLOR.g;
-	vec3 base = albedo * mix(1.0, 0.85 + 0.3 * g, grain_amount * detail);
+	vec3 base_col = albedo;
+	if (camo_amount > 0.0) {
+		vec3 cp = obj_pos * camo_scale;
+		float n1 = camo_noise(cp) * 0.65 + camo_noise(cp * 2.1 + 7.0) * 0.35;
+		float n2 = camo_noise(cp * 1.3 + 31.0) * 0.65 + camo_noise(cp * 2.7 + 13.0) * 0.35;
+		base_col = mix(base_col, camo_b, step(0.55, n1) * camo_amount);
+		base_col = mix(base_col, camo_c, step(0.62, n2) * camo_amount);
+	}
+	vec3 base = base_col * mix(1.0, 0.85 + 0.3 * g, grain_amount * detail);
 	ALBEDO = mix(base, wear_albedo, wear) * mix(1.0, 0.3, recess);
 	METALLIC = mix(metallic, wear_metallic, wear);
 	ROUGHNESS = clamp(mix(roughness * mix(1.0, 0.75 + 0.5 * rough_map, detail), wear_roughness, wear) + (g - 0.5) * 0.15 * grain_amount, 0.04, 1.0);

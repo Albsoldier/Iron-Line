@@ -24,6 +24,7 @@ const ArenaLevel := preload("res://scripts/arena_level.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const Skirmish := preload("res://scripts/skirmish.gd")
 const ProgressPreview := preload("res://scripts/progress_preview.gd")
+const Loadouts := preload("res://scripts/loadouts.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
@@ -116,6 +117,7 @@ func _ready() -> void:
 	if ProgressionDev.enabled() and "--iron-line-dev-profile" in OS.get_cmdline_user_args():
 		Profile.file = ProgressionDev.DEV_PROFILE
 	profile = Profile.load_profile()
+	apply_active_loadout()  # (Phase 20: the menu's weapons come from the active loadout)
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.main = self
@@ -181,7 +183,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	player.rotation.y = level.spawn_yaw
 	player.loadout = range_loadout() if mode == "range" else WeaponData.loadout(arena_settings.primary, arena_settings.get("sidearm", "pistol"))
 	player.camo = profile.worn_camo()
-	player.attachments.load_configs(profile.usable_attachments())  # (Phase 16) cleaned; (Phase 19) locked parts show the default
+	player.attachments.load_configs(profile.loadout_configs())  # (Phase 16) cleaned; (19) locked parts show the default; (20) the active loadout's
 	add_child(player)
 	var input := LocalInput.new()
 	input.name = "LocalInput"
@@ -454,6 +456,34 @@ func lan_primary() -> String:
 func lan_sidearm() -> String:
 	var w: String = match_settings.get("sidearm", "pistol")
 	return w if w in WeaponData.SIDEARMS and profile.has_unlock("weapon", w) else "pistol"
+
+
+## Phase 20: the active loadout becomes the menu's weapon choice (what matches, LAN
+## and the training ground use), as it can be used now. Called at start-up and after
+## any loadout change; the profile is saved by whoever changed it.
+func apply_active_loadout() -> void:
+	var u: Dictionary = profile.usable_loadout()
+	match_settings.primary = String(u.primary)
+	match_settings.sidearm = String(u.secondary)
+	var remembered: Dictionary = Settings.match_settings.duplicate()
+	remembered.primary = match_settings.primary
+	remembered.sidearm = match_settings.sidearm
+	Settings.match_settings = remembered
+	if hud != null:
+		hud.loadout_changed()
+
+
+## Phase 20: makes loadout `id` active (menus, the LAN lobby) and saves. "" when done.
+func select_loadout(id: String) -> String:
+	var why := Loadouts.set_active(profile.loadouts, id)
+	if why != "":
+		return why
+	profile.save()
+	apply_active_loadout()
+	if lan_open and network != null and network.lobby != null and network.lobby.joined and not network.lobby.in_match():
+		network.lobby.my_attachments = profile.loadout_configs()
+		network.lobby.change_loadout(lan_primary(), lan_sidearm(), profile.loadout_configs())
+	return ""
 
 
 ## The training ground's weapons: all six of the original set (keys 1 to 6), then the

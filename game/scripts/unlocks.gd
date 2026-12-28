@@ -12,6 +12,7 @@ const Progression := preload("res://scripts/progression.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
 const AttachmentDef := preload("res://scripts/weapons/attachment_def.gd")
+const WeaponFinishes := preload("res://scripts/weapons/weapon_finishes.gd")
 
 
 # --- Weapons -------------------------------------------------------------------------------
@@ -76,6 +77,42 @@ static func attachment_unlocked(att: String, weapon_id: String, level: int, mast
 	return level >= int(r.level) and int(mastery.get(weapon_id, 1)) >= int(r.mastery)
 
 
+# --- Finishes (Phase 20) -------------------------------------------------------------------
+
+## Finish `id`'s requirement on weapon `weapon_id`: {default, level, mastery}.
+static func finish_requirement(id: String) -> Dictionary:
+	if not WeaponFinishes.has(id):
+		return {"default": false, "level": 9999, "mastery": 9999, "unknown": true}
+	var u: Dictionary = WeaponFinishes.info(id).get("unlock", {})
+	return {"default": bool(u.get("default", false)) or u.is_empty(), "level": maxi(int(u.get("level", 1)), 1),
+			"mastery": maxi(int(u.get("mastery", 1)), 1)}
+
+
+## Whether finish `id` may be worn on weapon `weapon_id` (any finish fits any weapon).
+static func finish_unlocked(id: String, weapon_id: String, level: int, mastery: Dictionary) -> bool:
+	var r := finish_requirement(id)
+	if r.get("unknown", false):
+		return false
+	if r.default:
+		return true
+	return level >= int(r.level) and int(mastery.get(weapon_id, 1)) >= int(r.mastery)
+
+
+## A finish's requirement in words: "Mastery 10", "Level 25", "Available".
+static func describe_finish(id: String) -> String:
+	var r := finish_requirement(id)
+	if r.get("unknown", false):
+		return "Unknown"
+	if r.default:
+		return "Available"
+	var parts := []
+	if int(r.level) > 1:
+		parts.append("Level %d" % int(r.level))
+	if int(r.mastery) > 1:
+		parts.append("Mastery %d" % int(r.mastery))
+	return " and ".join(parts)
+
+
 ## Unlocked and compatible: what may actually be fitted on the weapon.
 static func can_fit(att: String, weapon_id: String, level: int, mastery: Dictionary) -> bool:
 	return AttachmentCatalog.compatible(weapon_id, att) and attachment_unlocked(att, weapon_id, level, mastery)
@@ -106,7 +143,9 @@ static func filter_config(weapon_id: String, config: Dictionary, level: int, mas
 	var locked := []
 	for cat in config:
 		var att := String(config[cat])
-		if attachment_unlocked(att, weapon_id, level, mastery):
+		var ok := finish_unlocked(att, weapon_id, level, mastery) if cat == WeaponFinishes.KEY \
+				else attachment_unlocked(att, weapon_id, level, mastery)
+		if ok:
 			out[cat] = att
 		else:
 			locked.append(att)
