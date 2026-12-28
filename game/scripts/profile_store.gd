@@ -2,8 +2,8 @@
 ## written safely (safe_file.gd: tmp file, last good copy in .bak), with a daily
 ## backup, migration from older versions and recovery from damaged files.
 ##
-## The file (version 5, Phase 20; version 4 plus "loadouts"):
-##   {"version": 5, "profile_id", "created_at", "updated_at", "name", "xp",
+## The file (version 6, Phase 21; version 5 plus "challenges"):
+##   {"version": 6, "profile_id", "created_at", "updated_at", "name", "xp",
 ##    "stats": {matches, wins, draws, losses, kills, deaths, headshots, lan_matches,
 ##              abandoned, assists, objectives},
 ##    "progress": {"best_rank", "schema": 1},
@@ -15,8 +15,18 @@
 ##               worked out from the level and mastery; kept for reference),
 ##    "processed": [match ids already counted, the newest 200]   (Phase 19),
 ##    "loadouts": {"active": id, "items": [loadouts.gd loadouts]}   (Phase 20),
+##    "challenges": {"schema", "stats": {multi_kills, best_streak, flawless,
+##                   hard_wins, nightmare_wins}, "sets": {categories, loadouts, maps,
+##                   modes: [ids]}, "weapons": {weapon id: {best_streak}},
+##                   "completed": {challenge id: {at, claimed, retro}}, "titles",
+##                   "title", "medals", "mastery_finishes": {weapon id: [finish ids]}
+##                   (for reference: worked out from the completed tiers)}  (Phase 21),
 ##    "recent": [the last 20 matches: {match_id, at, map, mode, difficulty, duration,
 ##               result, kills, deaths, headshots, assists, objectives, xp, lan}]}
+## Version 5 (Phase 20): no challenges. Read as version 6 with empty challenge counters;
+## what the profile's totals already reach (eliminations, matches, each weapon's
+## kills...) is completed at once, with titles, medals and finishes but no XP (that past
+## was already rewarded); the original is kept as <name>.v5.json.
 ## Version 4 (Phase 19): no loadouts. Read as version 5 with the six starter classes
 ## and one "My loadout" made from the weapons chosen in the menu (settings.cfg) and the
 ## attachments saved for them, active; the original is kept as <name>.v4.json.
@@ -34,14 +44,15 @@ const SafeFile := preload("res://scripts/safe_file.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Progression := preload("res://scripts/progression.gd")
 const Loadouts := preload("res://scripts/loadouts.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
-const VERSION := 5
+const VERSION := 6
 ## The progression part's own schema number (in "progress"), for later changes.
 const PROGRESSION_SCHEMA := 1
 const DAILY_BACKUPS := 7
 const STATS := ["matches", "wins", "draws", "losses", "kills", "deaths", "headshots", "lan_matches", "abandoned", "assists", "objectives"]
 const KNOWN_KEYS := ["version", "profile_id", "created_at", "updated_at", "name", "xp", "stats", "progress", "cosmetics", "attachments",
-		"weapons", "unlocks", "processed", "loadouts", "recent"]
+		"weapons", "unlocks", "processed", "loadouts", "challenges", "recent"]
 ## Limits on the Phase 19 keys.
 const WEAPONS_MAX := 64
 ## Limits on the optional "attachments" key (Phase 16).
@@ -80,6 +91,9 @@ static func load_profile(path: String):
 		p.source = "migrated"
 	elif version == 4:
 		SafeFile.write_once(path.get_basename() + ".v4.json", got.text)
+		p.source = "migrated"
+	elif version == 5:
+		SafeFile.write_once(path.get_basename() + ".v5.json", got.text)
 		p.source = "migrated"
 	else:
 		p.source = String(got.source)
@@ -181,6 +195,7 @@ static func to_file_dict(p) -> Dictionary:
 		"unlocks": {"weapons": p.unlocked_weapons, "attachments": p.unlocked_attachments},
 		"processed": p.processed,
 		"loadouts": p.loadouts,
+		"challenges": _challenges_out(p),
 		"recent": p.recent,
 	}
 	for k in p.extra:
@@ -246,10 +261,18 @@ static func _from_file(p, d: Dictionary) -> void:
 	else:
 		var ms: Dictionary = Settings.match_settings
 		p.loadouts = Loadouts.sanitize(Loadouts.from_legacy(String(ms.get("primary", "rifle")), String(ms.get("sidearm", "pistol")),
-				_attachments(d.get("attachments", {})))) if not d.has("loadouts") and int(d.get("version", VERSION)) < VERSION \
+				_attachments(d.get("attachments", {})))) if not d.has("loadouts") and int(d.get("version", VERSION)) < 5 \
 				else Loadouts.defaults()
 		if d.has("loadouts"):
 			p.notice = "Your loadouts were damaged and have been reset."
+	# Phase 21: challenges. Older files (and a damaged key) start from empty counters;
+	# below, what the totals already reach is completed without XP.
+	if d.get("challenges") is Dictionary:
+		p.challenges = Challenges.sanitize(d.challenges)
+	else:
+		p.challenges = Challenges.new_state()
+		if d.has("challenges"):
+			p.notice = "Your challenge progress was damaged. Totals were kept; streak records were reset."
 	var done = d.get("processed", [])
 	p.processed = done.duplicate() if done is Array else []
 	var recent = d.get("recent", [])
@@ -258,7 +281,16 @@ static func _from_file(p, d: Dictionary) -> void:
 		if k not in KNOWN_KEYS:
 			p.extra[k] = d[k]
 	p.validate()
+	# Phase 21: whatever the profile already reaches (an older file, or challenges added
+	# by a newer data file) is completed here, once: titles, medals and finishes, no XP.
+	Challenges.evaluate(p, false)
 	p.refresh_unlocks()
+
+
+static func _challenges_out(p) -> Dictionary:
+	var c: Dictionary = p.challenges.duplicate(true)
+	c.mastery_finishes = Challenges.mastery_finishes(p)
+	return c
 
 
 ## The "attachments" key, structurally checked: {String: {String: String}}, within the

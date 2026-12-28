@@ -10,6 +10,7 @@ const Progression := preload("res://scripts/progression.gd")
 const Unlocks := preload("res://scripts/unlocks.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
 var _profile
 var _difficulty := "normal"
@@ -17,6 +18,9 @@ var _level := 1
 var _mastery := {}
 var _weapons: Array = []
 var _attachments := {}
+## Phase 21: challenges already announced this match (each once), and the loadout used.
+var _announced := {}
+var _loadout := ""
 
 
 func start(profile, difficulty: String) -> void:
@@ -26,11 +30,14 @@ func start(profile, difficulty: String) -> void:
 	_mastery = profile.mastery()
 	_weapons = Unlocks.unlocked_weapons(_level)
 	_attachments = Unlocks.unlocked_attachments(_level, _mastery)
+	_announced = {}
+	_loadout = String(profile.loadouts.get("active", "")) if profile.loadouts is Dictionary else ""
 
 
 ## `report`: the player's counts so far (skirmish.gd report_for). Returns new notices:
-## [{title, detail, kind}] with kind "level", "weapon_level", "weapon", "attachment",
-## "mastery_reward".
+## [{title, detail, kind, extra}] with kind "level", "weapon_level", "weapon",
+## "attachment", "mastery_reward", "challenge" (Phase 21: challenges, mastery tiers and
+## achievements the match so far completes; once each).
 func update(report: Dictionary) -> Array:
 	if _profile == null:
 		return []
@@ -74,4 +81,12 @@ func update(report: Dictionary) -> Array:
 		_weapons = Unlocks.unlocked_weapons(lv)
 	_level = lv
 	_mastery = mastery
+	var overlay := Challenges.match_counts(report)
+	overlay.loadout = _loadout
+	for c in Challenges.preview(_profile, overlay):
+		if _announced.has(c.id):
+			continue
+		_announced[c.id] = true
+		var n := Challenges.notice(c)
+		out.append({"title": n.title, "detail": n.detail, "extra": n.extra, "kind": "challenge"})
 	return out

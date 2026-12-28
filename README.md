@@ -231,6 +231,13 @@ No internet, account or server is needed. Each computer keeps its own profile.
   (Black, Tan, Olive, Woodland, Arid, Gunmetal, Urban) are cosmetic and unlock with
   weapon mastery. Details:
   [docs/PHASE_20_LOADOUT_CUSTOMIZATION.md](docs/PHASE_20_LOADOUT_CUSTOMIZATION.md).
+- **Challenges** (main menu → Challenges): every weapon has Bronze to Master tiers of
+  elimination, headshot, match and streak challenges, and each tier reached unlocks a
+  mastery finish (Bronze, Silver, Gold, Platinum, Master) for that weapon. There are
+  also combat, match and general challenges and 12 career achievements with medals
+  and titles. Progress is counted from completed matches, announced during play and
+  listed on the results screen. Details:
+  [docs/PHASE_21_MASTERY_CHALLENGES.md](docs/PHASE_21_MASTERY_CHALLENGES.md).
 - **Results screen** at the end of every match: victory, defeat or draw, the team
   scores, your kills, deaths and K/D, the XP item by item, your rank and a promotion,
   your level and its progress, each weapon's XP and mastery, what you unlocked, and the
@@ -256,13 +263,14 @@ options are under Single Player. On your computer:
 
 | File | Holds |
 |---|---|
-| `profile.json` | your profile (format version 5): name, XP, totals, highest rank, sleeves, loadouts, attachment choices, each weapon's mastery, the last 20 matches |
+| `profile.json` | your profile (format version 6): name, XP, totals, highest rank, sleeves, loadouts, attachment choices, each weapon's mastery, challenges and achievements, the last 20 matches |
 | `profile.json.bak` | the previous save, used if `profile.json` is ever damaged |
 | `backups/profile-<date>.json` | one copy a day, the last 7 days |
 | `profile.v1.json` | your original profile from before version 2, kept unchanged |
 | `profile.v2.json` | your profile from before version 3 (Phase 7: XP ×5 to fit the new thresholds), kept unchanged |
 | `profile.v3.json` | your profile from before version 4 (Phase 19: XP moved onto the 50-level table at the same level), kept unchanged |
 | `profile.v4.json` | your profile from before version 5 (Phase 20: loadouts added, "My loadout" made from your weapon choice), kept unchanged |
+| `profile.v5.json` | your profile from before version 6 (Phase 21: challenges added, past progress completed without XP), kept unchanged |
 | `settings.cfg` (+ `.bak`) | settings and the last match options |
 | `account.cfg` | left over from the old online accounts; no longer used, never changed |
 
@@ -347,6 +355,9 @@ game tells you when that happens.
 | `game/scripts/weapons/weapon_finishes.gd`, `game/data/weapon_finishes.json` | cosmetic weapon finishes (shared materials) |
 | `game/tools/loadout_test.gd` | loadouts, customization, finishes, saves, matches, LAN rules (CI) |
 | `docs/PHASE_20_LOADOUT_CUSTOMIZATION.md` | Phase 20: loadouts, customization screen, finishes, save migration, LAN validation |
+| `game/scripts/challenges.gd`, `game/data/challenges.json`, `ui_challenges.gd` | challenges and achievements (Phase 21): the manager, the definitions, the Challenges page |
+| `game/tools/challenge_test.gd` | challenges, tiers, achievements, rewards, mastery finishes, saves, matches, menu, LAN rules (CI) |
+| `docs/PHASE_21_MASTERY_CHALLENGES.md` | Phase 21: challenge architecture, definitions, rewards, mastery finishes, save migration, LAN validation |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

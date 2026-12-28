@@ -17,6 +17,7 @@ const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd"
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Unlocks := preload("res://scripts/unlocks.gd")
 const Progression := preload("res://scripts/progression.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
 ## The lobby changed: players, settings, or lobby/in-match.
 signal changed
@@ -29,12 +30,13 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 8  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+const PROTOCOL := 9  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
 		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16);
 		# 6: the expanded arsenal and a chosen sidearm (Phase 18); 7: unlock progression:
 		# players state their level and mastery, the host checks what they bring and sends
 		# each player's event counts at the end (Phase 19); 8: weapon finishes in
-		# configurations, and loadout changes in the lobby (Phase 20)
+		# configurations, and loadout changes in the lobby (Phase 20); 9: the mastery tiers
+		# players state (mastery finishes), streak counts at the end (Phase 21)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -74,7 +76,7 @@ var my_attachments := {}
 var my_sidearm := "pistol"
 ## This computer's progression as stated to the host (Phase 19): {level, mastery:
 ## {weapon id: level}}. The menu sets it before hosting or joining.
-var my_progress := {"level": 1, "mastery": {}}
+var my_progress := {"level": 1, "mastery": {}, "tiers": []}
 ## Host: weapons and attachments refused because the player's stated level or mastery
 ## doesn't unlock them (Phase 19; for tests and the logs).
 var refused_locked := 0
@@ -104,7 +106,7 @@ static func clean_sidearm(id) -> String:
 ## check it against anything, only keep it in range and make what the player brings
 ## agree with it.
 static func clean_progress(p) -> Dictionary:
-	var out := {"level": 1, "mastery": {}}
+	var out := {"level": 1, "mastery": {}, "tiers": {}}
 	if not p is Dictionary:
 		return out
 	var lv = p.get("level", 1)
@@ -117,6 +119,8 @@ static func clean_progress(p) -> Dictionary:
 			var v = m[w]
 			if w is String and WeaponData.WEAPONS.has(w) and (v is int or v is float):
 				out.mastery[w] = clampi(int(v), 1, Progression.max_mastery())
+	# Phase 21: the mastery tiers it states (they unlock mastery finishes): known ids only.
+	out.tiers = Challenges.clean_tiers(p.get("tiers", []))
 	return out
 
 
@@ -133,7 +137,7 @@ static func allowed_loadout(primary: String, sidearm: String, configs: Dictionar
 	if not Unlocks.weapon_unlocked(sidearm, lv):
 		sidearm = "pistol"
 		refused += 1
-	var kept := Unlocks.filter_all(configs, lv, mastery)
+	var kept := Unlocks.filter_all(configs, lv, mastery, progress.get("tiers", {}))
 	for w in configs:
 		refused += (configs[w] as Dictionary).size() - (kept.get(w, {}) as Dictionary).size()
 	return {"primary": primary, "sidearm": sidearm, "attachments": kept, "refused": refused}

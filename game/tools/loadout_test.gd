@@ -220,7 +220,7 @@ func _saves() -> void:
 	_check(l.id == r.id and l.name == "Saved one" and l.primary == "sniper" and l.secondary_config == {"finish": "black"},
 			"and loads back: the active loadout, its weapons and finish")
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Profile.file))
-	_check(int(data.version) == 5 and data.loadouts.items.size() == 7, "the file is version 5 with the loadouts")
+	_check(int(data.version) >= 5 and data.loadouts.items.size() == 7, "the file (version %d) has the loadouts" % int(data.version))
 	# A version 4 profile (Phase 19): one loadout from the chosen weapons and attachments.
 	_clear(Profile.file)
 	Settings.match_settings = {"primary": "dmr_ranger", "sidearm": "pistol"}

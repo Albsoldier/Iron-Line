@@ -152,7 +152,7 @@ static func config_of(l: Dictionary, slot: String) -> Dictionary:
 ## starter (AR-7, P9) with factory parts, locked parts the defaults. Returns {primary,
 ## secondary, primary_config, secondary_config, grenade, tactical, locked: [what was
 ## swapped]}.
-static func usable(l: Dictionary, level: int, mastery: Dictionary) -> Dictionary:
+static func usable(l: Dictionary, level: int, mastery: Dictionary, earned = {}) -> Dictionary:
 	var out := l.duplicate(true)
 	var locked := []
 	for slot in SLOTS:
@@ -162,7 +162,7 @@ static func usable(l: Dictionary, level: int, mastery: Dictionary) -> Dictionary
 			out[slot] = "rifle" if slot == "primary" else "pistol"
 			out[slot + "_config"] = {}
 			continue
-		var f := Unlocks.filter_config(w, config_of(l, slot), level, mastery)
+		var f := Unlocks.filter_config(w, config_of(l, slot), level, mastery, earned)
 		out[slot + "_config"] = f.config
 		locked.append_array(f.locked)
 	out.locked = locked
@@ -303,14 +303,14 @@ static func clear_attachment(data: Dictionary, id: String, slot: String, categor
 	return ""
 
 
-static func set_finish(data: Dictionary, id: String, slot: String, finish: String, level: int, mastery: Dictionary) -> String:
+static func set_finish(data: Dictionary, id: String, slot: String, finish: String, level: int, mastery: Dictionary, earned = {}) -> String:
 	var l := find(data, id)
 	if l.is_empty() or slot not in SLOTS:
 		return "No such loadout or slot."
 	var w := weapon_of(l, slot)
 	if not WeaponFinishes.has(finish):
 		return "No such finish."
-	if not Unlocks.finish_unlocked(finish, w, level, mastery):
+	if not Unlocks.finish_unlocked(finish, w, level, mastery, earned):
 		return "Locked: %s." % Unlocks.describe_finish(finish)
 	var c: Dictionary = config_of(l, slot).duplicate()
 	if finish == WeaponFinishes.DEFAULT:
