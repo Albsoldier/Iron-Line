@@ -49,19 +49,21 @@ func _run() -> void:
 
 func _rules() -> void:
 	var levels: Array = Progression.levels()
-	_check(levels.size() == 20 and int(levels[0]) == 0, "20 levels, starting at 0 XP")
+	_check(levels.size() == 50 and int(levels[0]) == 0, "50 levels, starting at 0 XP (Phase 19)")
 	var rising := true
 	for i in range(1, levels.size()):
 		rising = rising and int(levels[i]) > int(levels[i - 1])
 	_check(rising, "each level needs more XP than the last")
-	_check(Progression.level_for_xp(0) == 1 and Progression.level_for_xp(499) == 1 and Progression.level_for_xp(500) == 2, "500 XP reaches level 2")
-	_check(Progression.level_for_xp(10_000_000) == 20, "level 20 is the top")
+	_check(Progression.level_for_xp(0) == 1 and Progression.level_for_xp(1499) == 1 and Progression.level_for_xp(1500) == 2, "1,500 XP reaches level 2")
+	_check(Progression.level_for_xp(10_000_000) == 50, "level 50 is the top")
 	var m := {"mode": "tdm", "difficulty": "hard", "result": "win", "kills": 10, "deaths": 3, "headshots": 2}
-	_check(Progression.xp_for_match(m) == int(round((100 + 10 * 25 + 2 * 25 + 150) * 1.5)), "XP: completion, kills, headshots and the result, times difficulty (%d)" % Progression.xp_for_match(m))
-	_check(Progression.unlock_level("weapon", "smg") == 2 and Progression.unlock_level("weapon", "sniper") == 5, "the SMG unlocks at level 2, the sniper rifle at 5")
-	_check(Progression.unlock_level("weapon", "pistol") == 1, "anything not in the list is always available")
-	var lp := Progression.level_progress(875)
-	_check(lp.level == 2 and is_equal_approx(float(lp.progress), 0.5), "progress bar: halfway from level 2 to 3 at 875 XP")
+	_check(Progression.xp_for_match(m) == int(round((250 + 10 * 100 + 2 * 50 + 500) * 1.5)), "XP: completion, kills, headshots and the result, times difficulty (%d)" % Progression.xp_for_match(m))
+	_check(Progression.unlock_level("weapon", "smg") == 1 and Progression.unlock_level("weapon", "sniper") == 1
+			and Progression.unlock_level("weapon", "ar_raider") == 3 and Progression.unlock_level("weapon", "sniper_breaker") == 33,
+			"starters at level 1 (K5, SR-9...); the T-41 at 3, the HX-50 at 33")
+	_check(Progression.unlock_level("weapon", "pistol") == 1, "the P9 is a starter")
+	var lp := Progression.level_progress(2400)
+	_check(lp.level == 2 and is_equal_approx(float(lp.progress), 0.5), "progress bar: halfway from level 2 to 3 at 2,400 XP")
 
 
 func _settings_tracking() -> void:
@@ -89,7 +91,8 @@ func _fresh_profile_and_gating() -> void:
 	var p = main.profile
 	_check(p.level() == 1 and p.xp == 0, "a new player starts at level 1")
 	_check(main.get_node_or_null("Account") == null and not ResourceLoader.exists("res://scripts/account.gd"), "no online account code in the game")
-	_check(p.has_unlock("weapon", "rifle") and not p.has_unlock("weapon", "shotgun"), "the rifle is ready, the shotgun isn't")
+	_check(p.has_unlock("weapon", "rifle") and p.has_unlock("weapon", "shotgun") and not p.has_unlock("weapon", "ar_raider"),
+			"the starters are ready (AR-7, M12...), the T-41 isn't")
 	main.back_to_menu()
 	await _frames(3)
 	# (Phase 18: the weapons are chosen in the weapon selection screen.)
@@ -100,9 +103,9 @@ func _fresh_profile_and_gating() -> void:
 	for id in ws.weapon_buttons:
 		if String(ws.weapon_buttons[id].text).contains("(Lv "):
 			locked += 1
-	_check(locked == 3 and not ws.equip("shotgun"), "the weapon screen shows 3 locked weapons with their level, and won't equip them (%d)" % locked)
+	_check(locked == 11 and not ws.equip("ar_raider"), "the weapon screen shows 11 locked weapons with their level, and won't equip them (%d)" % locked)
 	main.hud.show_menu_page("single")
-	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "primary": "sniper", "score_limit": 50, "time_limit": 600})
+	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "primary": "lmg_anvil", "score_limit": 50, "time_limit": 600})
 	await _frames(5)
 	_check(main.player.weapon.weapon_ids()[0] == "rifle", "a locked weapon can't be taken into a match")
 
@@ -132,12 +135,12 @@ func _match_xp() -> void:
 	var reloaded = Profile.load_profile()
 	_check(reloaded.xp == p.xp and reloaded.matches == 1, "progress is saved on this device")
 
-	# Over the line to level 2: the SMG unlocks.
-	p.xp = 475
+	# Over the line to level 3: the T-41 unlocks.
+	p.xp = int(Progression.levels()[2]) - 25
 	var r: Dictionary = main.record_match({"mode": "ffa", "difficulty": "easy", "result": "loss", "kills": 1, "deaths": 5, "headshots": 0})
-	_check(r.level_up and "weapon_smg" in r.new_unlocks, "reaching level 2 unlocks the SMG (%s)" % [r.new_unlocks])
+	_check(r.level_up and "weapon_ar_raider" in r.new_unlocks and "ar_raider" in r.new_weapons, "reaching level 3 unlocks the T-41 (%s)" % [r.new_unlocks])
 	main.hud.show_progress(r)
-	_check(main.hud.results.xp_label.text.contains("LEVEL UP") and main.hud.results.xp_label.text.contains("K5 Compact"), "the end screen announces it")
+	_check(main.hud.results.xp_label.text.contains("LEVEL UP") and main.hud.results.unlocks_label.text.contains("T-41 Raider"), "the end screen announces it")
 
 
 func _camo() -> void:

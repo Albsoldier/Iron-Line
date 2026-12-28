@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("shotgun")
 design = "shell_carrier"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"mastery": 20}
 placeholder = false

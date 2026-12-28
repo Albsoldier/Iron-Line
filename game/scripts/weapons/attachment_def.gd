@@ -33,7 +33,14 @@ const CATEGORY_MOUNTS := {
 @export var mount := ""
 ## Per-weapon placement on top of the marker: weapon id -> Transform3D.
 @export var weapon_offsets := {}
-## Reserved for unlocks (a later phase): not read yet.
+## When it can be fitted (Phase 19, read by unlocks.gd), separate from which weapons
+## it fits:
+##   {"default": true}       always available
+##   {"mastery": n}          the weapon it goes on has reached mastery level n
+##   {"level": n}            the player has reached level n (with "mastery": both)
+##   {"challenge": "id"}     a future challenge (none exist yet: stays locked)
+##   {"by_category": {weapon category: {...}}}  overrides for some categories
+## A weapon's own default parts are always available on that weapon.
 @export var unlock_requirement := {}
 ## A clearly labelled stand-in shape, waiting for a proper model.
 @export var placeholder := false

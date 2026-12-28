@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("smg")
 design = "folding_stock"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"default": true}
 placeholder = false

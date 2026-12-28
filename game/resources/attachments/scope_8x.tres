@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("sniper", "dmr_warden", "dmr_ranger", "sn
 design = "scope_8x"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"mastery": 15}
 placeholder = false

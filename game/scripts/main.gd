@@ -15,12 +15,15 @@
 extends Node3D
 
 const AttachmentPanel := preload("res://scripts/dev/attachment_panel.gd")
+const ProgressionDev := preload("res://scripts/dev/progression_dev.gd")
+const ProgressionPanel := preload("res://scripts/dev/progression_panel.gd")
 const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const RangeLevel := preload("res://scripts/range_level.gd")
 const ArenaLevel := preload("res://scripts/arena_level.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const Skirmish := preload("res://scripts/skirmish.gd")
+const ProgressPreview := preload("res://scripts/progress_preview.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
@@ -59,10 +62,14 @@ var skirmish: Skirmish  # only in the arena
 var hud: Hud
 ## The development attachment panel when open (Phase 16, dev/attachment_panel.gd).
 var attachment_panel: AttachmentPanel
+## The development progression panel when open (Phase 19, dev/progression_panel.gd).
+var progression_panel: ProgressionPanel
 ## This computer's player profile (profile.gd), loaded at start-up.
 var profile
 ## What the last match earned: {xp_gained, level_up, new_unlocks, saved, note}.
 var last_match_progress := {}
+## The in-match progression preview (Phase 19), for the HUD's notices.
+var progress_preview: ProgressPreview
 var playing := false
 ## True once a game has been started (the menu then offers "Continue").
 var started := false
@@ -104,6 +111,10 @@ func _ready() -> void:
 		match_settings.difficulty = Settings.difficulty
 	difficulty = match_settings.difficulty
 	_build_environment()
+	# Phase 19: development builds can use an isolated test profile (the progression
+	# tools refuse any other).
+	if ProgressionDev.enabled() and "--iron-line-dev-profile" in OS.get_cmdline_user_args():
+		Profile.file = ProgressionDev.DEV_PROFILE
 	profile = Profile.load_profile()
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -170,7 +181,7 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 	player.rotation.y = level.spawn_yaw
 	player.loadout = range_loadout() if mode == "range" else WeaponData.loadout(arena_settings.primary, arena_settings.get("sidearm", "pistol"))
 	player.camo = profile.worn_camo()
-	player.attachments.load_configs(profile.attachments)  # (Phase 16) cleaned: unknown ids show the default
+	player.attachments.load_configs(profile.usable_attachments())  # (Phase 16) cleaned; (Phase 19) locked parts show the default
 	add_child(player)
 	var input := LocalInput.new()
 	input.name = "LocalInput"
@@ -216,6 +227,12 @@ func load_mode(new_mode: String, new_difficulty := "", lan_role := "") -> void:
 			add_child(net_combat)
 			net_combat.bind_skirmish(skirmish)  # first, so clients hear the result before teardown
 		skirmish.match_over.connect(_on_match_over)
+		# Phase 19: notices as the player's events pass a level, a mastery level or an
+		# unlock (a preview; the award is made once, at the end).
+		if skirmish.settings.player_plays:
+			progress_preview = ProgressPreview.new()
+			progress_preview.start(profile, String(skirmish.difficulty))
+			skirmish.progress_counted.connect(_on_progress_counted)
 	hud.bind(player, lan_view if lan_role == "client" else skirmish)
 	if mode == "arena":
 		Sfx.ui(hud, "notify_start")
@@ -244,6 +261,13 @@ func play_match(settings: Dictionary) -> void:
 	Settings.match_settings = remembered
 	Settings.difficulty = match_settings.difficulty
 	play("arena", match_settings.difficulty)
+
+
+func _on_progress_counted(soldier: Node) -> void:
+	if soldier != player or progress_preview == null or skirmish == null:
+		return
+	for n in progress_preview.update(skirmish.report_for(player)):
+		hud.notices.push(String(n.title), String(n.detail), UI.GOLD if n.kind == "level" else UI.OLIVE_BRIGHT)
 
 
 func _on_match_over(_result: Dictionary) -> void:
@@ -620,6 +644,20 @@ func _set_state(state: String) -> void:
 
 
 ## Opens the development attachment panel: the player stops, the mouse is free.
+func toggle_progression_panel() -> void:
+	if progression_panel != null:
+		progression_panel.queue_free()
+		progression_panel = null
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	progression_panel = ProgressionPanel.new()
+	layer.add_child(progression_panel)
+	add_child(layer)
+	progression_panel.setup(self)
+	progression_panel.tree_exited.connect(func() -> void: layer.queue_free())
+
+
 func open_attachment_panel() -> void:
 	if attachment_panel != null or player == null:
 		return
@@ -646,6 +684,12 @@ func close_attachment_panel() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.is_end_screen_open() or lan_open:
+		return
+	# The development progression panel (Phase 19): F9 in the menu or on the range.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 \
+			and ProgressionDev.enabled() and (not playing or mode == "range"):
+		toggle_progression_panel()
+		get_viewport().set_input_as_handled()
 		return
 	# The development attachment panel (Phase 16): F8 on the training ground.
 	if attachment_panel != null:

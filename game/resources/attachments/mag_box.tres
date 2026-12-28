@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("sniper")
 design = "mag_box"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"default": true}
 placeholder = false

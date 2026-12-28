@@ -167,4 +167,11 @@ func report() -> Dictionary:
 			"headshots": player_headshots, "lan": true}
 	if me.has("xp"):
 		r.xp = int(me.xp)
+	# Phase 19: the host's counts of this player's assists, objectives and weapons
+	# (profile.gd apply_match keeps them in range and ignores unknown weapons).
+	var prog = me.get("progress", {})
+	if prog is Dictionary:
+		r.assists = int(prog.get("assists", 0)) if (prog.get("assists", 0) is int or prog.get("assists", 0) is float) else 0
+		r.objectives = int(prog.get("objectives", 0)) if (prog.get("objectives", 0) is int or prog.get("objectives", 0) is float) else 0
+		r.weapons = prog.get("weapons", {}) if prog.get("weapons", {}) is Dictionary else {}
 	return r

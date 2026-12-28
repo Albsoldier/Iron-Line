@@ -550,6 +550,27 @@ Built:
 
 Details: [PHASE_18_EXPANDED_ARSENAL.md](PHASE_18_EXPANDED_ARSENAL.md).
 
+### Phase 19 — Weapon and attachment unlock progression
+
+Status: **built, awaiting review** (branch `claude/phase-19-unlock-progression`).
+Built:
+- player XP from real match events (kills, headshots, assists, zone captures,
+  completion, the result) over 50 levels; existing profiles converted once, keeping
+  their level (profile version 4);
+- weapon mastery: 20 levels per weapon, weapon XP only to the weapon an event belongs
+  to;
+- weapon unlocks by level (a starter in every category at level 1), attachment unlocks
+  by mastery and level in each attachment's resource, kept separate from
+  compatibility;
+- in-match notices, a fuller results screen, mastery and locks in the weapon
+  selection screen;
+- LAN protocol 7: the host checks what players bring against their stated progression
+  and sends each player's counts; awards once per match;
+- development tools on isolated test profiles; `progression_test.gd` (CI);
+- the unused server reads a frozen copy of the old rules.
+
+Details: [PHASE_19_UNLOCK_PROGRESSION.md](PHASE_19_UNLOCK_PROGRESSION.md).
+
 ## Reference: current game systems
 
 These describe the game as built at `420ecfe` and stay valid until the phases above

@@ -16,8 +16,8 @@ status: `docs/ROADMAP.md`.
 | `game/tools/bot_aim_bench.gd` | bot danger per difficulty, for tuning `bot_skill.gd` |
 | `game/tools/screenshot.gd` | renders screenshots under xvfb |
 | `.github/workflows/ci.yml` | CI: game tests, server tests, web and Windows exports, screenshots |
-| `server/` | the old accounts Worker `iron-line-api`. **Kept but unused**: the game is offline-first and never contacts it. Don't build on it or delete it without the owner's decision. |
-| `game/data/progression.json` | XP, levels and unlocks; change them only here |
+| `server/` | the old accounts Worker `iron-line-api`. **Kept but unused**: the game is offline-first and never contacts it. Don't build on it or delete it without the owner's decision. Since Phase 19 it reads a frozen copy of the old rules (`server/src/progression_rules.json`), not the game's. |
+| `game/data/progression.json` | XP, levels, weapon unlocks and weapon mastery; change them only here (attachment unlock requirements: in each attachment's `.tres`) |
 | `game/scripts/profile_store.gd`, `safe_file.gd` | local profile saving: versions, migration, validation, safe writes, backups |
 | `docs/OFFLINE_FIRST_ARCHITECTURE.md`, `docs/LAN_MULTIPLAYER_PLAN.md` | the architecture and the LAN plan; follow them |
 | `launcher/` | the Windows launcher, `IronLineLauncher.exe` (separate Godot project, its own `config/version`): Play, installed version, Verify, Repair, and updates once a signed update server exists. Adapted from the owner's Last Light launcher. |
@@ -101,8 +101,12 @@ status: `docs/ROADMAP.md`.
 - **Match results and XP:** XP, levels and ranks come only from
   `game/data/progression.json` (through `progression.gd`). A match is recorded through
   `main.record_match()` → `profile.apply_match()`, which refuses a `match_id` already
-  in the history. In LAN the host alone decides results and XP; clients never send them.
-  See `docs/PHASE_7_MATCH_PROGRESSION.md`.
+  in the history (Phase 19: or in `processed`, the last 200 ids). In LAN the host alone
+  counts what happened (kills by weapon, assists, captures) and sends the counts; each
+  computer turns them into its own XP. Unlocks: `unlocks.gd` only (weapons by level in
+  `progression.json`, attachments by the `unlock_requirement` in their resource);
+  locked items are filtered before use, never deleted from the save. See
+  `docs/PHASE_7_MATCH_PROGRESSION.md` and `docs/PHASE_19_UNLOCK_PROGRESSION.md`.
 - **Platforms and graphics:** Windows is the primary platform (best look, Low to
   Ultra, high-detail assets); the browser is secondary (optimised assets, Low to
   High). Don't reduce Windows quality for the browser's sake: give the browser its own
@@ -137,7 +141,7 @@ status: `docs/ROADMAP.md`.
   incompatible entries show the default). Attachments are visual only: never put
   gameplay modifiers in `attachment_def.gd` (a separate resource, applied by the
   authority, when they come). The profile's `attachments` key is optional (profile
-  version 3 kept); keep unknown ids in the file. The LAN protocol is 5. The test panel
+  version 3 kept); keep unknown ids in the file. The LAN protocol is 7 (Phase 19). The test panel
   (`dev/attachment_panel.gd`) stays development-only.
 - **Aiming down sights (Phase 17):** presentation only. The gameplay aim (`_aim`,
   `aim_time`, spread, movement speed while aiming) stays in `weapon.gd`/`weapon_data.gd`
@@ -173,8 +177,9 @@ status: `docs/ROADMAP.md`.
   task asks.
 - **Offline-first:** single player and LAN must work with no internet. No accounts,
   cloud saves or required servers.
-- **Save data:** `user://profile.json` (format version 3, written by
-  `profile_store.gd`), its `.bak`, `backups/`, `profile.v1.json` and `profile.v2.json`, and
+- **Save data:** `user://profile.json` (format version 4, written by
+  `profile_store.gd`), its `.bak`, `backups/`, `profile.v1.json`, `profile.v2.json` and
+  `profile.v3.json`, and
   `user://settings.cfg` (Windows: `%APPDATA%\IronLine`; browser: IndexedDB). Always
   write through `safe_file.gd`. Never read, change or delete the legacy
   `user://account.cfg`. Don't change save formats or locations without discussing

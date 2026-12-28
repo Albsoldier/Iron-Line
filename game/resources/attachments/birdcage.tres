@@ -12,5 +12,5 @@ compatible_weapons = PackedStringArray("rifle", "smg", "ar_bullpup", "ar_battle"
 design = "birdcage"
 mount = ""
 weapon_offsets = {}
-unlock_requirement = {}
+unlock_requirement = {"mastery": 6}
 placeholder = false

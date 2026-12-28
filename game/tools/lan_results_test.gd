@@ -141,7 +141,10 @@ func _kills(killer: int, n: int) -> void:
 		if not victim.alive:
 			victim.respawn_at(main.skirmish.pick_spawn(victim.team))
 			await _wait(0.1)
+		# (Phase 19: as a shot from the weapon in hand, so the host credits that weapon.)
+		main.authority.damage_source = String(k.arsenal.weapon_id())
 		victim.take_damage(999, "body", k.global_position, k)
+		main.authority.damage_source = ""
 		await _wait(0.1)
 
 
@@ -166,6 +169,7 @@ func _victory_and_defeat() -> void:
 	var a_team: int = _soldier(_ids.A).team
 	var b_team: int = _soldier(_ids.B).team
 	_check(a_team != b_team, "A and B are on different teams (%d, %d)" % [a_team, b_team])
+	var a_weapon := String(_soldier(_ids.A).arsenal.weapon_id())
 	await _kills(_ids.A, 2)
 	_check(sk.team_score(a_team) == 2, "A scores two kills for their team")
 	var host_team: int = _soldier(1).team
@@ -188,18 +192,21 @@ func _victory_and_defeat() -> void:
 				return r
 		return {}
 	var a_award := int(row_of.call(_ids.A).get("xp", -1))
-	_check(a_award == 100 + 2 * 25 + 150, "the host awards A 300 XP: completion, two kills, the win (%d)" % a_award)
-	_check(int(row_of.call(_ids.B).get("xp", -1)) == 150, "and B 150: completion and the defeat")
+	_check(a_award == 250 + 2 * 100 + 500, "the host awards A 950 XP: completion, two kills, the win (%d)" % a_award)
+	_check(int(row_of.call(_ids.B).get("xp", -1)) == 250, "and B 250: completion (a defeat gives nothing more)")
+	_check((row_of.call(_ids.A).get("progress", {}).get("weapons", {}).get(a_weapon, {}) as Dictionary).get("kills", 0) == 2,
+			"the host sends A's counts: two kills with its %s (Phase 19)" % a_weapon)
 	_check(rows.filter(func(r: Dictionary) -> bool: return r.bot).all(func(r: Dictionary) -> bool: return not r.has("xp")),
 			"bots get no XP")
 	_check(int(ra.progress.xp_gained) == a_award and ra.xp == a_xp0 + a_award and ra.saved.xp == ra.xp,
 			"A records the host's award and saves it on A's computer (%d XP)" % ra.xp)
 	_check(ra.results.lines.contains("Kills 2") and ra.results.lines.contains("K/D 2.00 (no deaths)"), "A's kills, deaths and K/D")
-	_check(ra.results.xp.contains("+300 XP") and ra.results.promotion == "PROMOTED TO PRIVATE" and ra.pstats.best_rank == 1,
+	_check(int(ra.pweapons.get(a_weapon, 0)) == 200, "A's computer turns them into weapon XP for that weapon only (%s)" % str(ra.pweapons))
+	_check(ra.results.xp.contains("+950 XP") and ra.results.promotion == "PROMOTED TO PRIVATE" and ra.pstats.best_rank == 1,
 			"A is promoted to Private (%s / %s)" % [ra.results.xp, ra.results.promotion])
 	_check(ra.results.rank.begins_with("Private"), "A's rank line (%s)" % ra.results.rank)
 	_check(ra.results.summary.contains("2") and ra.results.grid.contains("· bot"), "the team scores, and bots marked on the scoreboard")
-	_check(rb.pstats.losses == 1 and rb.matches == 1 and rb.xp == 150 and rb.results.promotion == "", "B: one defeat, 150 XP, no promotion")
+	_check(rb.pstats.losses == 1 and rb.matches == 1 and rb.xp == 250 and rb.results.promotion == "", "B: one defeat, 250 XP, no promotion")
 	_check(ra.results.buttons == ["Return to lobby", "Main menu"], "a client can return to the lobby (%s)" % [ra.results.buttons])
 	var host_buttons: Array = main.hud.results._buttons.get_children().map(func(b) -> String: return b.text)
 	_check(host_buttons == ["Play again", "Return to lobby", "Main menu"], "the host can play again (%s)" % [host_buttons])
@@ -209,7 +216,8 @@ func _victory_and_defeat() -> void:
 	await _act("A", "redeliver", sent)
 	await _act("A", "redeliver", sent)
 	var ra2 := await _report("A")
-	_check(ra2.xp == ra.xp and ra2.matches == 1 and ra2.pstats.recent.size() == 1, "the result sent twice more: A counts it once")
+	_check(ra2.xp == ra.xp and ra2.matches == 1 and ra2.pstats.recent.size() == 1 and ra2.pweapons == ra.pweapons,
+			"the result sent twice more: A counts it once (weapon XP too)")
 	_check(ra2.results.title == "VICTORY", "and A's screen still shows it")
 
 	# Everyone back to the lobby; the host plays again.
@@ -238,7 +246,7 @@ func _draw_then_rejoin() -> void:
 	var ra := await _results_open("A")
 	var rb := await _results_open("B")
 	_check(ra.results.title == "DRAW" and rb.results.title == "DRAW", "no score at time-up: a draw for both")
-	_check(ra.pstats.draws == 1 and ra.matches == 2 and ra.xp == a0.xp + 200, "A: a draw, 200 XP (100 + 100)")
+	_check(ra.pstats.draws == 1 and ra.matches == 2 and ra.xp == a0.xp + 500, "A: a draw, 500 XP (250 + 250)")
 	_check(ra.pstats.recent.size() == 2 and ra.pstats.recent[0] != ra.pstats.recent[1], "two matches in A's history, with different ids")
 	await _act("A", "press", ["Return to lobby"])
 	await _act("B", "press", ["Return to lobby"])
@@ -278,7 +286,7 @@ func _client_leaves() -> void:
 	var won: bool = _sk().leading_team() == a_team
 	_sk()._end("score")
 	var ra := await _results_open("A")
-	var expected := int(round((100 + 25 + (150 if won else 50)) * 1.5))
+	var expected := int(round((250 + 100 + (500 if won else 0)) * 1.5))
 	_check(ra.matches == 3 and int(ra.progress.xp_gained) == expected, "A, after joining again, still earns the match: +%d on Hard (%s)"
 			% [expected, ra.progress.get("xp_gained")])
 	_check(ra.pstats.recent.size() == 3, "and it's in A's history")
