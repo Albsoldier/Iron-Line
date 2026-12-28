@@ -12,6 +12,8 @@ extends CanvasLayer
 const Settings := preload("res://scripts/settings.gd")
 const Graphics := preload("res://scripts/graphics.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const Personality := preload("res://scripts/bot_personality.gd")
+const Adaptive := preload("res://scripts/adaptive_difficulty.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Progression := preload("res://scripts/progression.gd")
@@ -491,11 +493,10 @@ func _build_single_page(area: Control) -> Control:
 	var card := UI.panel(Vector2(26, 14))
 	card.custom_minimum_size = Vector2(760, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
+	box.add_theme_constant_override("separation", 3)  # (Phase 24: room for the bot options row at 720 p)
 	card.add_child(box)
 	box.add_child(UI.label("SINGLE PLAYER  ·  ARENA MATCH AGAINST BOTS", UI.SIZE_HEADING, INK))
-	box.add_child(UI.section("Match"))
-	for key in ["map", "mode", "size", "score", "time", "difficulty", "weapons"]:
+	for key in ["map", "mode", "size", "score", "time", "difficulty", "bot_options", "weapons"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		box.add_child(row)
@@ -620,12 +621,13 @@ func _refresh_menu() -> void:
 		"map": ["Map", MapCatalog.ORDER.map(func(m: String) -> Array: return [MapCatalog.name_of(m), m, String(s.get("map", "compound")) == m])],
 		"mode": ["Mode", MatchSettings.MODES.map(func(m: String) -> Array: return [MatchSettings.MODE_LABELS[m], m, s.mode == m])],
 		"size": ["Teams" if tdm else "Opponents",
-				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n, int(s.enemies) == n and int(s.allies) == n - 1]) if tdm
+				MatchSettings.TEAM_SIZES.map(func(n: int) -> Array: return ["%dv%d" % [n, n], n, int(s.enemies) == n]) if tdm
 				else MatchSettings.FFA_BOTS.map(func(n: int) -> Array: return ["%d bots" % n, n, int(s.ffa_bots) == n])],
 		"score": ["Score limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d %s" % [n, "points" if s.mode == "dom" else "kills"], n, int(s.score_limit) == n])],
 		"time": ["Time limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n, int(s.time_limit) == n])],
-		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l, s.difficulty == l])],
+		"difficulty": ["Bots", BotSkill.LEVELS.map(func(l: String) -> Array: return [BotSkill.label(l), l, s.difficulty == l])],
 	}
+	_bot_options_row(_option_rows.bot_options)
 	for key in options:
 		var row: HBoxContainer = _option_rows[key]
 		for child in row.get_children():
@@ -665,6 +667,50 @@ func _refresh_menu() -> void:
 		for i in weather_pick.item_count:
 			if String(weather_pick.get_item_metadata(i)) == wid:
 				weather_pick.select(i)
+
+
+## Phase 24: the bots' options: friendly bots (team modes; the Teams row sets the
+## enemies), squads, personality variety and adaptive difficulty (single player).
+func _bot_options_row(row: HBoxContainer) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	var s := _menu_settings
+	var tdm: bool = MatchSettings.is_team_mode(String(s.mode))
+	var name_label := UI.label("Bot options", UI.SIZE_BODY, UI.DIM)
+	name_label.custom_minimum_size = Vector2(120, 0)
+	row.add_child(name_label)
+	var picks := []
+	if tdm:
+		var allies := []
+		for n in range(0, mini(MatchSettings.MAX_BOTS - int(s.enemies), 6) + 1):
+			allies.append(["%d friendly" % n, n])
+		picks.append(["BotAllies", "allies", allies, int(s.allies)])
+		picks.append(["BotSquads", "squads", [["Squads on", true], ["Squads off", false]], bool(s.get("squads", true))])
+	picks.append(["BotPersonalities", "personalities", Personality.VARIETY.map(func(v: String) -> Array: return [
+			"Mixed bots" if v == "mixed" else "Standard bots", v]), String(s.get("personalities", "mixed"))])
+	picks.append(["BotAdaptive", "adaptive", Adaptive.RANGES.map(func(r: int) -> Array: return [
+			"Adaptive off" if r == 0 else "Adaptive %s" % Adaptive.RANGE_LABELS[r], r]), Settings.adaptive_range])
+	for p in picks:
+		var pick := OptionButton.new()
+		pick.name = String(p[0])
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.custom_minimum_size = Vector2(0, 32)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.clip_text = true
+		for opt in p[2]:
+			pick.add_item(String(opt[0]))
+			pick.set_item_metadata(pick.item_count - 1, opt[1])
+			if opt[1] == p[3]:
+				pick.select(pick.item_count - 1)
+		pick.tooltip_text = {"allies": "Bots on your team", "squads": "Bots move and share sightings in small squads",
+				"personalities": "Mixed: bots with different personalities (aggressive, defensive, support, scout, veteran); Standard: all alike",
+				"adaptive": "Adaptive difficulty: between matches, nudges the bots towards how you're doing"}.get(String(p[1]), "")
+		var key := String(p[1])
+		pick.item_selected.connect(func(i: int) -> void: _choose(key, pick.get_item_metadata(i)))
+		row.add_child(pick)
+	if Settings.adaptive_range > 0:
+		row.tooltip_text = "Adaptive difficulty: the bots get a little better after a clear win and a little easier after a clear loss, between matches only, within the range chosen. XP is always for the difficulty you chose."
 
 
 ## The "Weapons" row (Phase 18): the chosen primary and sidearm, and the button that
@@ -807,6 +853,15 @@ func _choose(key: String, value) -> void:
 			main.difficulty = value
 		"weather":
 			s.weather = value
+		"allies":
+			s.allies = clampi(int(value), 0, MatchSettings.MAX_BOTS - int(s.enemies))
+		"squads":
+			s.squads = bool(value)
+		"personalities":
+			s.personalities = String(value)
+		"adaptive":
+			Settings.adaptive_range = int(value)
+			Settings.save_settings()
 	_refresh_menu.call_deferred()  # not while the pressed button is handling its signal
 
 

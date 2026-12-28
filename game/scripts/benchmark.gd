@@ -139,7 +139,7 @@ func _measure(map: String, style: String, q: String) -> void:
 	main.load_mode("range")
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_usec()
-	main.play_match({"mode": "tdm", "map": map, "allies": 4, "enemies": 5, "difficulty": "normal", "score_limit": 500, "time_limit": 900, "countdown": 0})
+	main.play_match({"mode": "tdm", "map": map, "allies": 4, "enemies": 5, "difficulty": "regular", "score_limit": 500, "time_limit": 900, "countdown": 0})
 	var load_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	get_tree().paused = false
 	main.player.process_mode = Node.PROCESS_MODE_DISABLED

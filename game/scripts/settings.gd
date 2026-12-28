@@ -51,9 +51,14 @@ static var ui_volume := 0.8
 static var muted := false
 const AUDIO_DEFAULTS := {"volume": 0.8, "sfx_volume": 1.0, "ambience_volume": 0.7, "ui_volume": 0.8, "muted": false}
 ## Last chosen bot difficulty (see bot_skill.gd).
-static var difficulty := "normal"
+static var difficulty := "regular"
 ## Last match settings (see match_settings.gd); checked again when used.
 static var match_settings := {}
+## Phase 24: adaptive bot difficulty (adaptive_difficulty.gd), single player only:
+## the range (0 = off), the difficulty it was adapting from and where it got to.
+static var adaptive_range := 0
+static var adaptive_base := ""
+static var adaptive_at := -1.0
 ## The sleeve camo from a version 1 settings file, for migrating the profile only:
 ## the profile owns the camo now (profile.gd).
 static var camo := "woodland"
@@ -119,8 +124,12 @@ static func load_settings(path := "") -> void:
 		ui_volume = clampf(float(cfg.get_value("audio", "ui", ui_volume)), 0.0, 1.0)
 		muted = bool(cfg.get_value("audio", "muted", muted))
 		var level := String(cfg.get_value("game", "difficulty", difficulty))
-		if level in ["easy", "normal", "hard", "nightmare"]:
-			difficulty = level
+		if load("res://scripts/bot_skill.gd").is_level(level):
+			difficulty = load("res://scripts/bot_skill.gd").normalize(level)  # (Phase 24: old names mapped)
+		# (Phase 24: an older version of the game ignores this section.)
+		adaptive_range = clampi(int(cfg.get_value("bots", "adaptive_range", adaptive_range)), 0, 2)
+		adaptive_base = String(cfg.get_value("bots", "adaptive_base", adaptive_base))
+		adaptive_at = clampf(float(cfg.get_value("bots", "adaptive_at", adaptive_at)), -1.0, 4.0)
 		var saved_match = cfg.get_value("game", "match", {})
 		if saved_match is Dictionary:
 			match_settings = saved_match
@@ -166,6 +175,10 @@ static func save_settings(path := "") -> void:
 	cfg.set_value("audio", "muted", muted)
 	cfg.set_value("game", "difficulty", difficulty)
 	cfg.set_value("game", "match", match_settings)
+	if adaptive_range > 0 or adaptive_base != "":
+		cfg.set_value("bots", "adaptive_range", adaptive_range)
+		cfg.set_value("bots", "adaptive_base", adaptive_base)
+		cfg.set_value("bots", "adaptive_at", adaptive_at)
 	SafeFile.write_text(path, cfg.encode_to_text(), func(t: String) -> bool: return _is_config_text(t))
 
 
@@ -197,8 +210,8 @@ static func from_dict(d: Dictionary) -> void:
 	ui_volume = clampf(float(d.get("ui_volume", ui_volume)), 0.0, 1.0)
 	muted = bool(d.get("muted", muted))
 	var level := String(d.get("difficulty", difficulty))
-	if level in ["easy", "normal", "hard", "nightmare"]:
-		difficulty = level
+	if load("res://scripts/bot_skill.gd").is_level(level):
+		difficulty = load("res://scripts/bot_skill.gd").normalize(level)
 	var m = d.get("match", match_settings)
 	if m is Dictionary:
 		match_settings = m

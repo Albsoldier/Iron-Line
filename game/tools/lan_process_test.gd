@@ -75,7 +75,7 @@ func _run() -> void:
 		print("  info client events: %s" % str(r.events))
 		_check(r.found and r.joined, "it found the host by discovery and joined from the list")
 		_check(r.names == ["Ana", "Proc"], "its lobby showed both players (%s)" % str(r.names))
-		_check(r.settings.get("team_size") == 3.0 and r.settings.get("difficulty") == "hard", "it received the host's settings")
+		_check(r.settings.get("team_size") == 3.0 and r.settings.get("difficulty") == "hardened", "it received the host's settings")
 		_check(r.match_id == match_id and match_id != "", "it received the same match (%s)" % match_id)
 		_check(r.authority_off and r.no_match_built, "as a client it is not the gameplay authority and built no match of its own")
 		_check(r.back_in_lobby, "it went back to the lobby when the match ended")

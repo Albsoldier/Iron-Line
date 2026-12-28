@@ -410,7 +410,7 @@ func _old_settings() -> void:
 	cfg.save(Settings.file)
 	Settings.load_settings()
 	var s := MatchSettings.sanitize(Settings.match_settings)
-	_check(s.map == "compound" and s.mode == "tdm" and int(s.score_limit) == 25 and s.difficulty == "hard",
+	_check(s.map == "compound" and s.mode == "tdm" and int(s.score_limit) == 25 and s.difficulty == "hardened",
 			"old saved match settings load, on the Compound")
 
 

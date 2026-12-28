@@ -31,14 +31,15 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 10  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+const PROTOCOL := 11  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
 		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16);
 		# 6: the expanded arsenal and a chosen sidearm (Phase 18); 7: unlock progression:
 		# players state their level and mastery, the host checks what they bring and sends
 		# each player's event counts at the end (Phase 19); 8: weapon finishes in
 		# configurations, and loadout changes in the lobby (Phase 20); 9: the mastery tiers
 		# players state (mastery finishes), streak counts at the end (Phase 21); 10: the
-		# match's weather, and the interactive environment's state (Phase 23)
+		# match's weather, and the interactive environment's state (Phase 23); 11: five
+		# bot difficulties, bot squads and personality variety (Phase 24)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -52,7 +53,11 @@ const NAME_MAX := 16
 ## A client that connects must say hello within this many seconds.
 const HELLO_TIMEOUT := 5.0
 ## The lobby's settings: everything the host chooses for the match.
-const SETTING_KEYS := ["mode", "map", "team_size", "ffa_bots", "score_limit", "time_limit", "difficulty", "bots", "weather"]
+const SETTING_KEYS := ["mode", "map", "team_size", "ffa_bots", "score_limit", "time_limit", "difficulty", "bots", "weather",
+		"squads", "personalities"]
+## Phase 24: bot squads on or off (team modes).
+const SQUAD_CHOICES := ["on", "off"]
+const Personality := preload("res://scripts/bot_personality.gd")
 
 var network  # network_manager.gd
 
@@ -169,7 +174,8 @@ static func clean_name(text: String, max_len := NAME_MAX) -> String:
 
 static func default_settings() -> Dictionary:
 	return {"mode": "tdm", "map": "compound", "team_size": 4, "ffa_bots": 5, "score_limit": 30,
-			"time_limit": 600, "difficulty": BotSkill.DEFAULT, "bots": "fill", "weather": "map"}
+			"time_limit": 600, "difficulty": BotSkill.DEFAULT, "bots": "fill", "weather": "map", "squads": "on",
+			"personalities": "mixed"}
 
 
 ## Lobby settings from the single-player menu's (match_settings.gd) ones.
@@ -185,6 +191,8 @@ static func from_match_settings(m: Dictionary) -> Dictionary:
 	s.difficulty = clean.difficulty
 	s.bots = "fill"
 	s.weather = String(clean.get("weather", "map"))
+	s.squads = "on" if bool(clean.get("squads", true)) else "off"
+	s.personalities = String(clean.get("personalities", "mixed"))
 	var v := validate_settings(s)
 	return v.settings if v.ok else default_settings()
 
@@ -201,7 +209,7 @@ static func validate_settings(d) -> Dictionary:
 	for key in SETTING_KEYS:
 		if not d.has(key):
 			return bad.call("Missing setting: %s." % key)
-	for key in ["mode", "map", "difficulty", "bots", "weather"]:
+	for key in ["mode", "map", "difficulty", "bots", "weather", "squads", "personalities"]:
 		if not d[key] is String:
 			return bad.call("Bad value for %s." % key)
 	for key in ["team_size", "ffa_bots", "score_limit", "time_limit"]:
@@ -210,7 +218,8 @@ static func validate_settings(d) -> Dictionary:
 			return bad.call("Bad value for %s." % key)
 	var s := {"mode": String(d.mode), "map": String(d.map), "team_size": int(d.team_size),
 			"ffa_bots": int(d.ffa_bots), "score_limit": int(d.score_limit), "time_limit": int(d.time_limit),
-			"difficulty": String(d.difficulty), "bots": String(d.bots), "weather": String(d.weather)}
+			"difficulty": String(d.difficulty), "bots": String(d.bots), "weather": String(d.weather),
+			"squads": String(d.squads), "personalities": String(d.personalities)}
 	if s.mode not in MatchSettings.MODES:
 		return bad.call("Unknown game mode.")
 	if not MAPS.has(s.map):
@@ -223,12 +232,17 @@ static func validate_settings(d) -> Dictionary:
 		return bad.call("That score limit isn't available for this mode.")
 	if s.time_limit not in MatchSettings.TIME_LIMITS:
 		return bad.call("That time limit isn't available.")
-	if s.difficulty not in BotSkill.LEVELS:
+	if not BotSkill.is_level(s.difficulty):
 		return bad.call("Unknown bot difficulty.")
+	s.difficulty = BotSkill.normalize(s.difficulty)  # (Phase 24: a pre-Phase 24 name is mapped)
 	if s.bots not in BOT_CHOICES:
 		return bad.call("Bots must be one of %s." % str(BOT_CHOICES))
 	if s.weather != "map" and not Weather.has(s.weather):
 		return bad.call("Unknown weather.")
+	if s.squads not in SQUAD_CHOICES:
+		return bad.call("Squads must be on or off.")
+	if s.personalities not in Personality.VARIETY:
+		return bad.call("Unknown bot personality setting.")
 	return {"ok": true, "settings": s, "error": ""}
 
 
@@ -270,7 +284,9 @@ static func to_match_settings(s: Dictionary) -> Dictionary:
 	return {"mode": s.mode, "allies": int(s.team_size) - 1, "enemies": int(s.team_size), "ffa_bots": int(s.ffa_bots),
 			"score_limit": int(s.score_limit), "time_limit": int(s.time_limit), "difficulty": s.difficulty,
 			"player_plays": true, "map": String(s.get("map", "compound")), "countdown": countdown,
-			"weather": String(s.get("weather", "map"))}
+			"weather": String(s.get("weather", "map")), "squads": String(s.get("squads", "on")) == "on",
+			"personalities": String(s.get("personalities", "mixed")),
+			"bot_skill_at": -1.0}  # (Phase 24: adaptive difficulty never applies to a LAN match)
 
 
 func is_host() -> bool:

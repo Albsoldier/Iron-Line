@@ -10,6 +10,7 @@ extends CanvasLayer
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const Personality := preload("res://scripts/bot_personality.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Challenges := preload("res://scripts/challenges.gd")
@@ -344,7 +345,7 @@ func _build_lobby() -> void:
 	_box.add_child(facts)
 	for f in [["MAP", String(LanLobby.MAPS.get(s.get("map", ""), "?"))], ["MODE", String(MatchSettings.MODE_LABELS.get(s.get("mode", ""), "?"))],
 			["PLAYERS", "%d / %d" % [list.size(), lobby.max_players()]],
-			["BOTS", ("%d  ·  %s" % [bots, String(BotSkill.SKILLS.get(s.get("difficulty", "normal"), BotSkill.SKILLS.normal).label)]) if bots > 0 else "none"]]:
+			["BOTS", ("%d  ·  %s" % [bots, BotSkill.label(String(s.get("difficulty", "regular")))]) if bots > 0 else "none"]]:
 		var cell := VBoxContainer.new()
 		cell.add_child(UI.label(f[0], UI.SIZE_SMALL, UI.OLIVE_BRIGHT))
 		cell.add_child(UI.label(f[1], 18, INK))
@@ -485,9 +486,13 @@ func _settings_rows(editable: bool, parent: Control = null) -> void:
 		["Score limit", "score_limit", (MatchSettings.SCORE_LIMITS[s.mode] as Array).map(func(n: int) -> Array: return ["%d %s" % [n, "points" if s.mode == "dom" else "kills"], n])],
 		["Time limit", "time_limit", MatchSettings.TIME_LIMITS.map(func(n: int) -> Array: return ["%d min" % (n / 60), n])],
 		["Bots", "bots", [["Fill empty places", "fill"], ["None", "none"]]],
-		["Bot skill", "difficulty", BotSkill.LEVELS.map(func(l: String) -> Array: return [String(BotSkill.SKILLS[l].label), l])],
+		["Bot skill", "difficulty", BotSkill.LEVELS.map(func(l: String) -> Array: return [BotSkill.label(l), l])],
 		["Weather", "weather", (["map"] + Weather.IDS).map(func(w: String) -> Array: return [Weather.label(w) if w != "map" else "Map", w])],
 	]
+	# Phase 24: squads (team modes) and personality variety.
+	if tdm:
+		rows.append(["Bot squads", "squads", [["On", "on"], ["Off", "off"]]])
+	rows.append(["Personalities", "personalities", Personality.VARIETY.map(func(v: String) -> Array: return [String(Personality.VARIETY_LABELS[v]), v])])
 	for r in rows:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)

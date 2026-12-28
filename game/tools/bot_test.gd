@@ -151,7 +151,7 @@ func _reaction_and_accuracy() -> void:
 	player.damaged.connect(on_hit)
 
 	# Reaction time: no shot before the bot's reaction time has passed.
-	_set_skill(bot, "normal")
+	_set_skill(bot, "regular")
 	# (Phase 23: in the lane between two spawn blast walls, so nothing is in the way.)
 	_place_player(Vector3(3, 0, 24.5))
 	_place_bot(bot, Vector3(3, 0, 12.5), PI)  # 12 m away in the open, facing the player
@@ -162,11 +162,11 @@ func _reaction_and_accuracy() -> void:
 		if bot.shots_fired > fired_before:
 			first_shot = (i + 1) / 60.0  # game time, also under --fixed-fps
 			break
-	_check(first_shot >= 0.0, "a Normal bot opens fire on a player in sight")
+	_check(first_shot >= 0.0, "a Regular bot opens fire on a player in sight")
 	_check(first_shot >= 0.4, "it waits for its reaction time first (%.2f s)" % first_shot)
 	_check(bot.brain.state_name() == "engage", "it is engaging")
 
-	# Accuracy at 20 m: Nightmare hits more often than Easy.
+	# Accuracy at 20 m: Elite hits more often than Recruit.
 	var rates := {}
 	for level_name in BotSkill.LEVELS:
 		_set_skill(bot, level_name)
@@ -180,16 +180,17 @@ func _reaction_and_accuracy() -> void:
 		var shots: int = bot.shots_fired - shots_before
 		rates[level_name] = float(hits[0]) / maxf(shots, 1.0)
 		print("  ..   %s bot at 20 m: %d hits from %d shots" % [level_name, hits[0], shots])
-	_check(rates.nightmare > rates.easy, "Nightmare bots hit more often than Easy ones (%.0f%% vs %.0f%%)" % [rates.nightmare * 100.0, rates.easy * 100.0])
-	_check(rates.easy < 0.6, "Easy bots miss a good share of their shots")
-	_check(rates.nightmare > 0.35, "Nightmare bots are dangerous")
+	_check(rates.elite > rates.recruit, "Elite bots hit more often than Recruit ones (%.0f%% vs %.0f%%)" % [rates.elite * 100.0, rates.recruit * 100.0])
+	_check(rates.recruit < 0.6, "Recruit bots miss a good share of their shots")
+	_check(rates.elite > 0.35, "Elite bots are dangerous")
+	_check(rates.veteran >= rates.regular, "Veteran bots hit at least as often as Regular ones (%.0f%% vs %.0f%%)" % [rates.veteran * 100.0, rates.regular * 100.0])
 	player.damaged.disconnect(on_hit)
-	_set_skill(bot, "normal")
+	_set_skill(bot, "regular")
 
 
 func _kill_and_respawn() -> void:
 	var bot = _only(0)
-	_set_skill(bot, "easy")
+	_set_skill(bot, "recruit")
 	_place_bot(bot, Vector3(3, 0, 10), PI)
 	_place_player(Vector3(3, 0, 21))
 	await _frames(3)
@@ -221,7 +222,7 @@ func _kill_and_respawn() -> void:
 
 func _cover() -> void:
 	var bot = _only(0)
-	_set_skill(bot, "normal")
+	_set_skill(bot, "regular")
 	_place_player(Vector3(-3, 0, 22))
 	_place_bot(bot, Vector3(-3, 0, 10), PI)
 	await _frames(2)
@@ -240,7 +241,7 @@ func _cover() -> void:
 		if bot.brain.state_name() in ["seek_cover", "in_cover"]:
 			went = true
 			break
-	_check(went, "a hurt Normal bot runs for cover (%s)" % bot.brain.state_name())
+	_check(went, "a hurt Regular bot runs for cover (%s)" % bot.brain.state_name())
 	player.damaged.disconnect(keep_alive)
 
 
@@ -274,7 +275,7 @@ func _free_for_all() -> void:
 	# Everyone at Hard, for 15 seconds, with the player standing in the middle.
 	for bot in skirmish.bots:
 		bot.process_mode = Node.PROCESS_MODE_INHERIT
-		_set_skill(bot, "hard")
+		_set_skill(bot, "hardened")
 	for i in skirmish.bots.size():
 		skirmish.bots[i].respawn_at(skirmish.pick_spawn(1))
 	_place_player(Vector3(0, 0, 14))

@@ -18,6 +18,7 @@
 extends RefCounted
 
 const BotSkill := preload("res://scripts/bot_skill.gd")
+const Personality := preload("res://scripts/bot_personality.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const Weather := preload("res://scripts/weather.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
@@ -51,6 +52,12 @@ static func defaults() -> Dictionary:
 		"map": "compound",
 		"countdown": 0,
 		"weather": "map",
+		# Phase 24: bots in squads (team modes), personality variety, and the adaptive
+		# difficulty's skill for this match (-1: off; 0..4 between Recruit and Elite;
+		# single player only, set by main.gd from the saved adaptive state).
+		"squads": true,
+		"personalities": "mixed",
+		"bot_skill_at": -1.0,
 	}
 
 
@@ -73,8 +80,10 @@ static func sanitize(d: Dictionary) -> Dictionary:
 		out.primary = "rifle"
 	if out.sidearm not in WeaponData.SIDEARMS:
 		out.sidearm = "pistol"
-	if out.difficulty not in BotSkill.LEVELS:
-		out.difficulty = BotSkill.DEFAULT
+	out.difficulty = BotSkill.normalize(String(out.difficulty))  # (Phase 24: old names mapped)
+	if out.personalities not in Personality.VARIETY:
+		out.personalities = "mixed"
+	out.bot_skill_at = -1.0 if out.bot_skill_at < 0.0 else clampf(out.bot_skill_at, 0.0, float(BotSkill.LEVELS.size() - 1))
 	out.allies = clampi(out.allies, 0, MAX_BOTS - 1)
 	out.enemies = clampi(out.enemies, 1, MAX_BOTS - out.allies)
 	out.ffa_bots = clampi(out.ffa_bots, 1, MAX_BOTS)

@@ -13,7 +13,7 @@ const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd"
 const Challenges := preload("res://scripts/challenges.gd")
 
 var _profile
-var _difficulty := "normal"
+var _difficulty := "regular"
 var _level := 1
 var _mastery := {}
 var _weapons: Array = []

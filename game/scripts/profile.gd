@@ -437,7 +437,7 @@ func record_abandoned() -> void:
 ## The most XP one match can give.
 static func max_match_xp() -> int:
 	var lim: Dictionary = Progression.rules().limits
-	return Progression.xp_for_match({"difficulty": "nightmare", "result": "win", "kills": int(lim.max_kills),
+	return Progression.xp_for_match({"difficulty": "elite", "result": "win", "kills": int(lim.max_kills),
 			"headshots": int(lim.max_headshots), "assists": int(lim.get("max_assists", 0)), "objectives": int(lim.get("max_objectives", 0))})
 
 
