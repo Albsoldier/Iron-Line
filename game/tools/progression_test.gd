@@ -261,13 +261,17 @@ func _rejection() -> void:
 	p.xp = 0
 	p.weapons = {}
 	p.attachments = {"rifle": {"optic": "holo", "underbarrel": "vertical_grip"}, "smg": {"optic": "red_dot"}}
+	# (Phase 20: the active loadout's configuration is what the AR-7 wears.)
+	p.loadouts = load("res://scripts/loadouts.gd").defaults()
+	p.loadouts.items[0].primary_config = {"optic": "holo", "underbarrel": "vertical_grip"}
 	p.refresh_unlocks()
 	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "primary": "ar_battle", "sidearm": "pistol_magnum", "score_limit": 50, "time_limit": 600})
 	await _frames(5)
 	_check(main.player.weapon.weapon_ids() == ["rifle", "pistol"], "locked weapons never reach a match: the starters instead (%s)" % str(main.player.weapon.weapon_ids()))
 	_check(main.player.attachments.config("rifle").is_empty() and main.player.attachments.config("smg").is_empty(),
 			"locked attachments aren't worn (holo, grip, red dot at mastery 1)")
-	_check(p.attachments.rifle == {"optic": "holo", "underbarrel": "vertical_grip"}, "and the saved configuration is left as it was")
+	_check(p.attachments.rifle == {"optic": "holo", "underbarrel": "vertical_grip"} and p.loadouts.items[0].primary_config.size() == 2,
+			"and the saved configurations are left as they were")
 	p.weapons = {"rifle": {"xp": int(Progression.mastery_levels()[4])}}
 	main.play_match({"mode": "tdm", "allies": 0, "enemies": 1, "difficulty": "easy", "primary": "rifle", "score_limit": 50, "time_limit": 600})
 	await _frames(5)

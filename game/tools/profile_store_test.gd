@@ -95,8 +95,8 @@ func _new_profile() -> void:
 	_check(p.profile_id.length() == 32 and p.profile_id.is_valid_hex_number(), "it gets a random id")
 	_check(p.save() and FileAccess.file_exists(path), "it saves")
 	var data: Dictionary = JSON.parse_string(_read(path))
-	_check(int(data.version) == 4 and data.has("stats") and data.has("progress") and data.has("weapons") and not data.has("pending"),
-			"as version 4 (Phase 19: with weapon progress), with no online queue")
+	_check(int(data.version) == ProfileStore.VERSION and data.has("stats") and data.has("progress") and data.has("weapons") and data.has("loadouts")
+			and not data.has("pending"), "as the current version (weapon progress, loadouts), with no online queue")
 	_check(not FileAccess.file_exists(path + ".tmp"), "no temporary file is left behind")
 	p.xp = 50
 	p.save()
@@ -118,8 +118,8 @@ func _v1_with_pending() -> void:
 	_check(_read(path) == V1, "nothing is written until the next save")
 	p.save()
 	var data: Dictionary = JSON.parse_string(_read(path))
-	_check(int(data.version) == 4 and not data.has("pending") and int(data.stats.matches) == 3,
-			"saved as version 4: pending dropped, not counted twice")
+	_check(int(data.version) == ProfileStore.VERSION and not data.has("pending") and int(data.stats.matches) == 3,
+			"saved as the current version: pending dropped, not counted twice")
 	p.xp += 10
 	p.save()
 	_check(_read(path.get_basename() + ".v1.json") == V1, "the .v1.json copy is never replaced")
@@ -202,7 +202,7 @@ func _v2_migration() -> void:
 	_check(_read(path.get_basename() + ".v2.json") == text, "the original is kept exactly, as .v2.json")
 	p.save()
 	var data: Dictionary = JSON.parse_string(_read(path))
-	_check(int(data.version) == 4 and int(data.xp) == Progression.migrate_v4_xp(1250), "saved as version 4, converted once")
+	_check(int(data.version) == ProfileStore.VERSION and int(data.xp) == Progression.migrate_v4_xp(1250), "saved as the current version, converted once")
 	var again = Profile.load_profile()
 	_check(again.source != "migrated" and again.xp == Progression.migrate_v4_xp(1250), "loading again doesn't convert a second time")
 	_check(_read(path.get_basename() + ".v2.json") == text, "the .v2.json copy is never replaced")

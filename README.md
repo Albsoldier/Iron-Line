@@ -223,6 +223,14 @@ No internet, account or server is needed. Each computer keeps its own profile.
 - **Ranks**, Recruit, Private, Corporal, Sergeant, Lieutenant, Captain, Major, Colonel,
   Brigadier, Major General, General, group the levels (Private from level 3 ... General
   from level 45).
+- **Loadouts** (main menu → Loadouts): six starter classes and up to 10 custom
+  loadouts, each with a primary and a secondary, their attachments and finishes. The
+  customization screen shows the weapon in a 3D preview you can turn and zoom, every
+  attachment and finish with its unlock requirement, and the weapon's statistics. Pick
+  the loadout for a match on the Single Player page or in the LAN lobby. Finishes
+  (Black, Tan, Olive, Woodland, Arid, Gunmetal, Urban) are cosmetic and unlock with
+  weapon mastery. Details:
+  [docs/PHASE_20_LOADOUT_CUSTOMIZATION.md](docs/PHASE_20_LOADOUT_CUSTOMIZATION.md).
 - **Results screen** at the end of every match: victory, defeat or draw, the team
   scores, your kills, deaths and K/D, the XP item by item, your rank and a promotion,
   your level and its progress, each weapon's XP and mastery, what you unlocked, and the
@@ -248,12 +256,13 @@ options are under Single Player. On your computer:
 
 | File | Holds |
 |---|---|
-| `profile.json` | your profile (format version 4): name, XP, totals, highest rank, sleeves, attachment choices, each weapon's mastery, the last 20 matches |
+| `profile.json` | your profile (format version 5): name, XP, totals, highest rank, sleeves, loadouts, attachment choices, each weapon's mastery, the last 20 matches |
 | `profile.json.bak` | the previous save, used if `profile.json` is ever damaged |
 | `backups/profile-<date>.json` | one copy a day, the last 7 days |
 | `profile.v1.json` | your original profile from before version 2, kept unchanged |
 | `profile.v2.json` | your profile from before version 3 (Phase 7: XP ×5 to fit the new thresholds), kept unchanged |
 | `profile.v3.json` | your profile from before version 4 (Phase 19: XP moved onto the 50-level table at the same level), kept unchanged |
+| `profile.v4.json` | your profile from before version 5 (Phase 20: loadouts added, "My loadout" made from your weapon choice), kept unchanged |
 | `settings.cfg` (+ `.bak`) | settings and the last match options |
 | `account.cfg` | left over from the old online accounts; no longer used, never changed |
 
@@ -334,6 +343,10 @@ game tells you when that happens.
 | `game/scripts/dev/progression_dev.gd`, `progression_panel.gd`, `game/tools/progression_dev.gd` | development-only progression tools, test profiles only (F9 with `-- --iron-line-dev --iron-line-dev-profile`) |
 | `game/tools/progression_test.gd` | unlock progression: XP, levels, mastery, unlocks, real match events, saves, LAN validation (CI) |
 | `docs/PHASE_19_UNLOCK_PROGRESSION.md` | Phase 19: XP, levels, weapon mastery, unlock tables, save migration, LAN validation |
+| `game/scripts/loadouts.gd`, `ui_loadouts.gd`, `ui_weapon_customize.gd` | loadouts (Phase 20): the model, the Loadouts page, the customization screen |
+| `game/scripts/weapons/weapon_finishes.gd`, `game/data/weapon_finishes.json` | cosmetic weapon finishes (shared materials) |
+| `game/tools/loadout_test.gd` | loadouts, customization, finishes, saves, matches, LAN rules (CI) |
+| `docs/PHASE_20_LOADOUT_CUSTOMIZATION.md` | Phase 20: loadouts, customization screen, finishes, save migration, LAN validation |
 | `game/tools/results_test.gd` | headless test of XP, ranks, history and the results screen (CI runs it) |
 | `game/tools/lan_results_test.gd` | LAN match results with a host and two client processes (CI) |
 | `game/scripts/results_screen.gd` | the end-of-match results screen |

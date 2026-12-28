@@ -28,6 +28,7 @@ const WeaponMaterials := preload("res://scripts/weapons/weapon_materials.gd")
 const WeaponVisualSpec := preload("res://scripts/weapons/weapon_visual_spec.gd")
 const AttachmentDesigns := preload("res://scripts/weapons/attachment_designs.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
+const WeaponFinishes := preload("res://scripts/weapons/weapon_finishes.gd")
 
 static var _specs := {}
 static var _designs := {}  # "id/detail" -> {design, base}
@@ -211,6 +212,7 @@ static func apply(weapon: Node3D, config: Dictionary) -> bool:
 		weapon.set_meta("sight_height", (sight.point as Vector3).y)
 	weapon.set_meta("muzzle", muzzle.tip)
 	weapon.set_meta("flash_scale", muzzle.flash)
+	apply_finish(weapon, WeaponFinishes.of(config))
 	weapon.set_meta("attachments", config.duplicate())
 	weapon.set_meta("attachment_key", key)
 	var tip := weapon.get_node_or_null("Tip") as Node3D
@@ -243,7 +245,7 @@ static func _attachment_node(att: String, weapon_id: String, detail: int) -> Nod
 ## Third person: the gun and everything it wears in one mesh, one surface per finish
 ## (cached per configuration).
 static func _merged_mesh(id: String, config: Dictionary, worn: Dictionary) -> ArrayMesh:
-	var key := "%s/%s" % [id, AttachmentCatalog.key(config)]
+	var key := "%s/%s" % [id, AttachmentCatalog.parts_key(config)]  # (a finish is materials only)
 	if _merged.has(key):
 		return _merged[key]
 	var entry := _design(id, 0)
@@ -319,6 +321,22 @@ static func _mesh_node(name: String, mesh: ArrayMesh, detail: int) -> MeshInstan
 	# does, like the soldier holding it.
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if detail >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return mi
+
+
+## Phase 20: dresses every mesh of a built weapon (its parts included) in finish `id`:
+## each surface takes the shared material the finish names for it. Materials only: the
+## meshes are shared and untouched.
+static func apply_finish(weapon: Node3D, id: String) -> void:
+	weapon.set_meta("finish", id)
+	for mi in weapon.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not m.mesh is ArrayMesh:
+			continue  # (primitive meshes: reticles, effects)
+		for i in m.mesh.get_surface_count():
+			var surface: String = m.mesh.surface_get_name(i)
+			if not WeaponMaterials.FINISHES.has(surface):
+				continue  # (not a weapon surface: the arms, effects)
+			m.set_surface_override_material(i, WeaponMaterials.get_material(WeaponFinishes.material_for(id, surface)))
 
 
 static func _set_materials(mi: MeshInstance3D) -> void:

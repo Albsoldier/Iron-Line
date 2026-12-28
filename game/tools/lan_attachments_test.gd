@@ -19,7 +19,7 @@ const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const PORT := 28041
 const HOST_CONFIG := {"rifle": {"optic": "reflex_mini", "underbarrel": "tac_light"}}
-const A_CONFIG := {"rifle": {"optic": "holo", "muzzle": "suppressor", "stock": "skeleton_stock"},
+const A_CONFIG := {"rifle": {"optic": "holo", "muzzle": "suppressor", "stock": "skeleton_stock", "finish": "tan"},
 		"pistol": {"optic": "reflex_mini", "muzzle": "suppressor"}}
 const B_SENT := {
 	"rifle": {"optic": "laser_cannon", "muzzle": "holo", "magazine": "mag_extended"},  # unknown, wrong category, valid
@@ -82,6 +82,7 @@ func _run() -> void:
 	await _wait(0.2)
 	main.profile.name = "Host"
 	main.profile.attachments = HOST_CONFIG.duplicate(true)
+	main.profile.active_loadout().primary_config = HOST_CONFIG.rifle.duplicate()  # (Phase 20: the active loadout)
 	# Phase 19: attachments unlock with mastery. The host and A have everything; B has
 	# level 20 and mastery 8, but states mastery 1 (8 on the AR-7) to the host and sends
 	# its attachments unfiltered, like a tampered client.
@@ -124,6 +125,25 @@ func _run() -> void:
 	_check(lobby.rejected_attachments >= 5, "the host counted B's rejected entries (%d)" % lobby.rejected_attachments)
 	_check(lobby.refused_locked >= 1 and not entries.B.has("lmg_anvil"),
 			"the host refuses what B's stated progression doesn't unlock: the holographic sight on its MG-60 (Phase 19, %d)" % lobby.refused_locked)
+
+	# 1b. Phase 20: A picks another loadout in the lobby (the K5 with a finish); the
+	# host checks it and everyone sees it. Then A goes back to its first one.
+	var first_loadout := String((await _act("A", "report")).get("active_loadout", ""))
+	await _act("A", "loadout", ["Night", "smg", "pistol_viper", {"optic": "red_dot", "finish": "woodland"}])
+	var a_entry := func() -> Dictionary:
+		for p in lobby.players():
+			if String(p.name) == "A":
+				return p
+		return {}
+	_check(await _until(func() -> bool: return String(a_entry.call().get("primary", "")) == "smg", 5.0)
+			and a_entry.call().sidearm == "pistol_viper" and a_entry.call().attachments.get("smg") == {"optic": "red_dot", "finish": "woodland"},
+			"A changes loadout in the lobby: the host checks it and accepts it (%s)" % str(a_entry.call()))
+	var seen_b: Dictionary = (await _act("B", "report")).get("lobby_entries", {}).get("A", {})
+	_check(String(seen_b.get("primary", "")) == "smg" and seen_b.get("attachments", {}).get("smg") == {"optic": "red_dot", "finish": "woodland"},
+			"B's lobby shows A's new loadout, finish included (%s)" % str(seen_b))
+	await _act("A", "loadout_active", [first_loadout])
+	_check(await _until(func() -> bool: return String(a_entry.call().get("primary", "")) == "rifle" and a_entry.call().attachments == A_CONFIG, 5.0),
+			"and back to its first loadout")
 
 	# 2. A match with bots.
 	_check(lobby.set_settings({"mode": "tdm", "team_size": 3, "score_limit": 50, "time_limit": 300, "difficulty": "easy", "bots": "fill"}) == "", "settings")

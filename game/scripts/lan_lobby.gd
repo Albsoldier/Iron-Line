@@ -29,11 +29,12 @@ signal match_finished
 
 const GAME_ID := "iron-line"
 ## Bumped whenever lobby or game messages change in a way older builds can't read.
-const PROTOCOL := 7  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
+const PROTOCOL := 8  # 2: players bring their main weapon (Phase 5); 3: the "bots" setting (Phase 6);
 		# 4: maps, domination and the countdown (Phase 13); 5: weapon attachments (Phase 16);
 		# 6: the expanded arsenal and a chosen sidearm (Phase 18); 7: unlock progression:
 		# players state their level and mastery, the host checks what they bring and sends
-		# each player's event counts at the end (Phase 19)
+		# each player's event counts at the end (Phase 19); 8: weapon finishes in
+		# configurations, and loadout changes in the lobby (Phase 20)
 ## The most soldiers (players and bots) in one LAN match.
 const MAX_SOLDIERS := 12
 ## "fill": bots take the places players don't; "none": players only.
@@ -77,6 +78,11 @@ var my_progress := {"level": 1, "mastery": {}}
 ## Host: weapons and attachments refused because the player's stated level or mastery
 ## doesn't unlock them (Phase 19; for tests and the logs).
 var refused_locked := 0
+## Host: each player's stated progression (from their hello), to check later loadout
+## changes against (Phase 20).
+var _progress := {}
+## Host: loadout changes refused because a match was running (Phase 20).
+var refused_mid_match := 0
 
 var _my_name := ""
 var _my_primary := "rifle"
@@ -298,6 +304,7 @@ func reset() -> void:
 	lobby = {}
 	joined = false
 	_pending.clear()
+	_progress.clear()
 	changed.emit()
 
 
@@ -489,6 +496,46 @@ func _say(text: String) -> void:
 
 # --- Client -------------------------------------------------------------------------
 
+## Phase 20: this player picked another loadout in the lobby. The host checks it like
+## a hello (compatibility, then the stated progression) and tells everyone; a client
+## asks the host. Only between matches: a match keeps the loadouts it started with.
+func change_loadout(primary: String, sidearm: String, configs: Dictionary) -> void:
+	_my_primary = clean_primary(primary)
+	my_sidearm = clean_sidearm(sidearm)
+	my_attachments = configs.duplicate(true)
+	if in_match():
+		return
+	if is_host():
+		var me := _find(1)
+		if not me.is_empty():
+			me.merge(_host_entry(), true)
+			_broadcast()
+	elif joined:
+		_change_loadout.rpc_id(1, {"primary": _my_primary, "sidearm": my_sidearm, "attachments": my_attachments})
+
+
+@rpc("any_peer", "reliable")
+func _change_loadout(info) -> void:
+	if not is_host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var entry := _find(id)
+	if entry.is_empty() or not info is Dictionary:
+		return
+	if in_match():
+		refused_mid_match += 1
+		return
+	var att := AttachmentCatalog.clean_all(info.get("attachments", {}))
+	rejected_attachments += int(att.rejected)
+	var allowed := allowed_loadout(clean_primary(info.get("primary")), clean_sidearm(info.get("sidearm")), att.configs,
+			_progress.get(id, {"level": 1, "mastery": {}}))
+	refused_locked += int(allowed.refused)
+	entry.primary = allowed.primary
+	entry.sidearm = allowed.sidearm
+	entry.attachments = allowed.attachments
+	_broadcast()
+
+
 ## The host's own lobby entry, checked the same way as everyone's (Phase 19).
 func _host_entry() -> Dictionary:
 	var progress := clean_progress(my_progress)
@@ -565,6 +612,7 @@ func _hello(info) -> void:
 	rejected_attachments += int(att.rejected)
 	# Phase 19: only what the player's stated progression unlocks.
 	var progress := clean_progress(info.get("progress"))
+	_progress[id] = progress
 	var allowed := allowed_loadout(clean_primary(info.get("primary")), clean_sidearm(info.get("sidearm")), att.configs, progress)
 	refused_locked += int(allowed.refused)
 	players().append({"id": id, "name": player_name, "team": 0, "host": false,

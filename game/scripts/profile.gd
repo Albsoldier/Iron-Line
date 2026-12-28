@@ -7,6 +7,7 @@ extends RefCounted
 const Progression := preload("res://scripts/progression.gd")
 const Unlocks := preload("res://scripts/unlocks.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Loadouts := preload("res://scripts/loadouts.gd")
 const PATH := "user://profile.json"
 ## Totals kept for every profile (flat names, as in the version 1 file).
 const FIELDS := ["xp", "matches", "wins", "draws", "losses", "kills", "deaths", "headshots"]
@@ -57,6 +58,8 @@ var processed: Array = []
 ## mastery levels; kept in the file for reference and to spot new unlocks).
 var unlocked_weapons: Array = []
 var unlocked_attachments := {}
+## Phase 20: the player's loadouts (loadouts.gd): {"active": id, "items": [...]}.
+var loadouts := {}
 
 ## Set by profile_store.gd when loading:
 ## where it came from ("file", "tmp", "backup", "migrated", "new"), a message for the
@@ -108,6 +111,29 @@ func has_attachment(att: String, weapon_id: String) -> bool:
 ## out (the saved configuration itself is kept as it was).
 func usable_attachments() -> Dictionary:
 	return Unlocks.filter_all(attachments, level(), mastery())
+
+
+# --- Loadouts (Phase 20) -------------------------------------------------------------------
+
+func active_loadout() -> Dictionary:
+	if loadouts.is_empty():
+		loadouts = Loadouts.defaults()
+	return Loadouts.active(loadouts)
+
+
+## The active loadout as it can be used now (locked items swapped: loadouts.gd usable()).
+func usable_loadout() -> Dictionary:
+	return Loadouts.usable(active_loadout(), level(), mastery())
+
+
+## What the player's weapons wear: the saved per-weapon configurations (Phase 16) with
+## the active loadout's two weapons as the loadout says, locked parts left out.
+func loadout_configs() -> Dictionary:
+	var out := usable_attachments()
+	var u := usable_loadout()
+	for slot in Loadouts.SLOTS:
+		out[Loadouts.weapon_of(u, slot)] = Loadouts.config_of(u, slot)
+	return out
 
 
 ## Works out the unlock lists again (after a level or a mastery level changed).
@@ -189,6 +215,7 @@ func validate() -> Array:
 		clean_weapons[w] = c
 	weapons = clean_weapons
 	processed = processed.filter(func(i) -> bool: return i is String and String(i).length() <= 64)
+	loadouts = Loadouts.sanitize(loadouts if not loadouts.is_empty() else Loadouts.defaults())
 	if processed.size() > PROCESSED_MAX:
 		processed = processed.slice(processed.size() - PROCESSED_MAX)
 	var top: int = Progression.ranks().size() - 1
