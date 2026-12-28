@@ -79,22 +79,26 @@ static func attachment_unlocked(att: String, weapon_id: String, level: int, mast
 
 # --- Finishes (Phase 20) -------------------------------------------------------------------
 
-## Finish `id`'s requirement on weapon `weapon_id`: {default, level, mastery}.
-static func finish_requirement(id: String) -> Dictionary:
+## Finish `id`'s requirement on weapon `weapon_id`: {default, level, mastery, challenge
+## (Phase 21: a challenge id, "" if none; "{weapon}" in it stands for the weapon)}.
+static func finish_requirement(id: String, weapon_id := "") -> Dictionary:
 	if not WeaponFinishes.has(id):
-		return {"default": false, "level": 9999, "mastery": 9999, "unknown": true}
+		return {"default": false, "level": 9999, "mastery": 9999, "challenge": "", "unknown": true}
 	var u: Dictionary = WeaponFinishes.info(id).get("unlock", {})
 	return {"default": bool(u.get("default", false)) or u.is_empty(), "level": maxi(int(u.get("level", 1)), 1),
-			"mastery": maxi(int(u.get("mastery", 1)), 1)}
+			"mastery": maxi(int(u.get("mastery", 1)), 1), "challenge": String(u.get("challenge", "")).replace("{weapon}", weapon_id)}
 
 
 ## Whether finish `id` may be worn on weapon `weapon_id` (any finish fits any weapon).
-static func finish_unlocked(id: String, weapon_id: String, level: int, mastery: Dictionary) -> bool:
-	var r := finish_requirement(id)
+## `earned`: completed challenge ids (a Dictionary or an Array; Phase 21 mastery finishes).
+static func finish_unlocked(id: String, weapon_id: String, level: int, mastery: Dictionary, earned = {}) -> bool:
+	var r := finish_requirement(id, weapon_id)
 	if r.get("unknown", false):
 		return false
 	if r.default:
 		return true
+	if String(r.challenge) != "" and not earned.has(String(r.challenge)):
+		return false
 	return level >= int(r.level) and int(mastery.get(weapon_id, 1)) >= int(r.mastery)
 
 
@@ -105,6 +109,9 @@ static func describe_finish(id: String) -> String:
 		return "Unknown"
 	if r.default:
 		return "Available"
+	var tier := String(WeaponFinishes.info(id).get("mastery_tier", ""))
+	if tier != "":
+		return "%s mastery tier" % tier.capitalize()
 	var parts := []
 	if int(r.level) > 1:
 		parts.append("Level %d" % int(r.level))
@@ -138,12 +145,12 @@ static func describe(att: String, weapon_id: String) -> String:
 ## A configuration with locked parts taken out (they show the default instead):
 ## {config, locked: [attachment ids]}. Compatibility is the catalogue's job; this only
 ## removes what isn't unlocked yet. The saved configuration is left as it was.
-static func filter_config(weapon_id: String, config: Dictionary, level: int, mastery: Dictionary) -> Dictionary:
+static func filter_config(weapon_id: String, config: Dictionary, level: int, mastery: Dictionary, earned = {}) -> Dictionary:
 	var out := {}
 	var locked := []
 	for cat in config:
 		var att := String(config[cat])
-		var ok := finish_unlocked(att, weapon_id, level, mastery) if cat == WeaponFinishes.KEY \
+		var ok := finish_unlocked(att, weapon_id, level, mastery, earned) if cat == WeaponFinishes.KEY \
 				else attachment_unlocked(att, weapon_id, level, mastery)
 		if ok:
 			out[cat] = att
@@ -153,11 +160,11 @@ static func filter_config(weapon_id: String, config: Dictionary, level: int, mas
 
 
 ## Every weapon's configuration (profile.attachments) filtered the same way.
-static func filter_all(configs: Dictionary, level: int, mastery: Dictionary) -> Dictionary:
+static func filter_all(configs: Dictionary, level: int, mastery: Dictionary, earned = {}) -> Dictionary:
 	var out := {}
 	for w in configs:
 		if configs[w] is Dictionary:
-			var f := filter_config(String(w), configs[w], level, mastery)
+			var f := filter_config(String(w), configs[w], level, mastery, earned)
 			if not (f.config as Dictionary).is_empty():
 				out[w] = f.config
 	return out

@@ -12,6 +12,7 @@ const Sfx := preload("res://scripts/sfx.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const AttachmentCatalog := preload("res://scripts/weapons/attachment_catalog.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
 const INK := UI.INK
@@ -36,6 +37,8 @@ var level_label: Label
 var level_bar: ProgressBar
 var weapons_box: VBoxContainer
 var unlocks_label: Label
+## Phase 21: challenges completed and progressed, mastery tiers, new titles and medals.
+var challenges_box: VBoxContainer
 ## How long the last build took (ms), for measurements.
 var last_build_msec := 0.0
 
@@ -100,6 +103,11 @@ func _ready() -> void:
 	unlocks_label = _label(_box, 16)
 	unlocks_label.name = "Unlocked"
 	unlocks_label.add_theme_color_override("font_color", UI.OLIVE_BRIGHT)
+	challenges_box = VBoxContainer.new()
+	challenges_box.name = "ChallengeProgress"
+	challenges_box.add_theme_constant_override("separation", 2)
+	challenges_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(challenges_box)
 	var board_title := UI.section("Final scoreboard")
 	_box.add_child(board_title)
 	grid = GridContainer.new()
@@ -167,6 +175,7 @@ func open(res: Dictionary, match_rules, player) -> void:
 	level_bar.visible = false
 	unlocks_label.text = ""
 	_clear(weapons_box)
+	_clear(challenges_box)
 	_show_rank(main.profile.xp if main != null else 0)
 	# Scoreboard: bots marked once other people play.
 	_fill_grid(match_rules.scoreboard(), team_mode, my_team, match_rules)
@@ -201,6 +210,8 @@ func show_progress(r: Dictionary) -> void:
 	for l in lines:
 		_line(_xp_box, l, 16, DIM)
 	var text := "+%d XP" % int(r.get("xp_gained", 0))
+	if int(r.get("challenge_xp", 0)) > 0:
+		text += "   ·   +%d XP from challenges" % int(r.challenge_xp)
 	if int(r.get("levels_gained", 0)) > 1:
 		text += "   ·   LEVEL UP ×%d: level %d" % [int(r.levels_gained), main.profile.level()]
 	elif r.get("level_up", false):
@@ -211,6 +222,7 @@ func show_progress(r: Dictionary) -> void:
 	_show_level(main.profile.xp)
 	_show_weapons(r.get("weapons", []))
 	_show_unlocks(r)
+	_show_challenges(r)
 	if r.get("promoted", false):
 		promotion_label.text = "PROMOTED TO %s" % String(r.rank_after.name).to_upper()
 		Sfx.ui(self, "notify_promotion")
@@ -256,6 +268,60 @@ func _show_weapons(results: Array) -> void:
 		l.add_theme_color_override("font_color", GOLD if int(w.level_after) > int(w.level_before) else INK)
 		var bar := _bar(row, UI.OLIVE, 200)
 		bar.value = float(w.progress.progress)
+
+
+## Phase 21: what the match did for challenges: completed ones (with their rewards),
+## new titles, medals and mastery finishes, the closest ones it moved on, and each
+## weapon's way to its next mastery tier.
+func _show_challenges(r: Dictionary) -> void:
+	_clear(challenges_box)
+	var done: Array = r.get("challenges", [])
+	var prog: Array = r.get("progressed", [])
+	if done.is_empty() and prog.is_empty() and (r.get("tiers", []) as Array).is_empty():
+		return
+	var head := _label(challenges_box, 15)
+	head.text = "CHALLENGES   ·   %d completed   ·   %d progressed" % [done.size(), int(r.get("progressed_count", prog.size()))]
+	head.add_theme_color_override("font_color", DIM)
+	var shown := 0
+	for c in done:
+		if shown >= 8:
+			_line(challenges_box, "and %d more (see Challenges)" % (done.size() - shown), 14, DIM)
+			break
+		var n := Challenges.notice(c)
+		var l := _label(challenges_box, 15)
+		l.text = "%s:  %s   ·   %s" % [String(n.title), String(n.detail), String(c.reward_text)]
+		l.add_theme_color_override("font_color", GOLD)
+		shown += 1
+	var extras := []
+	if int(r.get("challenge_weapon_xp", 0)) > 0:
+		extras.append("+%d weapon XP from challenges" % int(r.challenge_weapon_xp))
+	for t in r.get("new_titles", []):
+		extras.append("Title: %s" % String(t))
+	for m in r.get("new_medals", []):
+		extras.append("Medal: %s" % String(m))
+	for f in r.get("new_finishes", []):
+		extras.append("%s finish: %s" % [Challenges.finish_name(String(f.finish)), Challenges.weapon_name(String(f.weapon))])
+	if not extras.is_empty():
+		_line(challenges_box, "   ·   ".join(extras), 15, UI.OLIVE_BRIGHT)
+	for p in prog.slice(0, 4):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		challenges_box.add_child(row)
+		var l := _label(row, 14)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.custom_minimum_size = Vector2(440, 0)
+		var who := (Challenges.weapon_name(String(p.weapon)) + "  ") if String(p.weapon) != "" else ""
+		l.text = "%s%s   %d / %d" % [who, String(p.name), int(p.value), int(p.target)]
+		var bar := _bar(row, UI.OLIVE, 200)
+		bar.value = float(p.value) / float(p.target)
+	for t in r.get("tiers", []):
+		if String(t.next) == "":
+			_line(challenges_box, "%s: Master tier reached" % Challenges.weapon_name(String(t.weapon)), 14, GOLD)
+			continue
+		var parts := []
+		for line in t.lines:
+			parts.append("%s %d/%d" % [String(line.name), int(line.value), int(line.target)])
+		_line(challenges_box, "%s → %s tier:  %s" % [Challenges.weapon_name(String(t.weapon)), String(t.next), "   ".join(parts)], 14, DIM)
 
 
 ## New weapons, attachments and sleeves (Phase 19).

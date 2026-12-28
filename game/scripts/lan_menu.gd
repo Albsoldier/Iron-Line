@@ -12,6 +12,7 @@ const MatchSettings := preload("res://scripts/match_settings.gd")
 const BotSkill := preload("res://scripts/bot_skill.gd")
 const LanLobby := preload("res://scripts/lan_lobby.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
 const INK := UI.INK
@@ -153,7 +154,7 @@ func _set_status(text: String, warn := false) -> void:
 func host_game() -> String:
 	network.lobby.my_attachments = main.profile.loadout_configs()  # (19: locked parts left out; 20: the active loadout)
 	network.lobby.my_sidearm = main.lan_sidearm()
-	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery()}
+	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery(), "tiers": Challenges.earned_tiers(main.profile)}
 	var err: Error = network.host(main.profile.name, LanLobby.from_match_settings(main.match_settings), main.lan_primary())
 	if err != OK:
 		var why := "Couldn't host on port %d: it may be in use by another program (error %d)." % [network.game_port, err]
@@ -172,7 +173,7 @@ func join_address(text: String) -> String:
 		return why
 	network.lobby.my_attachments = main.profile.loadout_configs()  # (19: locked parts left out; 20: the active loadout)
 	network.lobby.my_sidearm = main.lan_sidearm()
-	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery()}
+	network.lobby.my_progress = {"level": main.profile.level(), "mastery": main.profile.mastery(), "tiers": Challenges.earned_tiers(main.profile)}
 	var err: Error = network.join("%s:%d" % [target.host, target.port], main.profile.name, main.lan_primary())
 	if err != OK:
 		var why := "Couldn't start joining (error %d)." % err

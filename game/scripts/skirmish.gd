@@ -17,6 +17,7 @@ const Progression := preload("res://scripts/progression.gd")
 const Explosives := preload("res://scripts/explosives.gd")
 const Domination := preload("res://scripts/domination.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 
 ## killer and victim are soldiers (player or bots); killer can be null.
 signal kill(killer: Node, victim: Node, headshot: bool)
@@ -188,7 +189,8 @@ func _ready() -> void:
 
 func _join(soldier) -> void:
 	soldiers.append(soldier)
-	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0, "assists": 0, "objectives": 0, "weapons": {}}
+	stats[soldier] = {"kills": 0, "deaths": 0, "headshots": 0, "assists": 0, "objectives": 0, "weapons": {},
+			"streak": 0, "best_streak": 0, "multi_kills": 0, "chain": 0, "last_kill": -100.0}
 	if not team_kills.has(soldier.team):
 		team_kills[soldier.team] = 0
 
@@ -356,7 +358,7 @@ var _damage_log := {}
 func _weapon_row(soldier, weapon_id: String) -> Dictionary:
 	var ws: Dictionary = stats[soldier].weapons
 	if not ws.has(weapon_id):
-		ws[weapon_id] = {"kills": 0, "headshots": 0, "assists": 0, "objectives": 0, "used": false}
+		ws[weapon_id] = {"kills": 0, "headshots": 0, "assists": 0, "objectives": 0, "used": false, "streak": 0, "best_streak": 0}
 	return ws[weapon_id]
 
 
@@ -413,22 +415,54 @@ func _on_zone_event(id: String, kind: String, team: int) -> void:
 				progress_counted.emit(s)
 
 
+## Phase 21: eliminations in a row without dying, and multi-eliminations (another
+## within challenges.gd MULTI_WINDOW seconds of the last: counted once per chain).
+func _count_streak(row: Dictionary) -> void:
+	row.streak = int(row.get("streak", 0)) + 1
+	row.best_streak = maxi(int(row.get("best_streak", 0)), int(row.streak))
+	if elapsed - float(row.get("last_kill", -100.0)) <= Challenges.MULTI_WINDOW:
+		row.chain = int(row.get("chain", 0)) + 1
+		if int(row.chain) == 2:
+			row.multi_kills = int(row.get("multi_kills", 0)) + 1
+	else:
+		row.chain = 1
+	row.last_kill = elapsed
+
+
+## A soldier's weapon rows as reported: counts and best streaks (not the running ones).
+static func _weapons_report(ws: Dictionary) -> Dictionary:
+	var out := {}
+	for w in ws:
+		var r: Dictionary = (ws[w] as Dictionary).duplicate()
+		r.erase("streak")
+		out[w] = r
+	return out
+
+
 func _on_died(victim, killer, headshot: bool) -> void:
 	if not stats.has(victim):
 		return
 	_claimed_cover.erase(victim)
 	stats[victim].deaths += 1
+	# Phase 21: a death ends the victim's streaks (overall and with each weapon).
+	stats[victim].streak = 0
+	stats[victim].chain = 0
+	for w in stats[victim].weapons:
+		stats[victim].weapons[w].streak = 0
 	_credit_assists(victim, killer)
 	if killer != null and killer != victim and stats.has(killer):
 		stats[killer].kills += 1
 		if headshot:
 			stats[killer].headshots += 1
+		_count_streak(stats[killer])
 		var src := String(authority.damage_source)
 		if _is_weapon(src):
 			var wr := _weapon_row(killer, src)
 			wr.kills += 1
 			if headshot:
 				wr.headshots += 1
+			wr.streak = int(wr.streak) + 1
+			wr.best_streak = maxi(int(wr.best_streak), int(wr.streak))
 		progress_counted.emit(killer)
 		if killer.team != victim.team:
 			team_kills[killer.team] = int(team_kills.get(killer.team, 0)) + 1  # (kills, in every mode)
@@ -552,7 +586,8 @@ func report_for(soldier) -> Dictionary:
 	var report := {"match_id": match_id, "map": map, "duration": int(round(elapsed)), "mode": mode,
 			"difficulty": difficulty, "result": outcome, "kills": int(row.kills), "deaths": int(row.deaths),
 			"headshots": int(row.headshots), "assists": int(row.get("assists", 0)), "objectives": int(row.get("objectives", 0)),
-			"weapons": (row.get("weapons", {}) as Dictionary).duplicate(true)}
+			"weapons": _weapons_report(row.get("weapons", {})),
+			"best_streak": int(row.get("best_streak", 0)), "multi_kills": int(row.get("multi_kills", 0))}
 	report.breakdown = Progression.xp_breakdown(report)
 	report.xp = int(report.breakdown.total)
 	return report

@@ -363,7 +363,11 @@ func _report() -> Dictionary:
 			"lines": "\n".join(xp_lines), "promotion": rs.promotion_label.text, "rank": rs.rank_label.text,
 			"grid": " | ".join(rs.grid.get_children().map(func(l) -> String: return l.text)),
 			"buttons": rs._buttons.get_children().map(func(b) -> String: return b.text), "build_ms": rs.last_build_msec,
-			"save_ms": main.last_save_msec}
+			"save_ms": main.last_save_msec,
+			"challenges": "\n".join(rs.challenges_box.get_children().filter(func(l) -> bool: return l is Label).map(func(l) -> String: return l.text))}
+	# Phase 21: the challenges this computer has completed (ids).
+	out.challenges_done = (pr.challenges.get("completed", {}) as Dictionary).keys()
+	out.challenges_done.sort()
 	out.in_lobby = main.lan_open and not main.lan_client_match
 	out.lobby_players = main.network.lobby.players().map(func(pl: Dictionary) -> String: return String(pl.name)) if main.network != null else []
 	out.lobby_entries = {}

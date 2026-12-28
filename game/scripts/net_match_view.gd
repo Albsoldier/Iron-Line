@@ -174,4 +174,8 @@ func report() -> Dictionary:
 		r.assists = int(prog.get("assists", 0)) if (prog.get("assists", 0) is int or prog.get("assists", 0) is float) else 0
 		r.objectives = int(prog.get("objectives", 0)) if (prog.get("objectives", 0) is int or prog.get("objectives", 0) is float) else 0
 		r.weapons = prog.get("weapons", {}) if prog.get("weapons", {}) is Dictionary else {}
+		# Phase 21: the host's streak and multi-elimination counts (challenges.gd
+		# match_counts keeps them in range).
+		for k in ["best_streak", "multi_kills"]:
+			r[k] = int(prog.get(k, 0)) if (prog.get(k, 0) is int or prog.get(k, 0) is float) else 0
 	return r

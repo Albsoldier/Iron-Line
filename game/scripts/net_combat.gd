@@ -214,7 +214,8 @@ func _on_over(result: Dictionary) -> void:
 			r.xp = int(rep.xp)
 			# Phase 19: the counts behind the XP, which each computer turns into its own
 			# player and weapon XP (the host decides what happened; nobody else counts).
-			r.progress = {"assists": int(rep.assists), "objectives": int(rep.objectives), "weapons": rep.weapons}
+			r.progress = {"assists": int(rep.assists), "objectives": int(rep.objectives), "weapons": rep.weapons,
+					"best_streak": int(rep.best_streak), "multi_kills": int(rep.multi_kills)}  # (Phase 21: challenges)
 	_last_result = [safe, rows, _team_scores()]
 	_send_reliable("_match_over", _last_result)
 

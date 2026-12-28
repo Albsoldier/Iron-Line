@@ -26,6 +26,7 @@ const Notices := preload("res://scripts/ui_hud_notices.gd")
 const SettingsPanel := preload("res://scripts/ui_settings_panel.gd")
 const WeaponSelect := preload("res://scripts/ui_weapon_select.gd")
 const LoadoutsPage := preload("res://scripts/ui_loadouts.gd")
+const ChallengesPage := preload("res://scripts/ui_challenges.gd")
 const WeaponCustomize := preload("res://scripts/ui_weapon_customize.gd")
 const Loadouts := preload("res://scripts/loadouts.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
@@ -112,6 +113,8 @@ var menu_settings: SettingsPanel
 var weapon_select: WeaponSelect
 ## Phase 20: the Loadouts page and the weapon customization screen.
 var loadouts_page: LoadoutsPage
+## Phase 21: the Challenges page (made the first time it opens).
+var challenges_page: ChallengesPage
 var customize: WeaponCustomize
 
 var results
@@ -391,6 +394,8 @@ func _build_menu(root: Control) -> void:
 	_nav.single = _nav_button(nav, "Single Player", func() -> void: show_menu_page("single"))
 	_nav.loadouts = _nav_button(nav, "Loadouts", func() -> void: open_loadouts())
 	_nav.loadouts.name = "LoadoutsButton"
+	_nav.challenges = _nav_button(nav, "Challenges", func() -> void: open_challenges())
+	_nav.challenges.name = "ChallengesButton"
 	var lan := _nav_button(nav, "Multiplayer", func() -> void: main.open_lan())
 	lan.name = "LanButton"
 	lan.visible = main != null and main.lan_available()  # LAN needs the desktop build (UDP)
@@ -574,6 +579,10 @@ func _refresh_player_card() -> void:
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(n)
 	top.add_child(UI.tag(String(rk.name).to_upper(), UI.GOLD, 11))
+	if p.title() != "":
+		var tl := UI.label(p.title(), UI.SIZE_SMALL, UI.OLIVE_BRIGHT)
+		tl.name = "PlayerTitle"
+		_player_card.add_child(tl)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = 1.0
@@ -672,6 +681,27 @@ func _weapons_row(row: HBoxContainer) -> void:
 	lb.name = "OpenLoadouts"
 	lb.custom_minimum_size = Vector2(110, 32)
 	row.add_child(lb)
+
+
+## Phase 21: the Challenges page, built the first time (not at startup, never in a
+## match), over the menu like the Loadouts page.
+func open_challenges(which := "") -> void:
+	if main == null:
+		return
+	if challenges_page == null:
+		challenges_page = ChallengesPage.new()
+		challenges_page.closed.connect(func() -> void: show_menu_page("single"))
+		var cover := UI.backdrop(0.86)
+		cover.name = "ChallengesPage"
+		_menu.add_child(cover)
+		_centered(cover, challenges_page)
+		_pages.challenges = cover
+	challenges_page.open(main, which)
+	show_menu_page("challenges")
+
+
+func refresh_player_card() -> void:
+	_refresh_player_card()
 
 
 ## Phase 20: the Loadouts page.

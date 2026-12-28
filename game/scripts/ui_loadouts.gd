@@ -206,7 +206,7 @@ func _show_details(l: Dictionary) -> void:
 	for c in _details.get_children():
 		_details.remove_child(c)
 		c.queue_free()
-	var u := Loadouts.usable(l, main.profile.level(), main.profile.mastery())
+	var u := Loadouts.usable(l, main.profile.level(), main.profile.mastery(), main.profile.earned())
 	for slot in Loadouts.SLOTS:
 		var w := Loadouts.weapon_of(l, slot)
 		var box := VBoxContainer.new()

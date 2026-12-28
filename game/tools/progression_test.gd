@@ -90,7 +90,10 @@ func _levels() -> void:
 	_check(t[2].rewards.has("weapon_ar_raider") and t[0].rewards.has("weapon_rifle"), "each level lists its rewards (T-41 at 3, the starters at 1)")
 	var p = Profile.new()
 	var r: Dictionary = p.apply_match(_m("lv1", {"result": "win", "kills": 12, "headshots": 3}))
-	_check(r.xp_gained == 250 + 1200 + 150 + 500 and r.level_after == 2 and r.levels_gained == 1, "one match: +2,100 XP, level 2 (%d)" % r.xp_gained)
+	# (Phase 21: completing challenges adds their own XP on top: challenge_xp.)
+	_check(r.xp_gained == 250 + 1200 + 150 + 500 and p.xp == 2100 + int(r.challenge_xp)
+			and r.level_after == Progression.level_for_xp(2100 + int(r.challenge_xp)) and r.levels_gained == r.level_after - 1,
+			"one match: +2,100 XP, plus %d from first challenges (level %d)" % [int(r.challenge_xp), int(r.level_after)])
 	var big: Dictionary = p.apply_match(_m("lv2", {"result": "win", "difficulty": "nightmare", "kills": 40, "headshots": 20, "assists": 20, "objectives": 10}))
 	_check(big.levels_gained >= 3 and big.level_after == p.level(), "one big match can give several levels (+%d)" % big.levels_gained)
 	p.xp = Progression.max_xp()
@@ -336,7 +339,7 @@ func _real_match() -> void:
 	_check(p.weapon_xp("rifle") == 100 + 50 and p.weapon_xp("pistol") == 100 and p.weapon_xp("smg") == 50,
 			"weapon XP to each weapon: AR-7 150, P9 100, K5 50 (%s)" % str(p.weapons))
 	var rs = main.hud.results
-	_check(rs.level_label.text.begins_with("Level 1") and rs.level_bar.visible, "the results screen shows the level and its progress (%s)" % rs.level_label.text)
+	_check(rs.level_label.text.begins_with("Level %d" % p.level()) and rs.level_bar.visible, "the results screen shows the level and its progress (%s)" % rs.level_label.text)
 	_check(rs.weapons_box.get_child_count() >= 4, "and each weapon's XP and mastery")
 	var text := ""
 	for c in rs._xp_box.get_children():

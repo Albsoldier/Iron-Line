@@ -105,10 +105,13 @@ func _profile_awards() -> void:
 	var m := {"match_id": "abc123", "map": "compound", "mode": "tdm", "difficulty": "normal", "duration": 312,
 			"result": "win", "kills": 5, "deaths": 0, "headshots": 0}
 	var r: Dictionary = p.apply_match(m)
-	_check(not r.duplicate and r.xp_gained == 1250 and p.xp == 1250 and p.wins == 1 and p.deaths == 0,
-			"zero deaths: the win counts (+%d)" % r.xp_gained)
+	# (Phase 21: the first challenges it completes add their own XP: challenge_xp.)
+	var total := 1250 + int(r.challenge_xp)
+	_check(not r.duplicate and r.xp_gained == 1250 and p.xp == total and p.wins == 1 and p.deaths == 0,
+			"zero deaths: the win counts (+%d, +%d from challenges)" % [r.xp_gained, int(r.challenge_xp)])
 	var again: Dictionary = p.apply_match(m)
-	_check(again.duplicate and again.xp_gained == 0 and p.xp == 1250 and p.matches == 1, "the same match id is never counted twice")
+	_check(again.duplicate and again.xp_gained == 0 and p.xp == total and p.matches == 1 and again.challenges.is_empty(),
+			"the same match id is never counted twice (nor its challenges)")
 	var e: Dictionary = p.recent[-1]
 	var fields_ok := true
 	for k in ["match_id", "at", "map", "mode", "difficulty", "duration", "result", "kills", "deaths", "headshots", "xp", "lan"]:

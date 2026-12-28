@@ -8,6 +8,7 @@ const Progression := preload("res://scripts/progression.gd")
 const Unlocks := preload("res://scripts/unlocks.gd")
 const WeaponData := preload("res://scripts/weapon_data.gd")
 const Loadouts := preload("res://scripts/loadouts.gd")
+const Challenges := preload("res://scripts/challenges.gd")
 const PATH := "user://profile.json"
 ## Totals kept for every profile (flat names, as in the version 1 file).
 const FIELDS := ["xp", "matches", "wins", "draws", "losses", "kills", "deaths", "headshots"]
@@ -60,6 +61,9 @@ var unlocked_weapons: Array = []
 var unlocked_attachments := {}
 ## Phase 20: the player's loadouts (loadouts.gd): {"active": id, "items": [...]}.
 var loadouts := {}
+## Phase 21: challenges and achievements (challenges.gd new_state()): the counters only
+## challenges need, what is completed (and rewarded), titles, the title shown, medals.
+var challenges := Challenges.new_state()
 
 ## Set by profile_store.gd when loading:
 ## where it came from ("file", "tmp", "backup", "migrated", "new"), a message for the
@@ -102,6 +106,26 @@ func mastery() -> Dictionary:
 	return out
 
 
+## Completed challenge ids (Phase 21): what unlocks mastery finishes.
+func earned() -> Dictionary:
+	if challenges.is_empty():
+		challenges = Challenges.new_state()
+	return challenges.completed
+
+
+## The title shown with the player's name ("" for none).
+func title() -> String:
+	return String(challenges.get("title", ""))
+
+
+## Shows an unlocked title ("" for none). False if it isn't unlocked.
+func set_title(t: String) -> bool:
+	if t != "" and t not in challenges.get("titles", []):
+		return false
+	challenges.title = t
+	return true
+
+
 ## Whether attachment `att` is unlocked for weapon `weapon_id` on this profile.
 func has_attachment(att: String, weapon_id: String) -> bool:
 	return Unlocks.attachment_unlocked(att, weapon_id, level(), mastery())
@@ -110,7 +134,7 @@ func has_attachment(att: String, weapon_id: String) -> bool:
 ## The attachment configurations that may be worn: saved ones with locked parts left
 ## out (the saved configuration itself is kept as it was).
 func usable_attachments() -> Dictionary:
-	return Unlocks.filter_all(attachments, level(), mastery())
+	return Unlocks.filter_all(attachments, level(), mastery(), earned())
 
 
 # --- Loadouts (Phase 20) -------------------------------------------------------------------
@@ -123,7 +147,7 @@ func active_loadout() -> Dictionary:
 
 ## The active loadout as it can be used now (locked items swapped: loadouts.gd usable()).
 func usable_loadout() -> Dictionary:
-	return Loadouts.usable(active_loadout(), level(), mastery())
+	return Loadouts.usable(active_loadout(), level(), mastery(), earned())
 
 
 ## What the player's weapons wear: the saved per-weapon configurations (Phase 16) with
@@ -216,6 +240,7 @@ func validate() -> Array:
 	weapons = clean_weapons
 	processed = processed.filter(func(i) -> bool: return i is String and String(i).length() <= 64)
 	loadouts = Loadouts.sanitize(loadouts if not loadouts.is_empty() else Loadouts.defaults())
+	challenges = Challenges.sanitize(challenges) if not challenges.is_empty() else Challenges.new_state()
 	if processed.size() > PROCESSED_MAX:
 		processed = processed.slice(processed.size() - PROCESSED_MAX)
 	var top: int = Progression.ranks().size() - 1
@@ -254,8 +279,17 @@ func apply_match(m: Dictionary) -> Dictionary:
 	if id != "" and has_match(id):
 		return {"duplicate": true, "xp_gained": 0, "breakdown": {}, "level_before": level(), "level_after": level(),
 				"level_up": false, "levels_gained": 0, "new_unlocks": [], "new_weapons": [], "new_attachments": [], "weapons": [],
-				"rank_before": Progression.rank_info(xp), "rank_after": Progression.rank_info(xp), "promoted": false}
+				"rank_before": Progression.rank_info(xp), "rank_after": Progression.rank_info(xp), "promoted": false,
+				"challenges": [], "challenge_xp": 0, "challenge_weapon_xp": 0, "progressed": [], "tiers": [], "new_titles": [],
+				"new_medals": [], "new_finishes": []}
+	if challenges.is_empty():
+		challenges = Challenges.new_state()
 	var before := unlocks()
+	# Phase 21: where every challenge stood before this match (for "progressed").
+	var values_before := {}
+	for def in Challenges.definitions():
+		if def.kind != "tier" and not Challenges.is_done(self, String(def.id)):
+			values_before[def.id] = Challenges.value(self, def)
 	var old_level := level()
 	var old_mastery := mastery()
 	var old_attachments := Unlocks.unlocked_attachments(old_level, old_mastery)
@@ -315,6 +349,54 @@ func apply_match(m: Dictionary) -> Dictionary:
 			weapons[w] = e
 			weapon_results.append({"id": w, "xp_gained": wg, "level_before": lv_before, "level_after": lv_after,
 					"progress": Progression.weapon_level_progress(int(e.xp))})
+	# Phase 21: the match's counts into the challenge counters, then what that completes
+	# (and the rewards, once). After the totals and weapon progress above, before the
+	# level and unlocks below (challenge XP can raise them).
+	Challenges.record_match(self, m)
+	var completed := Challenges.evaluate(self)
+	var ch_xp := 0
+	var ch_wxp := 0
+	var new_titles := []
+	var new_medals := []
+	var new_finishes := []
+	for c in completed:
+		ch_xp += int(c.reward.get("xp", 0))
+		ch_wxp += int(c.reward.get("weapon_xp", 0))
+		if c.reward.has("title"):
+			new_titles.append(String(c.reward.title))
+		if c.reward.has("medal"):
+			new_medals.append(String(c.name))
+		if c.reward.has("finish"):
+			new_finishes.append({"weapon": String(c.weapon), "finish": String(c.reward.finish)})
+	var progressed := []
+	for cid in values_before:
+		if Challenges.is_done(self, String(cid)):
+			continue
+		var def := Challenges.get_def(String(cid))
+		var now_v := Challenges.value(self, def)
+		if now_v > int(values_before[cid]):
+			progressed.append({"id": cid, "name": def.name, "weapon": def.weapon, "kind": def.kind, "before": int(values_before[cid]),
+					"value": mini(now_v, int(def.target)), "target": int(def.target), "description": def.description,
+					"reward_text": Challenges.reward_text(def)})
+	progressed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.value) / float(a.target) > float(b.value) / float(b.target))
+	# Each weapon used: its next mastery tier and how far each line of it is.
+	var tier_progress := []
+	for wr in weapon_results:
+		var w := String(wr.id)
+		if w not in Challenges.weapons():
+			continue
+		var t := Challenges.weapon_tier(self, w)
+		var entry := {"weapon": w, "tier": t, "next": "" if t >= Challenges.tiers().size() else String(Challenges.tiers()[t].name), "lines": []}
+		if t < Challenges.tiers().size():
+			for line in Challenges.data().weapon_lines:
+				var d2 := Challenges.get_def("w:%s:%s:%s" % [w, line.id, Challenges.tiers()[t].id])
+				entry.lines.append({"name": String(line.name), "value": mini(Challenges.value(self, d2), int(d2.target)), "target": int(d2.target),
+						"done": Challenges.is_done(self, String(d2.id))})
+		tier_progress.append(entry)
+		# (challenge weapon XP may have moved the weapon on)
+		wr.level_after = Progression.weapon_level_for_xp(weapon_xp(w))
+		wr.progress = Progression.weapon_level_progress(weapon_xp(w))
 	var mid := id if id != "" else _new_match_id()
 	recent.append({"match_id": mid, "at": int(Time.get_unix_time_from_system()),
 			"map": String(m.get("map", "compound")), "mode": String(m.get("mode", "tdm")), "difficulty": String(m.get("difficulty", "normal")),
@@ -336,7 +418,10 @@ func apply_match(m: Dictionary) -> Dictionary:
 			"level_before": old_level, "level_after": level(),
 			"level_up": level() > old_level, "levels_gained": level() - old_level, "new_unlocks": fresh,
 			"new_weapons": new_weapons, "new_attachments": new_attachments, "weapons": weapon_results,
-			"rank_before": rank_before, "rank_after": rank_after, "promoted": int(rank_after.index) > int(rank_before.index)}
+			"rank_before": rank_before, "rank_after": rank_after, "promoted": int(rank_after.index) > int(rank_before.index),
+			"challenges": completed, "challenge_xp": ch_xp, "challenge_weapon_xp": ch_wxp, "progressed": progressed.slice(0, 8),
+			"progressed_count": progressed.size(), "tiers": tier_progress, "new_titles": new_titles, "new_medals": new_medals,
+			"new_finishes": new_finishes}
 
 
 ## True if match `id` is already counted (it's in the recent history).

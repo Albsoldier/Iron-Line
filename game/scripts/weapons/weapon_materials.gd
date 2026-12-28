@@ -33,6 +33,13 @@ const FINISHES := {
 	"camo_woodland": [Color(0.27, 0.29, 0.19), 0.05, 0.7, Color(0.42, 0.42, 0.43), 0.9, 0.3, 0.45, 0.1],
 	"camo_arid": [Color(0.55, 0.47, 0.33), 0.05, 0.72, Color(0.45, 0.44, 0.42), 0.9, 0.3, 0.45, 0.1],
 	"camo_urban": [Color(0.38, 0.39, 0.4), 0.05, 0.7, Color(0.45, 0.45, 0.46), 0.9, 0.3, 0.45, 0.1],
+	# Phase 21: mastery finishes, metal plating (cosmetic only). Metallic kept below 1 so
+	# they read as plating under any sky (the preview's small world included).
+	"mastery_bronze": [Color(0.56, 0.34, 0.17), 0.7, 0.38, Color(0.8, 0.58, 0.38), 0.9, 0.25, 0.3, 0.0],
+	"mastery_silver": [Color(0.5, 0.51, 0.53), 0.7, 0.34, Color(0.86, 0.86, 0.88), 0.9, 0.2, 0.3, 0.0],
+	"mastery_gold": [Color(0.9, 0.67, 0.24), 0.72, 0.3, Color(1.0, 0.87, 0.55), 0.9, 0.18, 0.3, 0.0],
+	"mastery_platinum": [Color(0.88, 0.92, 1.0), 0.68, 0.2, Color(0.98, 0.99, 1.0), 0.9, 0.12, 0.2, 0.0],
+	"mastery_master": [Color(0.06, 0.06, 0.07), 0.6, 0.22, Color(0.9, 0.7, 0.3), 0.9, 0.18, 0.35, 0.0],
 }
 
 ## Phase 20: camouflage patterns (shader camo_amount): the base colour above, then two
@@ -41,6 +48,7 @@ const CAMO := {
 	"camo_woodland": [Color(0.17, 0.13, 0.08), Color(0.07, 0.08, 0.06), 9.0],
 	"camo_arid": [Color(0.38, 0.29, 0.18), Color(0.7, 0.62, 0.46), 8.0],
 	"camo_urban": [Color(0.2, 0.21, 0.22), Color(0.6, 0.61, 0.62), 10.0],
+	"mastery_master": [Color(0.82, 0.6, 0.18), Color(0.12, 0.1, 0.06), 12.0],
 }
 
 static var _mats := {}

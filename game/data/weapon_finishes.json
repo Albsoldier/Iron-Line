@@ -1,5 +1,5 @@
 {
-  "_comment": "Weapon finishes (Phase 20, cosmetic only: no statistic changes). Each finish recolours a weapon's surfaces by material name (weapon_kit.gd surfaces: metal, steel, polymer, fde, od, rubber, glass, recess) to a shared material from weapon_materials.gd FINISHES, so no mesh is duplicated. Unlock: {default: true} or {mastery: n} on that weapon, and/or {level: n} for the player (unlocks.gd). Order here is the order in menus.",
+  "_comment": "Weapon finishes (Phase 20, cosmetic only: no statistic changes). Each finish recolours a weapon's surfaces by material name (weapon_kit.gd surfaces: metal, steel, polymer, fde, od, rubber, glass, recess) to a shared material from weapon_materials.gd FINISHES, so no mesh is duplicated. Unlock: {default: true} or {mastery: n} on that weapon, and/or {level: n} for the player, or (Phase 21) {challenge: id} completed, {weapon} standing for the weapon (unlocks.gd). Order here is the order in menus.",
   "finishes": [
     {"id": "default", "name": "Factory", "description": "The weapon as issued.", "unlock": {"default": true}, "surfaces": {}},
     {"id": "black", "name": "Black", "description": "Matte black furniture and phosphate steel.", "unlock": {"default": true},
@@ -15,6 +15,16 @@
     {"id": "gunmetal", "name": "Gunmetal", "description": "Polished blued steel and black furniture: the mastery finish.", "unlock": {"mastery": 20},
      "surfaces": {"metal": "gunmetal", "fde": "polymer", "od": "polymer"}},
     {"id": "urban", "name": "Urban", "description": "A grey city camouflage, for veterans.", "unlock": {"level": 25},
-     "surfaces": {"polymer": "camo_urban", "fde": "camo_urban", "od": "camo_urban", "metal": "camo_urban"}}
+     "surfaces": {"polymer": "camo_urban", "fde": "camo_urban", "od": "camo_urban", "metal": "camo_urban"}},
+    {"id": "mastery_bronze", "name": "Bronze", "description": "Warm bronze plating: the weapon's Bronze tier.", "mastery_tier": "bronze", "unlock": {"challenge": "tier:{weapon}:bronze"},
+     "surfaces": {"polymer": "mastery_bronze", "fde": "mastery_bronze", "od": "mastery_bronze", "metal": "mastery_bronze"}},
+    {"id": "mastery_silver", "name": "Silver", "description": "Bright silver plating: the weapon's Silver tier.", "mastery_tier": "silver", "unlock": {"challenge": "tier:{weapon}:silver"},
+     "surfaces": {"polymer": "mastery_silver", "fde": "mastery_silver", "od": "mastery_silver", "metal": "mastery_silver"}},
+    {"id": "mastery_gold", "name": "Gold", "description": "Polished gold plating: the weapon's Gold tier.", "mastery_tier": "gold", "unlock": {"challenge": "tier:{weapon}:gold"},
+     "surfaces": {"polymer": "mastery_gold", "fde": "mastery_gold", "od": "mastery_gold", "metal": "mastery_gold"}},
+    {"id": "mastery_platinum", "name": "Platinum", "description": "Mirror platinum plating: the weapon's Platinum tier.", "mastery_tier": "platinum", "unlock": {"challenge": "tier:{weapon}:platinum"},
+     "surfaces": {"polymer": "mastery_platinum", "fde": "mastery_platinum", "od": "mastery_platinum", "metal": "mastery_platinum"}},
+    {"id": "mastery_master", "name": "Master", "description": "Black chrome veined with gold: the weapon's Master tier.", "mastery_tier": "master", "unlock": {"challenge": "tier:{weapon}:master"},
+     "surfaces": {"polymer": "mastery_master", "fde": "mastery_master", "od": "mastery_master", "metal": "mastery_master"}}
   ]
 }

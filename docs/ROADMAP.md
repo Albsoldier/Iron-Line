@@ -573,7 +573,7 @@ Details: [PHASE_19_UNLOCK_PROGRESSION.md](PHASE_19_UNLOCK_PROGRESSION.md).
 
 ### Phase 20 — Loadouts and weapon customization
 
-Status: **built, awaiting review** (branch `claude/phase-20-loadout-customization`).
+Status: **done** (merged).
 Built:
 - six starter classes and up to 10 custom loadouts (create, edit, duplicate, rename,
   delete, set active, reset), in the profile (version 5, migrated from version 4);
@@ -586,6 +586,24 @@ Built:
 - `loadout_test.gd` (CI); LAN checks for lobby changes and finishes.
 
 Details: [PHASE_20_LOADOUT_CUSTOMIZATION.md](PHASE_20_LOADOUT_CUSTOMIZATION.md).
+
+### Phase 21 — Weapon mastery challenges and achievements
+
+Status: **built, awaiting review** (branch `claude/phase-21-mastery-challenges`).
+Built:
+- a data-driven challenge manager: 483 challenges (four lines in five tiers for each of
+  18 weapons, the tiers themselves, 33 combat, match and general challenges) and 12
+  achievements;
+- rewards given once: XP, weapon XP, 20 titles, medals, and five mastery finishes per
+  weapon (Bronze to Master);
+- streaks and multi-eliminations counted by the authority; challenge notices during
+  matches; a challenges section on the results screen; the Challenges page with
+  filters; titles on the player card;
+- profile version 6 (migrated from version 5, past progress completed without XP); LAN
+  protocol 9 (stated tiers checked by the host);
+- `challenge_test.gd` (CI); LAN checks for challenges from the host's counts.
+
+Details: [PHASE_21_MASTERY_CHALLENGES.md](PHASE_21_MASTERY_CHALLENGES.md).
 
 ## Reference: current game systems
 

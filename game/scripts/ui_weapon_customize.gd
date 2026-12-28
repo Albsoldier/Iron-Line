@@ -312,7 +312,7 @@ func choices() -> Array:
 	elif tab == "finish":
 		var cur := WeaponFinishes.of(config())
 		for id in WeaponFinishes.ids():
-			var ok := Unlocks.finish_unlocked(id, w, lv, mastery)
+			var ok := Unlocks.finish_unlocked(id, w, lv, mastery, p.earned())
 			out.append({"id": id, "label": WeaponFinishes.display_name(id), "state": "equipped" if id == cur else ("available" if ok else "locked"),
 					"reason": "" if ok else Unlocks.describe_finish(id)})
 	else:
@@ -379,7 +379,7 @@ func choose(id: String) -> String:
 	if tab == "weapon":
 		why = Loadouts.set_weapon(data, loadout_id, slot, id, p.level())
 	elif tab == "finish":
-		why = Loadouts.set_finish(data, loadout_id, slot, id, p.level(), p.mastery())
+		why = Loadouts.set_finish(data, loadout_id, slot, id, p.level(), p.mastery(), p.earned())
 	elif id == "":
 		why = Loadouts.clear_attachment(data, loadout_id, slot, tab)
 	else:

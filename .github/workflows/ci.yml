@@ -259,6 +259,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " loadout.log; then exit 1; fi
           grep -q "loadout test passed" loadout.log
 
+      - name: Challenge test (challenges, tiers, achievements, rewards, mastery finishes, saves and migration, matches, menu, LAN rules)
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --path game --fixed-fps 60 --script res://tools/challenge_test.gd 2>&1 | tee challenge.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " challenge.log; then exit 1; fi
+          grep -q "challenge test passed" challenge.log
+
       - name: LAN attachments test (host validation, sync to clients, late loading, switching)
         run: |
           set -o pipefail

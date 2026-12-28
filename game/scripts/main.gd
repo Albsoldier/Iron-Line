@@ -269,7 +269,8 @@ func _on_progress_counted(soldier: Node) -> void:
 	if soldier != player or progress_preview == null or skirmish == null:
 		return
 	for n in progress_preview.update(skirmish.report_for(player)):
-		hud.notices.push(String(n.title), String(n.detail), UI.GOLD if n.kind == "level" else UI.OLIVE_BRIGHT)
+		hud.notices.push(String(n.title), String(n.detail), UI.GOLD if n.kind in ["level", "challenge"] else UI.OLIVE_BRIGHT,
+				String(n.get("extra", "")))
 
 
 func _on_match_over(_result: Dictionary) -> void:
@@ -290,6 +291,10 @@ func _on_match_over(_result: Dictionary) -> void:
 ## the history is refused), and saves it. Returns profile.gd apply_match()'s result plus
 ## {saved, note}.
 func record_match(report: Dictionary) -> Dictionary:
+	# Phase 21: the loadout used (this computer's own choice, for the "different
+	# loadouts" challenge; it can't change during a match).
+	if not report.has("loadout"):
+		report.loadout = String(profile.loadouts.get("active", ""))
 	var res: Dictionary = profile.apply_match(report)
 	if res.duplicate:
 		res.saved = true
