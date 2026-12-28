@@ -142,6 +142,16 @@ alone), when the "Squads" setting is on (the default):
   squadmate with the difficulty's chance (coordination) after its delay. Recruits pass
   nothing on. A squadmate goes to look, or turns that way.
 
+### Domination: the zones come first
+
+In domination the brain puts the objective ahead of its other habits: bots don't retreat
+(they fight for the zone, from cover if need be), take cover only below 35 health, keep
+advancing on their zone while firing unless the enemy is within 8 m (cautious ones now
+and then hold to fight: decided once per enemy), and noises or squad reports more than
+15 m away only make them look that way, also just after a respawn. Without this, one
+team could spend whole matches investigating fights away from the zones (found by CI:
+in repeated bots-only Woodland matches the losing team sometimes never took a zone).
+
 ## 8. Navigation and movement
 
 - `go_to` doesn't ask for a new path for the same destination (within 0.3 m).

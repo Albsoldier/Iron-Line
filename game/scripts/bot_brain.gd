@@ -95,6 +95,7 @@ var _recent_cover: Array = []  # [[spot, time]]: not the same spot again at once
 var _idle_until := 0.0
 var _glance_until := 0.0
 var _replace_left := 0.0
+var _press_objective := true
 var _objective_left := 0.0
 ## Domination (Phase 13): the objective point it is heading to or holding.
 var _objective = null
@@ -269,7 +270,8 @@ func _perceive() -> void:
 		last_known = seen.global_position
 		has_last_known = true
 		_lost_time = 0.0
-		var hurt: bool = bot.health < int(profile.cover_health)
+		# (Domination: the zones come first: bots hide only when badly hurt.)
+		var hurt: bool = bot.health < (mini(int(profile.cover_health), 35) if _objective_mode() else int(profile.cover_health))
 		# Hurt: cover first; badly hurt and outnumbered with no cover to go to: fall back.
 		if bool(bot.skill.uses_cover) and hurt and _cover_cooldown <= 0.0 and state == State.ENGAGE:
 			_set_state(State.SEEK_COVER)
@@ -323,6 +325,7 @@ func _acquire(enemy) -> void:
 		_new_error_dir()
 		_fight_spot = bot.global_position
 		_fight_time = 0.0
+		_press_objective = bot.rng.randf() < 0.5 + 0.5 * float(profile.aggression)
 	target = enemy
 
 
@@ -354,6 +357,11 @@ func on_squad_report(pos: Vector3) -> void:
 	remember_report(pos)
 	if state not in CALM:
 		return
+	if state == State.OBJECTIVE or _objective_mode():
+		# Domination: it keeps to the zones and only looks that way.
+		bot.aim_target = pos + Vector3(0, 1.4, 0)
+		_glance_until = _clock + 1.5
+		return
 	if bot.rng.randf() < 0.35 + 0.4 * float(profile.aggression) + 0.2 * float(profile.exploration):
 		_investigate(pos, 2.5)
 	else:
@@ -369,8 +377,9 @@ func remember_report(pos: Vector3) -> void:
 
 
 func _investigate(pos: Vector3, uncertainty: float) -> void:
-	# Domination: a far noise doesn't pull it off its objective.
-	if _objective_needed() and bot.global_position.distance_to(pos) > 15.0:
+	# Domination: a far noise doesn't pull it off the zones (also just after a respawn,
+	# before it has been given one).
+	if (_objective_needed() or _objective_mode()) and bot.global_position.distance_to(pos) > 15.0:
 		return
 	var guess := pos + Vector3(bot.rng.randf_range(-uncertainty, uncertainty), 0, bot.rng.randf_range(-uncertainty, uncertainty))
 	last_known = guess
@@ -640,8 +649,10 @@ func _engage(delta: float) -> void:
 	var cat := String(bot.gun_stats.get("category", ""))
 	var preferred := 12.0 if cat == "shotgun" else (20.0 if cat == "smg" else 999.0)
 	preferred *= lerpf(1.25, 0.75, float(profile.aggression))
-	if dist > OBJECTIVE_FIGHT_RANGE and _objective_needed():
-		# Domination: a far enemy doesn't stop it going for its zone (it shoots on the way).
+	if _objective_needed() and (dist > OBJECTIVE_FIGHT_RANGE or (dist > 8.0 and _press_objective)):
+		# Domination: the zone comes first: it keeps advancing on it and shoots on the
+		# way, unless the enemy is close (or, for the cautious now and then, it holds to
+		# fight: decided once per enemy, not every frame).
 		bot.crouching = false
 		_strafe_timer -= delta
 		if _strafe_timer <= 0.0:
@@ -801,6 +812,8 @@ func _reposition(_delta: float) -> void:
 func _should_retreat() -> bool:
 	if bot.health >= int(profile.retreat_health) or state == State.RETREAT or bot.skirmish == null:
 		return false
+	if _objective_mode():
+		return false  # (domination: it fights for the zone, from cover if need be)
 	if float(profile.aggression) >= 0.8:
 		return false
 	var enemies := 0
@@ -958,6 +971,11 @@ func _check_stuck(delta: float) -> void:
 ## Domination: closer enemies than this are fought where the bot stands (cover,
 ## strafing); farther ones are shot at on the way to the zone.
 const OBJECTIVE_FIGHT_RANGE := 22.0
+
+
+## The match has objectives (domination).
+func _objective_mode() -> bool:
+	return bot.skirmish != null and bot.skirmish.get("dom") != null
 
 
 ## Domination: it has an objective point and isn't there yet (more than 3 m away).
