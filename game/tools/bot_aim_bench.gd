@@ -39,12 +39,13 @@ func _run() -> void:
 		hits[0] += 1
 		player.health = player.max_health)
 	print("level       distance  shots  hits  hit%   hits/s")
-	# An open lane at x = -15, from the south spawn northwards.
+	# An open lane at x = 3, from the south spawn northwards (Phase 23: between the
+	# spawn blast walls).
 	for dist in [10.0, 25.0]:
 		for level_name in BotSkill.LEVELS:
 			bot.skill = BotSkill.get_skill(level_name)
-			player.global_position = Vector3(-15, 0, 26)
-			bot.respawn_at(Transform3D(Basis.from_euler(Vector3(0, PI, 0)), Vector3(-15, 0, 26 - dist)))
+			player.global_position = Vector3(3, 0, 24.5)  # (Phase 23: clear of the spawn blast walls)
+			bot.respawn_at(Transform3D(Basis.from_euler(Vector3(0, PI, 0)), Vector3(3, 0, 24.5 - dist)))
 			await _frames(2)
 			hits[0] = 0
 			var shots_before: int = bot.shots_fired

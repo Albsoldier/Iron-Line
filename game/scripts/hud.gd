@@ -31,6 +31,7 @@ const WeaponCustomize := preload("res://scripts/ui_weapon_customize.gd")
 const Loadouts := preload("res://scripts/loadouts.gd")
 const Objectives := preload("res://scripts/ui_hud_objectives.gd")
 const MapCatalog := preload("res://scripts/map_catalog.gd")
+const Weather := preload("res://scripts/weather.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
 
 const INK := UI.INK
@@ -61,6 +62,8 @@ var _match_panel: PanelContainer
 var _match_label: Label
 var _map_preview: TextureRect
 var _map_info: Label
+## Phase 23: the match's weather.
+var weather_pick: OptionButton
 var _timer_label: Label
 ## Phase 13: domination's zones, the countdown, and capture announcements.
 var objectives: Objectives
@@ -515,8 +518,23 @@ func _build_single_page(area: Control) -> Control:
 			_map_info.name = "MapInfo"
 			_map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_map_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_map_info.custom_minimum_size = Vector2(420, 0)
+			_map_info.custom_minimum_size = Vector2(300, 0)
 			map_box.add_child(_map_info)
+			# Phase 23: the weather (the map's default, or a choice), beside the map.
+			var wbox := VBoxContainer.new()
+			wbox.add_theme_constant_override("separation", 2)
+			map_box.add_child(wbox)
+			wbox.add_child(UI.label("Weather", UI.SIZE_SMALL, UI.DIM))
+			weather_pick = OptionButton.new()
+			weather_pick.name = "WeatherPick"
+			weather_pick.focus_mode = Control.FOCUS_NONE
+			weather_pick.custom_minimum_size = Vector2(170, 30)
+			weather_pick.add_theme_font_size_override("font_size", 14)
+			for w in ["map"] + Weather.IDS:
+				weather_pick.add_item(Weather.label(w))
+				weather_pick.set_item_metadata(weather_pick.item_count - 1, w)
+			weather_pick.item_selected.connect(func(i: int) -> void: _choose("weather", String(weather_pick.get_item_metadata(i))))
+			wbox.add_child(weather_pick)
 	_menu_summary = UI.label("", UI.SIZE_SMALL + 1, UI.DIM)
 	box.add_child(_menu_summary)
 	var actions := HBoxContainer.new()
@@ -641,6 +659,12 @@ func _refresh_menu() -> void:
 	var info: Dictionary = MapCatalog.info(map_id)
 	_map_info.text = "%s\n%s   ·   %s" % [String(info.description), String(info.size), String(info.players)]
 	_map_preview.texture = MapCatalog.preview(map_id)
+	if weather_pick != null:
+		var wid := String(s.get("weather", "map"))
+		weather_pick.set_item_text(0, "Map default (%s)" % Weather.label(MapCatalog.weather_of(map_id)))
+		for i in weather_pick.item_count:
+			if String(weather_pick.get_item_metadata(i)) == wid:
+				weather_pick.select(i)
 
 
 ## The "Weapons" row (Phase 18): the chosen primary and sidearm, and the button that
@@ -781,6 +805,8 @@ func _choose(key: String, value) -> void:
 		"difficulty":
 			s.difficulty = value
 			main.difficulty = value
+		"weather":
+			s.weather = value
 	_refresh_menu.call_deferred()  # not while the pressed button is handling its signal
 
 

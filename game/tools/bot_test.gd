@@ -152,8 +152,9 @@ func _reaction_and_accuracy() -> void:
 
 	# Reaction time: no shot before the bot's reaction time has passed.
 	_set_skill(bot, "normal")
-	_place_player(Vector3(-15, 0, 26))
-	_place_bot(bot, Vector3(-15, 0, 14), PI)  # 12 m away in the open, facing the player
+	# (Phase 23: in the lane between two spawn blast walls, so nothing is in the way.)
+	_place_player(Vector3(3, 0, 24.5))
+	_place_bot(bot, Vector3(3, 0, 12.5), PI)  # 12 m away in the open, facing the player
 	var fired_before: int = bot.shots_fired
 	var first_shot := -1.0
 	for i in 60 * 3:
@@ -169,8 +170,8 @@ func _reaction_and_accuracy() -> void:
 	var rates := {}
 	for level_name in BotSkill.LEVELS:
 		_set_skill(bot, level_name)
-		_place_player(Vector3(-15, 0, 26))
-		_place_bot(bot, Vector3(-15, 0, 6), PI)
+		_place_player(Vector3(3, 0, 24.5))
+		_place_bot(bot, Vector3(3, 0, 6), PI)
 		bot.rng.seed = 12345
 		await _frames(2)
 		hits[0] = 0
@@ -189,8 +190,8 @@ func _reaction_and_accuracy() -> void:
 func _kill_and_respawn() -> void:
 	var bot = _only(0)
 	_set_skill(bot, "easy")
-	_place_bot(bot, Vector3(0, 0, 10), PI)
-	_place_player(Vector3(0, 0, 22))
+	_place_bot(bot, Vector3(3, 0, 10), PI)
+	_place_player(Vector3(3, 0, 21))
 	await _frames(3)
 	var w = player.weapon
 	w.spread_scale = 0.0

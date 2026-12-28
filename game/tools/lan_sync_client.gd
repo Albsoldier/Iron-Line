@@ -431,6 +431,9 @@ func _report() -> Dictionary:
 				"zones": v.zones.map(func(z: Dictionary) -> Array: return [String(z.id), int(z.owner), float(z.value), bool(z.contested)])}
 		# Phase 13: the map, fire held during the countdown, the HUD's zones and banner.
 		out.map = String(main.level.map_id) if main.level != null and "map_id" in main.level else ""
+		# Phase 23: the weather, and the interactive objects' states.
+		out.weather = String(main.weather)
+		out.env = Array(main.level.interactive.states()) if main.level != null and main.level.get("interactive") != null else []
 		out.combat_enabled = main.authority.combat_enabled
 		out.banner = main.hud.last_banner()
 		out.chips = main.hud.objectives.shown() if main.hud.objectives.visible else {}

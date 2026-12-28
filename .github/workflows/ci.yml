@@ -266,6 +266,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " challenge.log; then exit 1; fi
           grep -q "challenge test passed" challenge.log
 
+      - name: World test (weather, every map's ground, walls, spawns and navigation, interactive windows, lamps, crates and doors)
+        run: |
+          set -o pipefail
+          timeout 1500 godot --headless --path game --fixed-fps 60 --script res://tools/world_test.gd 2>&1 | tee world.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|  FAIL " world.log; then exit 1; fi
+          grep -q "world test passed" world.log
+
       - name: LAN attachments test (host validation, sync to clients, late loading, switching)
         run: |
           set -o pipefail

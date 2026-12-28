@@ -13,6 +13,7 @@ const LevelKit := preload("res://scripts/level_kit.gd")
 const Pickup := preload("res://scripts/pickup.gd")
 const EnvironmentKit := preload("res://scripts/environment_kit.gd")
 const Graphics := preload("res://scripts/graphics.gd")
+const Interactive := preload("res://scripts/interactive.gd")
 
 ## The play area's half size (metres): the minimap and bounds use it.
 const HALF := 30.0
@@ -43,6 +44,8 @@ var _occluder_boxes: Array = []
 
 ## The upgraded look is waiting for its assets.
 var environment_pending := false
+## Phase 23: windows, lamps, breakable crates and doors (interactive.gd).
+var interactive: Interactive
 
 
 func _ready() -> void:
@@ -51,11 +54,63 @@ func _ready() -> void:
 	nav_region.name = "Navigation"
 	add_child(nav_region)
 	_build()
+	_spawn_screens()
 	_bake()
+	interactive = Interactive.new()
+	add_child(interactive)
+	_add_interactive()  # (after the bake: doorways stay open in the navigation mesh)
 	_find_cover_points()
 	_add_occluders()
 	_add_pickups()
 	apply_environment()
+
+
+## Phase 23: a concrete blast wall in front of each spawn point (towards the middle,
+## SCREEN_AHEAD m out): no spawn looks straight at the other team's spawns, and each has
+## cover the moment it spawns. Skipped where it would touch other cover or a wall (the
+## navigation mesh is baked afterwards, so bots go round them).
+const SCREEN_AHEAD := 2.4
+const SCREEN_SIZE := Vector3(3.4, 2.3, 0.7)
+
+
+func _spawn_screens() -> void:
+	var blockers := blocker_boxes()
+	var h := half_size()
+	for team in team_spawns:
+		for p: Vector3 in team:
+			var to_mid := Vector3(-p.x * 0.25, 0, -p.z).normalized()
+			if to_mid.length() < 0.5:
+				continue
+			var yaw := atan2(to_mid.x, to_mid.z)
+			var side := Vector3(to_mid.z, 0, -to_mid.x)
+			var c := Vector3.INF
+			var box := AABB()
+			# Straight ahead, else a little to one side or the other (other cover nearby).
+			for shift in [0.0, 1.4, -1.4, 2.2, -2.2]:
+				var cc: Vector3 = p + to_mid * SCREEN_AHEAD + side * shift + Vector3(0, SCREEN_SIZE.y * 0.5, 0)
+				var bb := AABB(cc - Vector3(1.9, SCREEN_SIZE.y * 0.5, 1.9), Vector3(3.8, SCREEN_SIZE.y, 3.8))
+				if absf(cc.x) > h - 2.0 or absf(cc.z) > h - 1.0:
+					continue
+				var clash := false
+				for b: AABB in blockers:
+					if b.grow(0.4).intersects(bb):
+						clash = true
+						break
+				if not clash:
+					c = cc
+					box = bb
+					break
+			if c == Vector3.INF:
+				continue
+			var body := cover(SCREEN_SIZE, c, LevelKit.mat("barrier"))
+			body.rotation.y = yaw
+			body.set_meta("spawn_screen", true)
+			blockers.append(box)
+
+
+## Phase 23: the map's interactive objects, in a fixed order (their ids).
+func _add_interactive() -> void:
+	pass
 
 
 ## The map's half size: subclasses with another size override it.
@@ -81,6 +136,35 @@ func apply_environment() -> void:
 	_dress(pending)
 	environment_pending = pending
 	set_process(pending)
+	_indoor_light()
+
+
+## Phase 23: indoor and outdoor light (Forward+, the upgraded look): a reflection probe
+## in each building (its walls and roof reflect and light it, not the open sky), with a
+## dimmer interior ambient, so walking in darkens and walking out brightens naturally.
+## Updated once (the buildings don't move). None on Compatibility or Classic.
+func _indoor_light() -> void:
+	var old := get_node_or_null("IndoorLight")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	if not Graphics.forward_plus() or Graphics.style() != "upgraded":
+		return
+	var holder := Node3D.new()
+	holder.name = "IndoorLight"
+	add_child(holder)
+	for b: AABB in indoor_boxes:
+		var probe := ReflectionProbe.new()
+		probe.size = b.size + Vector3(0.6, 0.4, 0.6)
+		probe.position = b.get_center()
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.interior = true
+		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		probe.ambient_color = Color(0.32, 0.31, 0.29)
+		probe.ambient_color_energy = 0.6
+		probe.box_projection = true
+		probe.blend_distance = 1.0
+		holder.add_child(probe)
 
 
 ## Visual-only ground reaching past the walls (no collision): `kind` is a block

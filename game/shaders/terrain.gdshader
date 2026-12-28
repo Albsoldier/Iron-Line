@@ -23,6 +23,8 @@ uniform vec4 metres = vec4(3.6, 2.6, 3.2, 4.0);
 uniform bool use_normals = true;
 uniform bool detile = true;
 uniform bool outer = false;
+// Phase 23 weather: 0 dry .. 1 soaked (weather.gd sets it for every material).
+global uniform float weather_wetness;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -101,15 +103,31 @@ void fragment() {
 		// The open land in full sun: a little darker and warmer, so it doesn't glare.
 		albedo *= vec3(0.78, 0.72, 0.64);
 	}
+	float rough = dot(b, vec4(0.95, 0.9, 0.97, 0.86));
+	// Phase 23: wet ground is darker and smoother; puddles form in the low, flat
+	// patches of dirt (none on the slopes outside).
+	float wet = clamp(weather_wetness, 0.0, 1.0);
+	float puddle = 0.0;
+	if (wet > 0.0) {
+		float low = texture(noise_tex, p / 17.0 + vec2(0.31, 0.77)).r;
+		puddle = smoothstep(0.7, 0.75, low + (n2 - 0.5) * 0.08) * (b.x + b.y) * smoothstep(0.35, 0.9, wet) * 0.85;
+		if (outer) {
+			puddle = 0.0;
+		}
+		albedo *= mix(1.0, 0.62, wet);
+		albedo = mix(albedo, albedo * vec3(0.55, 0.56, 0.6), puddle);
+		rough = mix(rough, 0.5, wet * 0.6);
+		rough = mix(rough, 0.1, puddle);
+	}
 	ALBEDO = albedo;
-	ROUGHNESS = dot(b, vec4(0.95, 0.9, 0.97, 0.86));
-	SPECULAR = 0.3;
+	ROUGHNESS = rough;
+	SPECULAR = mix(0.3, 0.42, wet) * (1.0 - puddle * 0.35);
 	if (use_normals) {
 		vec3 n_d = layer(dirt_nrm, uv_d, mixer).rgb;
 		vec3 n_g = outer ? n_d : layer(gravel_nrm, uv_g, mixer).rgb;
 		vec3 n_s = layer(grass_nrm, uv_s, mixer).rgb;
 		vec3 n_r = layer(rock_nrm, uv_r, mixer).rgb;
-		NORMAL_MAP = n_d * b.x + n_g * b.y + n_s * b.z + n_r * b.w;
+		NORMAL_MAP = mix(n_d * b.x + n_g * b.y + n_s * b.z + n_r * b.w, vec3(0.5, 0.5, 1.0), puddle);
 		NORMAL_MAP_DEPTH = 1.0;
 	}
 }

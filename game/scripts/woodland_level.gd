@@ -90,6 +90,7 @@ func _build() -> void:
 	_towers()
 	_sheds()
 	_woods()
+	_paint_ground()
 
 
 ## The outpost's fence (waist-high planks, a gate on each road), the courtyard's
@@ -214,6 +215,7 @@ func _woods() -> void:
 				log.material_override = LevelKit.mat("bark")  # (the style switch textures it)
 				log.position = q + Vector3(0, 0.36, 0)
 				log.rotation = Vector3(0, yaw, PI * 0.5)
+				log.set_meta("log_yaw", yaw)  # (Phase 23: a scanned trunk in the upgraded look)
 				add_child(log)
 		else:
 			var size := Vector3(rng.randf_range(1.6, 2.6), rng.randf_range(1.0, 1.6), rng.randf_range(1.4, 2.4))
@@ -222,6 +224,46 @@ func _woods() -> void:
 				body.set_meta("boulder", true)
 				_hide_mesh(body)
 				boulders.append([q + Vector3(0, size.y * 0.5, 0), size])
+
+
+## Phase 23: a door on each building's side doorway (the front stays open), small high
+## windows on the buildings' back walls, a lamp over each front door that can be shot
+## out, crates on the courtyard's sandbags.
+func _add_interactive() -> void:
+	for twin in [false, true]:
+		var t := func(p: Vector3) -> Vector3: return _twin(p) if twin else p
+		var along := Vector3.FORWARD if twin else Vector3.BACK
+		interactive.add_door(Vector3(2.0, 2.4, 0.08), t.call(Vector3(3.5, 0, -9.0)), along)
+		for x in [5.5, 9.5]:
+			interactive.add_glass(Vector2(1.0, 0.55), t.call(Vector3(x, 2.55, -11.68)), Vector3.FORWARD if not twin else Vector3.BACK)
+		var light := OmniLight3D.new()
+		light.position = t.call(Vector3(7.5, 2.75, -4.1))
+		light.omni_range = 7.0
+		light.light_energy = 0.8
+		light.light_color = Color(1.0, 0.84, 0.6)
+		add_child(light)
+		interactive.add_lamp(t.call(Vector3(7.5, 2.95, -4.3)), light, Vector3(0.3, 0.2, 0.3))
+
+
+## Phase 23: the ground's mask (environment_kit.gd GROUNDS): R the dirt roads, G the
+## muddy verges and hollows (where puddles form in rain), nothing painted elsewhere
+## (the forest floor and its leaf litter follow the noise).
+func _paint_ground() -> void:
+	var painter := EnvironmentKit.mask_painter(512, Rect2(-48, -48, 96, 96))
+	var verge := Color(0, 1, 0)
+	painter.paint(Rect2(-4.4, -46, 8.8, 92), verge)
+	painter.paint(Rect2(-46, -4.4, 92, 8.8), verge)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 23
+	for i in 14:
+		var c := Vector2(rng.randf_range(-36, 36), rng.randf_range(-36, 36))
+		var s := rng.randf_range(2.0, 4.5)
+		painter.paint(Rect2(c.x - s * 0.5, c.y - s * 0.35, s, s * 0.7), verge)
+		painter.paint(Rect2(-c.x - s * 0.5, -c.y - s * 0.35, s, s * 0.7), verge)
+	var road := Color(1, 0, 0)
+	painter.paint(Rect2(-3, -46, 6, 92), road)
+	painter.paint(Rect2(-46, -3, 92, 6), road)
+	EnvironmentKit.set_ground_mask("woodland", painter.image, painter.rect)
 
 
 ## A collider whose own box isn't drawn (a mesh over it is).
@@ -324,6 +366,9 @@ func _dress(pending: bool) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Pines%d%s" % [v, "" if shadows else "_far"]
 		mmi.multimesh = mm
+		if upgraded and (bool(p.get("ssr", false)) or int(key) < Conifer.VARIANTS):
+			# Phase 23: branch cards (near trees always; the far forest on High and Ultra).
+			mm.mesh = Conifer.mesh_cards(v, bark, EnvironmentKit.env_dir())
 		mmi.visibility_range_end = float(p.plant_range)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.set_meta("dressing", true)
@@ -341,11 +386,16 @@ func _dress(pending: bool) -> void:
 		mi.set_meta("dressing", true)
 		trees.add_child(mi)
 
+	# Phase 23: the fallen logs as a scanned trunk (the cylinder in the classic look).
+	for log in get_children():
+		if log is MeshInstance3D and log.has_meta("log_yaw"):
+			log.visible = not upgraded
 	var root := Node3D.new()
 	root.name = "Dressing"
 	add_child(root)
 	if not upgraded:
 		return
+	_forest_floor(root, rng)
 	var props := {"rock_moss_set_01": [], "rock_moss_set_02": [], "tree_stump_01": []}
 	for i in int(PROPS_BY_QUALITY.get(Graphics.quality(), 30)):
 		var a := rng.randf() * TAU
@@ -357,6 +407,47 @@ func _dress(pending: bool) -> void:
 		props[key].append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3.ONE * rng.randf_range(1.2, 2.2)), pos))
 	for key in props:
 		_models(root, key, props[key], float(p.plant_range) * 0.4)
+
+
+## Phase 23: the forest floor inside the palisade: ferns and dry branches in the woods
+## (not on the roads, round the spawns or in the zones; visual only, nothing you can
+## stand on or hide behind), and the fallen logs as scanned trunks.
+func _forest_floor(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var p := Graphics.preset()
+	var range_m := float(p.detail_range) * 1.6
+	var logs := []
+	for log in get_children():
+		if log is MeshInstance3D and log.has_meta("log_yaw"):
+			logs.append(log)
+	var trunk_box: AABB = EnvironmentKit.model_aabb("dead_tree_trunk")
+	var long_x := trunk_box.size.x >= trunk_box.size.z
+	var trunk_len := maxf(trunk_box.size.x, trunk_box.size.z)
+	var xforms := []
+	for log in logs:
+		var s := 4.4 / maxf(trunk_len, 0.1)
+		var yaw := float(log.get_meta("log_yaw")) + (0.0 if long_x else PI * 0.5)
+		var c := Basis.from_euler(Vector3(0, yaw, 0)) * (trunk_box.get_center() * s)
+		xforms.append(Transform3D(Basis.from_euler(Vector3(0, yaw, 0)).scaled(Vector3.ONE * s),
+				Vector3(log.position.x - c.x, 0.0, log.position.z - c.z)))
+	_models(root, "dead_tree_trunk", xforms, float(p.plant_range) * 0.4)
+	var keep_clear := all_spawns()
+	var ferns := []
+	var branches := []
+	var count := int(90 * float(p.grass))
+	var tries := 0
+	while ferns.size() + branches.size() < count and tries < count * 20:
+		tries += 1
+		var q := Vector3(rng.randf_range(-38.0, 38.0), 0, rng.randf_range(-38.0, -6.0))
+		if absf(q.x) < 4.5 or absf(q.z) < 4.5 or (absf(q.x) < 16.0 and q.z > -15.0):
+			continue  # the roads and the outpost
+		if _near_any(q, keep_clear, 3.0) or _near_any(q, zones.values(), 6.0):
+			continue
+		var list: Array = ferns if rng.randf() < 0.65 else branches
+		var sc := rng.randf_range(0.8, 1.4) if list == ferns else rng.randf_range(0.9, 1.3)
+		for w in [q, _twin(q)]:
+			list.append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3.ONE * sc), w))
+	_models(root, "fern_02", ferns, range_m)
+	_models(root, "dry_branches_medium_01", branches, range_m * 0.8)
 
 
 ## Copies of a Poly Haven model (Godot's automatic LOD; hidden beyond `range_m`).

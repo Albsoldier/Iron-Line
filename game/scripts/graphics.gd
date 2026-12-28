@@ -29,35 +29,47 @@ const PRESETS := {
 		"low": {"shadow_size": 2048, "shadow_distance": 50.0, "shadow_splits": 2, "shadow_blur": 1.0,
 				"msaa": Viewport.MSAA_DISABLED, "grass": 0.4, "pebbles": 0.4, "plants": 0.6,
 				"detail_range": 25.0, "plant_range": 260.0, "hq_range": 45.0, "plant_shadows": false,
-				"terrain_normals": true, "terrain_detile": false},
+				"terrain_normals": true, "terrain_detile": false,
+				"ssao": false, "ssr": false, "ssil": false, "volumetric_fog": false, "glow": false, "soft_shadows": 1},
 		"medium": {"shadow_size": 2048, "shadow_distance": 70.0, "shadow_splits": 2, "shadow_blur": 1.5,
 				"msaa": Viewport.MSAA_2X, "grass": 0.8, "pebbles": 0.7, "plants": 0.85,
 				"detail_range": 40.0, "plant_range": 380.0, "hq_range": 80.0, "plant_shadows": true,
-				"terrain_normals": true, "terrain_detile": true},
+				"terrain_normals": true, "terrain_detile": true,
+				"ssao": true, "ssr": false, "ssil": false, "volumetric_fog": true, "glow": true, "soft_shadows": 2},
 		"high": {"shadow_size": 4096, "shadow_distance": 110.0, "shadow_splits": 4, "shadow_blur": 1.5,
 				"msaa": Viewport.MSAA_4X, "grass": 1.15, "pebbles": 1.0, "plants": 1.0,
 				"detail_range": 55.0, "plant_range": 520.0, "hq_range": 130.0, "plant_shadows": true,
-				"terrain_normals": true, "terrain_detile": true},
+				"terrain_normals": true, "terrain_detile": true,
+				"ssao": true, "ssr": true, "ssil": false, "volumetric_fog": true, "glow": true, "soft_shadows": 3},
 		"ultra": {"shadow_size": 8192, "shadow_distance": 170.0, "shadow_splits": 4, "shadow_blur": 2.0,
 				"msaa": Viewport.MSAA_8X, "grass": 1.6, "pebbles": 1.5, "plants": 1.4,
 				"detail_range": 75.0, "plant_range": 650.0, "hq_range": 220.0, "plant_shadows": true,
-				"terrain_normals": true, "terrain_detile": true},
+				"terrain_normals": true, "terrain_detile": true,
+				"ssao": true, "ssr": true, "ssil": true, "volumetric_fog": true, "glow": true, "soft_shadows": 4},
 	},
 	"web": {
 		"low": {"shadow_size": 1024, "shadow_distance": 40.0, "shadow_splits": 1, "shadow_blur": 1.0,
 				"msaa": Viewport.MSAA_DISABLED, "grass": 0.0, "pebbles": 0.0, "plants": 0.35,
 				"detail_range": 0.0, "plant_range": 140.0, "hq_range": 0.0, "plant_shadows": false,
-				"terrain_normals": false, "terrain_detile": false},
+				"terrain_normals": false, "terrain_detile": false,
+				"ssao": false, "ssr": false, "ssil": false, "volumetric_fog": false, "glow": false, "soft_shadows": 1},
 		"medium": {"shadow_size": 2048, "shadow_distance": 70.0, "shadow_splits": 2, "shadow_blur": 1.5,
 				"msaa": Viewport.MSAA_2X, "grass": 0.5, "pebbles": 0.5, "plants": 0.7,
 				"detail_range": 28.0, "plant_range": 220.0, "hq_range": 0.0, "plant_shadows": true,
-				"terrain_normals": true, "terrain_detile": true},
+				"terrain_normals": true, "terrain_detile": true,
+				"ssao": false, "ssr": false, "ssil": false, "volumetric_fog": false, "glow": false, "soft_shadows": 1},
 		"high": {"shadow_size": 4096, "shadow_distance": 100.0, "shadow_splits": 4, "shadow_blur": 1.5,
 				"msaa": Viewport.MSAA_4X, "grass": 1.0, "pebbles": 1.0, "plants": 1.0,
 				"detail_range": 45.0, "plant_range": 400.0, "hq_range": 0.0, "plant_shadows": true,
-				"terrain_normals": true, "terrain_detile": true},
+				"terrain_normals": true, "terrain_detile": true,
+				"ssao": false, "ssr": false, "ssil": false, "volumetric_fog": false, "glow": false, "soft_shadows": 1},
 	},
 }
+
+## Phase 23: the screen-space and volumetric effects above (ssao, ssr, ssil,
+## volumetric_fog, glow, soft_shadows) need Forward+, which Windows uses; on
+## Compatibility (the browser, or a GPU without Vulkan or Direct3D 12, where Godot
+## falls back to OpenGL) they are simply off.
 
 ## Tests: pretend to be this platform ("windows" or "web"); "" = the real one.
 static var forced_platform := ""
@@ -103,6 +115,54 @@ static func style() -> String:
 
 static func preset() -> Dictionary:
 	return PRESETS[platform()][quality()]
+
+
+## Whether the game is rendering with Forward+ (Windows; not the browser, nor the
+## OpenGL fallback on older GPUs).
+static func forward_plus() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+## Phase 23: the Forward+ effects for the current quality (upgraded look only; the
+## Classic look stays as it was). Ambient occlusion, screen-space reflections and
+## indirect light, a little glow, soft shadow filtering. Off on Compatibility.
+static func apply_effects(env: Environment) -> void:
+	var p := preset()
+	var on := forward_plus() and style() != "classic"
+	env.ssao_enabled = on and bool(p.get("ssao", false))
+	if env.ssao_enabled:
+		env.ssao_radius = 1.2
+		env.ssao_intensity = 1.6
+		env.ssao_power = 1.4
+		env.ssao_detail = 0.5
+		env.ssao_light_affect = 0.0
+	env.ssr_enabled = on and bool(p.get("ssr", false))
+	if env.ssr_enabled:
+		env.ssr_max_steps = 48
+		env.ssr_fade_in = 0.15
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.3
+	env.ssil_enabled = on and bool(p.get("ssil", false))
+	if env.ssil_enabled:
+		env.ssil_radius = 4.0
+		env.ssil_intensity = 0.8
+	env.glow_enabled = on and bool(p.get("glow", false))
+	if env.glow_enabled:
+		env.glow_intensity = 0.35
+		env.glow_strength = 0.8
+		env.glow_bloom = 0.02
+		env.glow_hdr_threshold = 1.2
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	if forward_plus():
+		var soft := int(p.get("soft_shadows", 1)) if style() != "classic" else 1
+		var q: RenderingServer.ShadowQuality = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+				RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(soft, 0, 4)]
+		RenderingServer.directional_soft_shadow_filter_set_quality(q)
+		RenderingServer.positional_soft_shadow_filter_set_quality(q)
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if quality() != "ultra" else RenderingServer.ENV_SSAO_QUALITY_HIGH,
+				true, 0.5, 2, 50, 300)
+		RenderingServer.environment_set_volumetric_fog_volume_size(64 if quality() in ["low", "medium"] else 128, 64)
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
 
 
 ## The high-detail (Windows) assets are used.

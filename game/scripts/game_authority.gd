@@ -254,6 +254,11 @@ func trace_shot(shooter: Node, origin: Vector3, dir: Vector3, s: Dictionary) -> 
 	var receiver := receiver_of(collider)
 	if receiver == null:
 		impact.emit(pos, normal, String(collider.get_meta("surface", "concrete")) if collider else "concrete")
+		# Phase 23: a window, lamp or crate breaks (interactive.gd; the authority decides).
+		if collider != null and collider.has_meta("interactive"):
+			var owner = collider.get_meta("interactive")
+			if is_instance_valid(owner):
+				owner.hit(int(collider.get_meta("interactive_id")))
 		return {"end": pos, "position": pos}
 	if not can_damage(shooter, receiver):
 		impact.emit(pos, normal, "flesh")

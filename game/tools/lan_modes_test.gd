@@ -107,11 +107,32 @@ func _start(settings: Dictionary) -> bool:
 
 
 func _domination() -> void:
-	if not await _start({"mode": "dom", "map": "industrial", "team_size": 3, "score_limit": 100, "time_limit": 600, "bots": "fill", "difficulty": "easy"}):
+	if not await _start({"mode": "dom", "map": "industrial", "team_size": 3, "score_limit": 100, "time_limit": 600, "bots": "fill", "difficulty": "easy",
+			"weather": "light_rain"}):
 		return
 	var sk = main.skirmish
 	var r := await _report()
 	_check(r.get("map", "") == "industrial" and main.level.map_id == "industrial", "the client loads the host's map (%s)" % r.get("map", ""))
+	# Phase 23: the host's weather, and the same interactive objects, on both.
+	_check(main.weather == "light_rain" and String(r.get("weather", "")) == "light_rain", "both have the host's weather (%s)" % r.get("weather", ""))
+	var env: Array = r.get("env", [])
+	_check(env.size() == main.level.interactive.objects.size() and env.size() > 0, "the client built the same interactive objects (%d)" % env.size())
+	var glass: int = main.level.interactive.ids_of("glass")[2]
+	var lamp: int = main.level.interactive.ids_of("lamp")[0]
+	main.level.interactive.hit(glass)
+	main.level.interactive.hit(lamp)
+	var env_ok := func() -> bool:
+		var e: Array = (await _report()).get("env", [])
+		return e.size() > lamp and int(e[glass]) == 1 and int(e[lamp]) == 1
+	var synced := false
+	for i in 20:
+		if await env_ok.call():
+			synced = true
+			break
+		await _wait(0.25)
+	_check(synced, "a window and a lamp the host breaks break on the client too")
+	var other: Array = (await _report()).get("env", [])
+	_check(other.size() > 0 and int(other[main.level.interactive.ids_of("glass")[0]]) == 0, "and nothing else changes")
 	_check(sk.countdown_left > 0.5 and not main.authority.combat_enabled, "the host holds fire during the countdown")
 	_check(not bool(r.get("combat_enabled", true)) and float(r.get("view", {}).get("countdown", 0.0)) > 0.0,
 			"so does the client (%.1f s left)" % float(r.get("view", {}).get("countdown", 0.0)))

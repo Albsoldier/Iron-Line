@@ -10,6 +10,9 @@ const SIDES := 11  # around each tier
 
 static var _meshes := {}
 static var _foliage: StandardMaterial3D
+## Phase 23: branch cards (an alpha-tested branch texture, tools/env/make_pine_branch.py).
+static var _cards: StandardMaterial3D
+const BRANCH_TEXTURE := "pine_branch_albedo.png"
 
 
 ## Tree `variant` (0..VARIANTS-1), about 1 m tall (scale it): surface 0 the trunk,
@@ -27,6 +30,85 @@ static func mesh(variant: int, bark: Material) -> ArrayMesh:
 	m.surface_set_material(1, foliage_material())
 	_meshes[key] = m
 	return m
+
+
+## Phase 23, the upgraded look: tree `variant` with branch cards. Surface 0 the trunk
+## (`bark`), 1 a darker, smaller needle core (so the crown isn't see-through), 2 the
+## branches: per tier, several drooping branches of two crossed cards with a branch
+## texture, lighter towards the top and the tips. About 1,200 triangles; MultiMesh.
+static func mesh_cards(variant: int, bark: Material, texture_dir: String) -> ArrayMesh:
+	var key := "cards/%d/%s/%s" % [variant, bark.resource_name if bark != null else "", texture_dir]
+	if _meshes.has(key):
+		return _meshes[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9100 + variant * 31
+	var m := ArrayMesh.new()
+	_add_trunk(m, rng)
+	m.surface_set_material(0, bark)
+	_add_needles(m, rng, variant, 0.72, 0.55)
+	m.surface_set_material(1, foliage_material())
+	_add_cards(m, rng, variant)
+	m.surface_set_material(2, cards_material(texture_dir))
+	_meshes[key] = m
+	return m
+
+
+static func cards_material(texture_dir: String) -> StandardMaterial3D:
+	if _cards != null:
+		return _cards
+	var f := StandardMaterial3D.new()
+	f.resource_name = "conifer_branches"
+	f.albedo_texture = load(texture_dir + BRANCH_TEXTURE)
+	f.vertex_color_use_as_albedo = true
+	f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	f.alpha_scissor_threshold = 0.45
+	f.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+	f.cull_mode = BaseMaterial3D.CULL_DISABLED
+	f.roughness = 0.86
+	f.metallic_specular = 0.22
+	f.backlight_enabled = true
+	f.backlight = Color(0.16, 0.22, 0.08)
+	f.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_cards = f
+	return f
+
+
+static func _add_cards(m: ArrayMesh, rng: RandomNumberGenerator, variant: int) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tiers := 9 + variant % 3
+	var crown_base := 0.14 + rng.randf() * 0.05
+	var hue := rng.randf_range(-0.02, 0.02)
+	for k in tiers:
+		var t := float(k) / tiers
+		var y := lerpf(crown_base, 0.9, t) + rng.randf_range(-0.01, 0.01)
+		var reach := lerpf(0.33, 0.07, pow(t, 0.9)) * rng.randf_range(0.9, 1.1)
+		var branches := 7 if t < 0.7 else 5
+		var phase := rng.randf() * TAU
+		for i in branches:
+			var a := phase + TAU * i / branches + rng.randf_range(-0.2, 0.2)
+			var length := reach * rng.randf_range(0.85, 1.15)
+			var droop := lerpf(0.42, 0.18, t) * rng.randf_range(0.8, 1.2)
+			var dir := Vector3(cos(a), -droop, sin(a)).normalized()
+			var root := Vector3(cos(a) * 0.01, y, sin(a) * 0.01)
+			var tip := root + dir * length
+			var side := Vector3(-sin(a), 0, cos(a))
+			var light := lerpf(0.62, 1.0, t)
+			var c_in := Color.from_hsv(0.27 + hue, 0.5, 0.55 * light)
+			var c_out := Color.from_hsv(0.25 + hue, 0.45, 0.95 * light)
+			for roll in [-0.45, 0.45]:
+				# The card's width axis: the branch's side, rolled about the branch.
+				var across := side.rotated(dir, roll) * length * 0.5
+				var n := (Vector3(cos(a), 0.0, sin(a)) * 0.6 + Vector3.UP * 0.8).normalized()
+				var v := [root - across * 0.5, tip - across * 0.5, tip + across * 0.5, root + across * 0.5]
+				var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+				var col := [c_in, c_out, c_out, c_in]
+				for idx in [0, 1, 2, 0, 2, 3]:
+					st.set_normal(n)
+					st.set_color(col[idx])
+					st.set_uv(uv[idx])
+					st.add_vertex(v[idx])
+	st.commit(m)
 
 
 static func foliage_material() -> StandardMaterial3D:
@@ -66,7 +148,7 @@ static func _add_trunk(m: ArrayMesh, rng: RandomNumberGenerator) -> void:
 
 ## Tiers from the bottom of the crown to the top: each a jagged cone skirt whose rim
 ## droops below its base, darker inside and lower down.
-static func _add_needles(m: ArrayMesh, rng: RandomNumberGenerator, variant: int) -> void:
+static func _add_needles(m: ArrayMesh, rng: RandomNumberGenerator, variant: int, size := 1.0, shade := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tiers := 6 + variant % 3
@@ -75,7 +157,7 @@ static func _add_needles(m: ArrayMesh, rng: RandomNumberGenerator, variant: int)
 	for k in tiers:
 		var t := float(k) / tiers
 		var y := lerpf(crown_base, 0.86, t)
-		var radius := lerpf(0.29, 0.07, t) * rng.randf_range(0.9, 1.1)
+		var radius := lerpf(0.29, 0.07, t) * rng.randf_range(0.9, 1.1) * size
 		var height := lerpf(0.24, 0.17, t)
 		var droop := radius * 0.42
 		var apex := Vector3(rng.randf_range(-0.01, 0.01), y + height, rng.randf_range(-0.01, 0.01))
@@ -85,7 +167,7 @@ static func _add_needles(m: ArrayMesh, rng: RandomNumberGenerator, variant: int)
 			var a := phase + TAU * i / SIDES
 			var r := radius * rng.randf_range(0.78, 1.12)
 			rim.append(Vector3(cos(a) * r, y - droop * rng.randf_range(0.7, 1.2), sin(a) * r))
-		var light := lerpf(0.55, 0.95, t)
+		var light := lerpf(0.55, 0.95, t) * shade
 		var base_col := Color.from_hsv(0.29 + hue, 0.55, 0.26 * light)
 		var tip_col := Color.from_hsv(0.27 + hue, 0.48, 0.36 * light)
 		for i in SIDES:
